@@ -39,7 +39,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       try {
         const account = await api.get<Account>('/api/users/me/')
         if (!canUseWeb(rolesOf(account))) {
-          // Donneur ou ambulancier : le serveur refuserait chaque module, la
+          // Donneur : le serveur refuserait chaque module, la
           // session web n'est pas ouverte (et son refresh token est révoqué).
           const refresh = session.getRefresh()
           if (refresh) await api.post('/api/auth/logout/', { refresh }).catch(() => undefined)
@@ -55,7 +55,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const status = err instanceof ApiError ? err.status : 0
         // Seul un refus d'authentification invalide la session. Une erreur
         // passagère (429 limitation de débit, 5xx, réseau) ne doit jamais
-        // déconnecter un régulateur : on réessaie, puis on garde la session.
+        // déconnecter un responsable de garde : on réessaie, puis on garde la session.
         if (status === 401 || status === 403) {
           setUser(null)
           session.clear()

@@ -7,7 +7,8 @@ Pipeline :
 3. découpage temporel : la période de test suit strictement la période
    d'entraînement (aucune cible d'entraînement dans la période de test) ;
 4. trois modèles HistGradientBoosting : prévision centrale et quantiles
-   P10/P90 (intervalle de prédiction à 80 %) ;
+   P10/P90 (intervalle de prédiction à 80 %) ; jusqu'à 3 jours, la
+   prévision centrale est le stock actuel (``PERSISTENCE_HORIZON``) ;
 5. calibration conformelle de l'intervalle sur une période intermédiaire,
    pour qu'il couvre réellement 80 % des cas ;
 6. évaluation sur la période de test, comparée à la baseline naïve
@@ -37,6 +38,7 @@ from .forecasting import (
     FEATURE_COLUMNS,
     MAX_HORIZON,
     MIN_HISTORY_DAYS,
+    PERSISTENCE_HORIZON,
     RAW_COLUMNS,
     add_origin_features,
     build_panel,
@@ -65,10 +67,12 @@ class BloodShortageTrainer:
         test_fraction=0.2,
         seed=42,
         max_horizon=MAX_HORIZON,
+        persistence_horizon=PERSISTENCE_HORIZON,
     ):
         if not 0 < test_fraction < 1:
             raise ValueError("test_fraction doit être compris entre 0 et 1.")
         self.max_iter = max_iter
+        self.persistence_horizon = persistence_horizon
         self.horizons_per_origin = horizons_per_origin
         self.test_fraction = test_fraction
         self.seed = seed
@@ -154,6 +158,7 @@ class BloodShortageTrainer:
             'data_end': str(end.date()),
             'series': int(featured[['center_name', 'blood_group']].drop_duplicates().shape[0]),
             'max_horizon_days': self.max_horizon,
+            'persistence_horizon_days': self.persistence_horizon,
         })
         logger.info(
             "Test : MAE=%.2f (persistance %.2f), couverture P10-P90=%.0f %%, "
@@ -196,7 +201,10 @@ class BloodShortageTrainer:
         demand = test_rows['daily_demand'].to_numpy()
         horizon = test_rows['horizon'].to_numpy()
         point, lower, upper = predict_units(
-            models, test_rows, interval_adjustment=interval_adjustment
+            models,
+            test_rows,
+            interval_adjustment=interval_adjustment,
+            persistence_horizon=self.persistence_horizon,
         )
         _, raw_lower, raw_upper = predict_units(models, test_rows)
 
@@ -274,6 +282,7 @@ class BloodShortageTrainer:
             'max_horizon': self.max_horizon,
             'quantiles': QUANTILES,
             'interval_adjustment': self.interval_adjustment,
+            'persistence_horizon': self.persistence_horizon,
             'data_end_date': str(self.data_end_date),
             'metrics': self.metrics,
         }

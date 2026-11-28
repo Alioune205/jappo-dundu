@@ -21,7 +21,6 @@ export const DEMO_ACCOUNTS: DemoAccounts | null = SHOW_DEMO_ACCOUNTS
         { username: 'admin', label: 'Administrateur général' },
         { username: 'dr.diop', label: 'Admin. des lits' },
         { username: 'cnts.dakar', label: 'Admin. du sang (CNTS)' },
-        { username: 'samu.regulation', label: 'Admin. des ambulances' },
       ],
     }
   : null

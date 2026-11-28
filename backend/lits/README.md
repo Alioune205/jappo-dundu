@@ -12,8 +12,8 @@ et cliniques gèrent des lits.
 
 ## Accès
 
-- Lecture : `admin`, `hospital_staff`, `ambulance_driver` (orientation des
-  patients), pour tous les établissements actifs.
+- Lecture : `admin`, `bed_manager` et `hospital_staff`, pour tous les
+  établissements actifs (orienter un patient vers un hôpital qui a de la place).
 - Écriture : `admin`, ou personnel de l'établissement concerné (403 sinon).
 
 ## Routes
@@ -38,24 +38,23 @@ contraintes en base garantissent aussi `occupied_beds ≤ total_beds` et
 
 ## Réservations de lits
 
-Un lit peut être **bloqué pour un patient attendu** : patient transporté par le
-SAMU, transfert depuis un autre hôpital, admission programmée. Tant que la
+Un lit peut être **bloqué pour un patient attendu** : transfert depuis un autre
+hôpital, admission programmée, urgence annoncée. Tant que la
 réservation est en cours, le lit est compté comme indisponible partout (liste,
 recherche des lits libres, admissions « sans réservation »).
 
 | Route | Description |
 |---|---|
-| `GET /api/lits/reservations/` | Filtres : `status` (`active`, `fulfilled`, `cancelled`, `expired`), `facility`, `mission` |
-| `POST /api/lits/reservations/` | `{"capacity_id"}` ou `{"facility_id", "category"}`, puis `mission_id`, `reference`, `notes`, `hold_minutes` (45 par défaut, 5 à 240) ; 409 s'il n'y a plus de lit libre |
+| `GET /api/lits/reservations/` | Filtres : `status` (`active`, `fulfilled`, `cancelled`, `expired`), `facility` |
+| `POST /api/lits/reservations/` | `{"capacity_id"}` ou `{"facility_id", "category"}`, puis `reference`, `notes`, `hold_minutes` (45 par défaut, 5 à 240) ; 409 s'il n'y a plus de lit libre |
 | `POST /api/lits/reservations/<id>/fulfill/` | Le patient est arrivé : le lit réservé devient occupé |
 | `POST /api/lits/reservations/<id>/cancel/` | Libère le lit (`{"reason"}` facultatif) |
 
 Règles :
-- **Qui réserve** : l'administrateur des lits pour son établissement, la
-  régulation (administrateur des ambulances, personnel hospitalier) pour les
-  établissements de sa région, l'administrateur général partout. Seul
-  l'établissement qui accueille le patient (ou l'administrateur général)
-  enregistre son arrivée ; celui qui a réservé peut toujours annuler.
+- **Qui réserve** : l'administrateur des lits pour son établissement,
+  l'administrateur général partout. Seul l'établissement qui accueille le
+  patient (ou l'administrateur général) enregistre son arrivée ; celui qui a
+  réservé peut toujours annuler.
 - **Pas de nom de patient** : `reference` est un repère interne (« transfert
   bloc 2 »). Les citoyens ne réservent pas de lit : l'attribution reste une
   décision médicale.
@@ -63,10 +62,9 @@ Règles :
   redevient libre. Les réservations échues sont libérées avant chaque lecture
   ou écriture qui en dépend ; `python manage.py expire_bed_reservations` le fait
   aussi en lot (à planifier toutes les 5 minutes en production).
-- **Missions SAMU** : réserver pour une mission oriente l'ambulance vers
-  l'établissement (une seule réservation active par mission : réorienter
-  remplace la précédente). Mission terminée → patient admis automatiquement ;
-  mission annulée → lit libéré.
+- **Ambulances (perspective)** : la réservation n'est liée à aucune mission.
+  Le futur module de coordination des ambulances pourra réserver un lit pour
+  le patient qu'il transporte, par la même route.
 - **SIH** : le logiciel hospitalier fait foi sur l'état physique. S'il déclare
   le service plein, les réservations qui ne tiennent plus sont libérées (les
   plus récentes d'abord). Un ajustement manuel, lui, est refusé (409) tant

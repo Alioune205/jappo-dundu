@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { screen, within } from '@testing-library/react'
 import { renderWithProviders } from '@/test/render'
-import { capacity, facility, mission } from '@/test/fixtures'
+import { capacity, facility } from '@/test/fixtures'
 import { Dashboard } from '../Dashboard'
 
 const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }))
@@ -13,7 +13,15 @@ vi.mock('@/context/AuthContext', () => ({
 vi.mock('@/context/RealtimeContext', () => ({ useRealtime: () => ({ subscribe: () => () => {} }) }))
 
 const mine = facility({ ...home })
-const missionsResponse = vi.hoisted(() => ({ results: [] as unknown[] }))
+const reservationsResponse = vi.hoisted(() => ({ results: [] as unknown[] }))
+const inMinutes = (minutes: number) => new Date(Date.now() + minutes * 60_000).toISOString()
+const reservation = (id: number, reference: string, expires: string) => ({
+  id,
+  capacity: { id: 1, category: 'surgery', category_display: 'Chirurgie' },
+  reference,
+  status: 'active',
+  expires_at: expires,
+})
 const RESPONSES: Record<string, unknown> = {
   '/api/lits/capacities/': {
     results: [
@@ -22,7 +30,7 @@ const RESPONSES: Record<string, unknown> = {
     ],
   },
   '/api/lits/capacities/summary/': [],
-  '/api/ambulances/missions/': missionsResponse,
+  '/api/lits/reservations/': reservationsResponse,
 }
 
 describe('Tableau de bord de l’administrateur des lits', () => {
@@ -30,10 +38,7 @@ describe('Tableau de bord de l’administrateur des lits', () => {
     api.get.mockReset()
     api.post.mockReset()
     api.get.mockImplementation(async (path: string) => RESPONSES[path])
-    missionsResponse.results = [
-      mission({ id: 1, status: 'transporting', description: 'Accident de la route', destination: mine }),
-      mission({ id: 2, description: 'Autre hôpital', destination: facility({ id: 99 }) }),
-    ]
+    reservationsResponse.results = [reservation(1, 'Transfert de Fann', inMinutes(25))]
   })
 
   it('montre son établissement et signale en premier le service vital saturé', async () => {
@@ -44,22 +49,26 @@ describe('Tableau de bord de l’administrateur des lits', () => {
     expect(await within(urgent).findByText('Service vital saturé')).toBeInTheDocument()
     expect(within(urgent).getByText('Réanimation')).toBeInTheDocument()
     expect(within(urgent).getByRole('link', { name: /Trouver un lit ailleurs/ })).toHaveAttribute('href', '/beds')
-    // Un seul autre point derrière : le patient en route vers cet hôpital.
+    // Un seul autre point derrière : le patient attendu (lit réservé).
     expect(within(urgent).getByText('1 autre point')).toBeInTheDocument()
-    // Seule la mission vers cet hôpital est comptée.
-    expect(screen.getByText('Patients en approche')).toBeInTheDocument()
-    expect(screen.queryByText('Autre hôpital')).not.toBeInTheDocument()
+    expect(screen.getByText('Patients attendus')).toBeInTheDocument()
+    expect(api.get).toHaveBeenCalledWith('/api/lits/reservations/', { status: 'active', facility: 7 })
+    expect(api.get).not.toHaveBeenCalledWith(expect.stringContaining('ambulances'), expect.anything())
   })
 
-  it('met en avant un patient annoncé qui attend la réponse de l’hôpital', async () => {
-    missionsResponse.results = [
-      mission({ id: 1, status: 'transporting', description: 'Accident de la route', destination: mine, destination_status: 'pending' }),
+  it('sans service saturé, met en avant le prochain patient attendu', async () => {
+    const capacities = RESPONSES['/api/lits/capacities/'] as { results: unknown[] }
+    const saved = capacities.results
+    capacities.results = [saved[0]]
+    reservationsResponse.results = [
+      reservation(2, 'Admission programmée', inMinutes(90)),
+      reservation(1, 'Transfert de Fann', inMinutes(25)),
     ]
     renderWithProviders(<Dashboard />)
     const urgent = await screen.findByRole('region', { name: 'À traiter maintenant' })
-    expect(await within(urgent).findByText('Patient annoncé · à confirmer')).toBeInTheDocument()
-    expect(within(urgent).getByText('Accident de la route')).toBeInTheDocument()
-    expect(within(urgent).getByText('Pouvez-vous accueillir ce patient ?')).toBeInTheDocument()
+    expect(await within(urgent).findByText('Patient attendu')).toBeInTheDocument()
+    expect(within(urgent).getByText('Chirurgie · Transfert de Fann')).toBeInTheDocument()
+    capacities.results = saved
   })
 
   it('laisse les admissions au module Lits : aucun bouton d’admission sur l’accueil', async () => {

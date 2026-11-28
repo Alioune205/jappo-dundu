@@ -3,7 +3,7 @@
  *
  * Mêmes valeurs que l'interface web (frontend/src/index.css) : un donneur qui
  * voit un écran du CNTS et l'application reconnaît le même produit. Le rouge,
- * réservé à la gravité dans la salle de régulation, est ici aussi la couleur
+ * réservé à la gravité sur les tableaux de bord, est ici aussi la couleur
  * de marque (le sang) ; les autres couleurs gardent leur sens.
  */
 import { Easing } from 'react-native-reanimated'

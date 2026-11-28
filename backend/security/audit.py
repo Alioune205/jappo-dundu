@@ -6,7 +6,6 @@ une action sensible ; l'échec de l'écriture ne bloque jamais l'action métier
 (il est seulement journalisé). Actions tracées :
 
 - ``donor.lookup``           : recherche d'un donneur (téléphone ou carte) ;
-- ``sos.caller_card``        : consultation de la fiche d'urgence d'un appelant ;
 - ``emergency_access.open``  : ouverture d'un accès d'urgence ;
 - ``user.role_changed``      : rôle ou établissement d'un compte modifié ;
 - ``two_factor.enabled`` / ``two_factor.disabled``.

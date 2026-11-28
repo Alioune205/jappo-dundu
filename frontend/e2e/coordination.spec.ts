@@ -1,5 +1,5 @@
 /**
- * Scénarios critiques de régulation, de bout en bout (navigateur → Vite →
+ * Scénarios critiques de coordination, de bout en bout (navigateur → Vite →
  * Django/Daphne → PostGIS / Redis → WebSocket → navigateur).
  */
 import { expect, test } from '@playwright/test'
@@ -18,30 +18,6 @@ test('connexion et flux temps réel par ticket, sans JWT dans l’URL', async ({
     expect(url).toContain('ticket=')
     expect(url).not.toContain('token=')
   }
-})
-
-test('SAMU : une mission déclenchée reçoit l’ambulance la plus proche, puis avance', async ({ page }) => {
-  await loginAs(page)
-  await menuLink(page, 'Flotte SAMU').click()
-  await expect(page.getByRole('heading', { name: 'Flotte SAMU' })).toBeVisible()
-
-  const address = `Place de l'Indépendance — E2E ${Date.now()}`
-  await page.getByRole('button', { name: 'Nouvelle mission' }).click()
-  await page.getByLabel('Adresse ou point de repère').fill(address)
-  await page.getByLabel('Motif de l’appel').or(page.getByLabel("Motif de l'appel")).fill('Malaise sur la voie publique')
-  await page.getByRole('button', { name: 'Déclencher' }).click()
-
-  // L'affectation PostGIS s'enchaîne automatiquement après la création.
-  const row = page.getByRole('row').filter({ hasText: address })
-  await expect(row).toBeVisible()
-  await expect(row.getByText('Ambulance en route')).toBeVisible()
-  const plate = row.locator('td').nth(3)
-  await expect(plate).not.toHaveText(/Aucun/)
-
-  // Cycle de vie : arrivée sur place.
-  await row.getByRole('button', { name: 'Sur place' }).click()
-  await expect(row.getByRole('button', { name: 'Début transport' })).toBeVisible()
-  await expect(row.getByText('Ambulance sur place')).toBeVisible()
 })
 
 test('lits : une admission apparaît en temps réel chez un autre poste', async ({ browser }) => {

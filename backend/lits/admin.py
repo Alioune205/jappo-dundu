@@ -36,10 +36,10 @@ class BedCapacityAdmin(admin.ModelAdmin):
 class BedReservationAdmin(admin.ModelAdmin):
     """Consultation seule : les réservations passent par l'API (compteurs tenus à jour)."""
 
-    list_display = ['capacity', 'status', 'mission', 'expires_at', 'created_by', 'created_at']
+    list_display = ['capacity', 'status', 'reference', 'expires_at', 'created_by', 'created_at']
     list_filter = ['status', 'capacity__category', 'capacity__facility__region']
     search_fields = ['capacity__facility__name', 'reference']
-    list_select_related = ['capacity__facility', 'mission', 'created_by']
+    list_select_related = ['capacity__facility', 'created_by']
 
     def has_add_permission(self, request):
         return False

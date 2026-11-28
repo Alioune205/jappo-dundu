@@ -255,8 +255,8 @@ class HealthFacilityViewSet(
         """Plateau technique et téléphone de garde, déclarés par l'établissement lui-même.
 
         GET/PATCH /api/facilities/<id>/technical/ {"capabilities": [...], "on_call_phone"}
-        Écriture : administrateur général, ou administrateur (lits, sang,
-        ambulances) rattaché à cet établissement.
+        Écriture : administrateur général, ou administrateur (lits, sang)
+        rattaché à cet établissement.
         """
         facility = self.get_object()
         if request.method == 'PATCH':

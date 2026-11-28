@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { screen, within } from '@testing-library/react'
 import { renderWithProviders } from '@/test/render'
-import { ambulance, bloodRequest, mission } from '@/test/fixtures'
+import { bloodRequest } from '@/test/fixtures'
 import { Dashboard } from '../Dashboard'
 
 const api = vi.hoisted(() => ({ get: vi.fn() }))
@@ -9,7 +9,6 @@ vi.mock('@/lib/api', () => ({ api }))
 const auth = vi.hoisted(() => ({ roles: ['blood_manager'] as string[] }))
 const home = vi.hoisted(() => ({ id: 4, name: 'CNTS', region: 'dakar', region_display: 'Dakar', latitude: 14.69, longitude: -17.44 }))
 vi.mock('@/context/AuthContext', () => ({ useAuth: () => ({ user: { facility: home }, roles: auth.roles }) }))
-vi.mock('@/components/map/MapView', () => ({ MapView: () => <div data-testid="map" /> }))
 vi.mock('@/context/RealtimeContext', () => ({ useRealtime: () => ({ subscribe: () => () => {} }) }))
 
 const stock = (blood_group: string, units_available: number) => ({
@@ -37,24 +36,8 @@ const RESPONSES: Record<string, (params?: Record<string, unknown>) => unknown> =
         ? [{ id: 9, blood_group: 'O-', center_name: 'CNTS Dakar', prediction_date: tomorrow, risk_level: 'CRITICAL', days_of_supply: 0.8 }]
         : [],
   }),
-  '/api/ambulances/missions/': () => ({
-    results: [
-      mission({ id: 1, status: 'pending', description: 'Accident sur la VDN', created_at: new Date(Date.now() - 12 * 60_000).toISOString() }),
-      mission({ id: 2, status: 'transporting', description: 'Malaise au marché' }),
-    ],
-  }),
-  '/api/ambulances/vehicles/': () => ({
-    results: [ambulance({ id: 1 }), ambulance({ id: 2, plate_number: 'DK-9', status: 'on_mission', status_display: 'En mission' })],
-  }),
   '/api/lits/capacities/summary/': () => [],
   '/api/ml/predictions/summary/': () => [],
-  '/api/ambulances/missions/stats/': () => ({
-    period_days: 30,
-    missions: { total: 12, by_status: {} },
-    assignment_delay_minutes: { count: 12, average: 4, median: 3 },
-    response_time_minutes: { count: 10, average: 14, median: 12 },
-    fleet: {},
-  }),
 }
 
 describe('Tableaux de bord par domaine', () => {
@@ -84,21 +67,6 @@ describe('Tableaux de bord par domaine', () => {
     expect(within(urgent).getByText('Demande vitale')).toBeInTheDocument()
     expect(within(urgent).getByText('3 poches')).toBeInTheDocument()
     expect(within(urgent).getByText('1 autre point')).toBeInTheDocument()
-  })
-
-  it('administrateur des ambulances : mission en attente signalée, flotte et délais', async () => {
-    auth.roles = ['ambulance_manager']
-    renderWithProviders(<Dashboard />)
-    // La plus ancienne mission sans ambulance est la carte « Attente sans ambulance ».
-    const urgent = await screen.findByRole('region', { name: 'Attente sans ambulance' })
-    expect(await within(urgent).findByText('Sans ambulance')).toBeInTheDocument()
-    expect(within(urgent).getByText('Accident sur la VDN')).toBeInTheDocument()
-    expect(within(urgent).getByRole('link', { name: /Affecter une ambulance/ })).toHaveAttribute('href', '/ambulances')
-    // Créée il y a 12 minutes : le chronomètre l'affiche à la seconde.
-    expect(screen.getByRole('timer')).toHaveTextContent(/^00:1[12]:\d\d$/)
-    // Flotte : 1 ambulance libre sur 2.
-    expect(await screen.findByText('1 / 2')).toBeInTheDocument()
-    expect(await screen.findByText(/Médiane sur 30 jours · 12 missions/)).toBeInTheDocument()
   })
 
   it('un compte multi-domaines garde la vue réseau', async () => {

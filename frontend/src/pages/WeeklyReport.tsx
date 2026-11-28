@@ -9,14 +9,10 @@ import { formatDateTime, formatNumber } from '@/lib/format'
 import { formatKpi, useKpis } from './dashboard/kpis'
 
 const VOLUME_LABELS: Record<string, string> = {
-  missions: 'Missions d’ambulance',
-  missions_completed: 'Missions terminées',
-  late_missions: 'Arrivées sur place après 30 min',
-  sos: 'Alertes SOS de citoyens',
-  transfers: 'Transferts entre établissements',
-  incidents: 'Incidents à plusieurs victimes',
   blood_requests_closed: 'Demandes de sang clôturées',
   blood_units_collected: 'Poches collectées pour ces demandes',
+  bed_reservations: 'Lits réservés pour des patients attendus',
+  bed_reservations_fulfilled: 'Patients admis sur un lit réservé',
 }
 
 const STATUS_LABELS = { ok: 'Atteint', warning: 'À surveiller', critical: 'Hors objectif', no_data: 'Pas de données' }
@@ -111,7 +107,7 @@ export const WeeklyReport: React.FC = () => {
             </table>
           </section>
           <p className="text-xs text-muted">
-            Sources : missions, demandes de sang et capacités en lits enregistrées dans Jappo Dundu. Objectifs
+            Sources : demandes de sang, capacités et réservations de lits enregistrées dans Jappo Dundu. Objectifs
             indicatifs, à valider avec le ministère de la Santé.
           </p>
         </>

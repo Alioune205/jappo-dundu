@@ -12,15 +12,10 @@ export interface ReservationViewer {
   isAdmin: boolean
 }
 
-const DISPATCH_ROLES: Role[] = ['ambulance_manager', 'hospital_staff']
-
-/** Réserver dans cet établissement : son hôpital (lits), ou sa région (régulation). */
+/** Réserver dans cet établissement : l'administrateur général, ou l'hôpital lui-même. */
 export function canReserveAt({ user, roles, isAdmin }: ReservationViewer, facility: FacilitySummary | null | undefined) {
   if (!facility) return false
-  if (isAdmin) return true
-  const own = user?.facility
-  if (canManage(roles, 'beds') && own?.id === facility.id) return true
-  return roles.some((r) => DISPATCH_ROLES.includes(r)) && !!own && own.region === facility.region
+  return isAdmin || (canManage(roles, 'beds') && user?.facility?.id === facility.id)
 }
 
 /** Admettre le patient attendu : l'hôpital qui l'accueille. */

@@ -6,7 +6,7 @@ import { useRealtimeRefresh } from '@/lib/useRealtimeRefresh'
 
 interface CriticalAlert {
   critical_alert_id: number
-  kind: 'mission' | 'prealert' | 'blood_order'
+  kind: 'blood_order'
   title: string
   message: string
   created_at: string
@@ -15,13 +15,13 @@ interface CriticalAlert {
 const KEY = ['critical-alerts'] as const
 
 /**
- * Alertes critiques à prendre en charge (mission critique, pré-alerte sans
- * réponse, commande de poches critique). Sans accusé de réception, elles
+ * Alertes critiques à prendre en charge (commande de poches de sang
+ * critique non acceptée). Sans accusé de réception, elles
  * sont relancées par SMS à la ligne de garde, puis à l'administrateur.
  */
 export const CriticalAlertsBanner: React.FC = () => {
   const queryClient = useQueryClient()
-  useRealtimeRefresh([{ events: ['critical_alert', 'mission_updated', 'blood_order_updated'], queryKeys: [KEY] }])
+  useRealtimeRefresh([{ events: ['critical_alert', 'blood_order_updated'], queryKeys: [KEY] }])
   const { data: alerts = [] } = useQuery<CriticalAlert[]>({
     queryKey: KEY,
     queryFn: () => api.get<CriticalAlert[]>('/api/realtime/critical-alerts/'),

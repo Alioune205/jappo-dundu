@@ -1,10 +1,8 @@
 /**
  * Référentiels métier (mêmes codes que le backend : ml/constants.py,
- * modèles sang, lits, ambulances, users) avec leur libellé et leur ton visuel.
+ * modèles sang, lits, users) avec leur libellé et leur ton visuel.
  */
 import type {
-  AmbulanceStatus,
-  AmbulanceType,
   BedCategory,
   BloodGroup,
   BloodComponent,
@@ -12,7 +10,6 @@ import type {
   Capability,
   DonorResponseStatus,
   FacilityType,
-  MissionStatus,
   RegionCode,
   RarePhenotype,
   RiskLevel,
@@ -176,31 +173,10 @@ export const FACILITY_TYPES: Option<FacilityType>[] = [
   { value: 'health_center', label: 'Centre de santé' },
   { value: 'clinic', label: 'Clinique' },
   { value: 'blood_bank', label: 'Centre de transfusion sanguine' },
-  { value: 'ambulance_service', label: "Service d'ambulances" },
 ]
 
 /** Seuls ces établissements gèrent des lits (règle du module Lits). */
 export const BED_FACILITY_TYPES: FacilityType[] = ['hospital', 'health_center', 'clinic']
-
-export const AMBULANCE_TYPES: Option<AmbulanceType>[] = [
-  { value: 'basic', label: 'Transport' },
-  { value: 'medicalized', label: 'Médicalisée (SMUR)' },
-]
-
-export const AMBULANCE_STATUSES: (Option<AmbulanceStatus> & { tone: Tone; color: string })[] = [
-  { value: 'available', label: 'Disponible', tone: 'success', color: '#17b26a' },
-  { value: 'on_mission', label: 'En mission', tone: 'warning', color: '#f79009' },
-  { value: 'out_of_service', label: 'Hors service', tone: 'neutral', color: '#8d96a0' },
-]
-
-export const MISSION_STATUSES: (Option<MissionStatus> & { tone: Tone; active: boolean })[] = [
-  { value: 'pending', label: 'En attente', tone: 'danger', active: true },
-  { value: 'assigned', label: 'Ambulance en route', tone: 'warning', active: true },
-  { value: 'on_site', label: 'Sur place', tone: 'info', active: true },
-  { value: 'transporting', label: 'Transport patient', tone: 'violet', active: true },
-  { value: 'completed', label: 'Terminée', tone: 'success', active: false },
-  { value: 'cancelled', label: 'Annulée', tone: 'neutral', active: false },
-]
 
 export const RISK_LEVELS: (Option<RiskLevel> & { tone: Tone; color: string })[] = [
   { value: 'CRITICAL', label: 'Critique', tone: 'danger', color: '#f04438' },
@@ -212,14 +188,12 @@ export const ROLES: (Option<Role> & { tone: Tone })[] = [
   { value: 'admin', label: 'Administrateur général', tone: 'brand' },
   { value: 'bed_manager', label: 'Administrateur des lits', tone: 'info' },
   { value: 'blood_manager', label: 'Administrateur du sang', tone: 'danger' },
-  { value: 'ambulance_manager', label: 'Administrateur des ambulances', tone: 'warning' },
   { value: 'hospital_staff', label: 'Personnel hospitalier (historique)', tone: 'neutral' },
-  { value: 'ambulance_driver', label: 'Ambulancier', tone: 'warning' },
   { value: 'donor', label: 'Donneur', tone: 'success' },
 ]
 
 /** Rôles ayant accès à l'interface web (les autres utilisent l'application mobile). */
-export const WEB_ROLES: Role[] = ['admin', 'bed_manager', 'blood_manager', 'ambulance_manager', 'hospital_staff']
+export const WEB_ROLES: Role[] = ['admin', 'bed_manager', 'blood_manager', 'hospital_staff']
 
 export function labelOf<T extends string>(options: readonly Option<T>[], value: T | null | undefined): string {
   if (value == null) return '—'

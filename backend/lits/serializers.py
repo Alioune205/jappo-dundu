@@ -6,7 +6,6 @@ Auteur : Ibrahima Khalilou Diallo
 
 from rest_framework import serializers
 
-from ambulances.models import Mission
 from users.models import HealthFacility
 from users.serializers import HealthFacilitySummarySerializer, NearbyFacilitySerializer
 
@@ -117,7 +116,6 @@ class BedReservationSerializer(serializers.ModelSerializer):
     capacity = serializers.SerializerMethodField()
     facility = HealthFacilitySummarySerializer(source='capacity.facility', read_only=True)
     status_display = serializers.CharField(source='get_status_display', read_only=True)
-    mission = serializers.SerializerMethodField()
     created_by = serializers.SerializerMethodField()
     closed_by = serializers.SerializerMethodField()
 
@@ -127,7 +125,6 @@ class BedReservationSerializer(serializers.ModelSerializer):
             'id',
             'capacity',
             'facility',
-            'mission',
             'reference',
             'notes',
             'status',
@@ -146,18 +143,6 @@ class BedReservationSerializer(serializers.ModelSerializer):
             'id': obj.capacity_id,
             'category': obj.capacity.category,
             'category_display': obj.capacity.get_category_display(),
-        }
-
-    def get_mission(self, obj) -> dict | None:
-        mission = obj.mission
-        if mission is None:
-            return None
-        return {
-            'id': mission.pk,
-            'priority': mission.priority,
-            'priority_display': mission.get_priority_display(),
-            'status': mission.status,
-            'status_display': mission.get_status_display(),
         }
 
     def get_created_by(self, obj) -> dict | None:
@@ -179,9 +164,6 @@ class BedReservationCreateSerializer(serializers.Serializer):
         source='facility', queryset=HealthFacility.objects.all(), required=False
     )
     category = serializers.ChoiceField(choices=BedCapacity.Category.choices, required=False)
-    mission_id = serializers.PrimaryKeyRelatedField(
-        source='mission', queryset=Mission.objects.all(), required=False, allow_null=True
-    )
     reference = serializers.CharField(max_length=120, required=False, allow_blank=True, default='')
     notes = serializers.CharField(max_length=500, required=False, allow_blank=True, default='')
     hold_minutes = serializers.IntegerField(

@@ -1,6 +1,6 @@
-# Jappo Dundu — Frontend Web Institutionnel 🩸🏥🚑
+# Jappo Dundu — Frontend Web Institutionnel 🩸🏥
 
-Application Web SPA (Single Page Application) haute performance dédiée aux établissements de santé, centres de transfusion sanguine (CNTS) et régulateurs des urgences médicales du Sénégal.
+Application Web SPA (Single Page Application) haute performance dédiée aux établissements de santé, aux centres de transfusion sanguine (CNTS) et à la supervision nationale des urgences médicales du Sénégal.
 
 ---
 
@@ -27,22 +27,20 @@ frontend/
 ├── src/
 │   ├── components/
 │   │   ├── layout/               # Header, Sidebar, AppLayout
-│   │   ├── map/                  # MapView (CartoDB Dark Matter + SVG pulse markers)
 │   │   └── ui/                   # Button, Card, Badge, Input, Modal, StatCard, Alert, Tabs, Skeleton
 │   ├── context/
 │   │   ├── AuthContext.tsx       # Gestion JWT, profil utilisateur et contrôle d'accès (RBAC)
 │   │   └── RealtimeContext.tsx   # Gestionnaire WebSocket bi-canal, alertes temps réel
 │   ├── lib/
 │   │   ├── api.ts                # Client fetch avec intercepteur 401 et renouvellement JWT automatique
-│   │   ├── constants.ts          # Énumérations (14 régions, groupes sanguins, statuts lits/ambulances)
+│   │   ├── constants.ts          # Énumérations (14 régions, groupes sanguins, services hospitaliers)
 │   │   ├── format.ts             # Formateurs localisés Sénégal (FCFA, km, dates Dakar, numéros +221)
 │   │   └── session.ts            # Gestion sécurisée des tokens (access en mémoire, refresh en sessionStorage)
 │   ├── pages/
 │   │   ├── Login.tsx             # Authentification JWT
-│   │   ├── Dashboard.tsx         # Tableau de bord décisionnel (KPIs, carte nationale, alertes)
+│   │   ├── Dashboard.tsx         # Tableau de bord décisionnel (KPIs, stock de sang, occupation des lits)
 │   │   ├── BloodManagement.tsx   # Demandes de sang, matching PostGIS donneurs, dons spontanés
-│   │   ├── BedsManagement.tsx    # Occupation des lits par service, admission/décharge atomique
-│   │   ├── AmbulancesManagement.tsx # Flotte d'ambulances, dispatch d'urgence, régulation
+│   │   ├── BedsManagement.tsx    # Occupation des lits par service, admission/sortie atomique, réservations
 │   │   ├── MLPredictions.tsx     # Prévisions de pénuries (HistGradientBoosting / CQR 80%)
 │   │   ├── FacilitiesManagement.tsx # Administration des structures sanitaires et des rôles
 │   │   ├── Profile.tsx           # Profil utilisateur, changement mot de passe et révocation de session
@@ -103,10 +101,9 @@ Playwright démarre lui-même un backend sur le port 8010 (`backend/scripts/e2e_
 et Vite sur le port 3100. La base `jappo_e2e` est **recréée à chaque campagne** à partir
 des données de démonstration : la base de développement n'est jamais touchée.
 
-Scénarios couverts (`e2e/regulation.spec.ts`) : connexion et flux temps réel par ticket
-(aucun JWT dans l'URL), mission SAMU avec affectation automatique de l'ambulance la plus
-proche puis cycle de vie, admission dans un service visible en temps réel chez un second
-régulateur, page inconnue.
+Scénarios couverts (`e2e/coordination.spec.ts`) : connexion et flux temps réel par ticket
+(aucun JWT dans l'URL), admission dans un service visible en temps réel chez un second
+poste, page inconnue.
 
 ### Vérification de Types
 ```bash

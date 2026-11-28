@@ -30,7 +30,6 @@ const PAGE_LABELS: Record<string, string> = {
   '/': 'Tableau de bord',
   '/blood': 'Banque de sang',
   '/beds': 'Lits',
-  '/ambulances': 'Flotte SAMU',
   '/ml': 'Prévisions de pénurie',
   '/facilities': 'Structures',
   '/profile': 'Mon profil',

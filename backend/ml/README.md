@@ -28,6 +28,11 @@ des 1 à 30 prochains jours. Chaque prévision comprend :
   à O+ à Dakar comme à AB- à Kédougou.
 - **Trois modèles `HistGradientBoostingRegressor`** : la prévision centrale et
   les quantiles 10 % et 90 %.
+- **Persistance à très court terme** : jusqu'à 3 jours
+  (`PERSISTENCE_HORIZON`), la prévision centrale est le stock actuel, car un
+  stock bouge peu en 1 à 3 jours et cette règle classe mieux le niveau de
+  risque que le modèle (84,3 % contre 82,2 %). L'intervalle reste celui des
+  modèles quantiles. Au-delà de 3 jours, le modèle est utilisé.
 - **Calibration conformelle** de l'intervalle (régression quantile
   conformalisée, CQR) : sur une période intermédiaire jamais vue à
   l'entraînement, on mesure la marge qui garantit que 80 % des valeurs réelles
@@ -37,23 +42,29 @@ des 1 à 30 prochains jours. Chaque prévision comprend :
   Le modèle est comparé à la baseline « le stock ne change pas » (persistance),
   puis ré-entraîné sur tout l'historique.
 
-## Performances (données simulées, 128 séries sur 2 ans, test à partir du 06/05/2026)
+## Performances (données simulées, 128 séries sur 2 ans, test à partir du 03/07/2026)
 
 | Mesure | Modèle | Baseline persistance |
 |---|---|---|
-| Erreur absolue moyenne (poches) | **2,93** | 3,89 (−25 %) |
-| … à 1–3 jours | **1,27** | 1,29 |
-| … à 15–30 jours | **3,64** | 5,15 |
-| Pénuries réelles signalées (rappel) | **87,9 %** | 85,9 % |
+| Erreur absolue moyenne (poches) | **2,71** | 3,85 (−29,5 %) |
+| … à 1–3 jours (persistance utilisée) | 1,29 | 1,29 |
+| … à 4–7 jours | **2,03** | 2,27 |
+| … à 15–30 jours | **3,28** | 5,11 |
+| Pénuries réelles signalées (rappel) | **85,8 %** | 84,9 % |
 | Alertes critiques fondées (précision) | 97,4 % | — |
-| Couverture de l'intervalle P10–P90 (cible 80 %) | **81,0 %** (76,0 % avant calibration) | — |
-| Niveau de risque exact | 70,5 % | 72,0 % |
+| Couverture de l'intervalle P10–P90 (cible 80 %) | **80,7 %** (74,4 % avant calibration) | — |
+| Niveau de risque exact | **65,5 %** | 64,8 % |
+| … à 1–3 jours | 84,3 % | 84,3 % |
+| … à 4–7 jours | 71,5 % | **72,8 %** |
+| … à 15–30 jours | **59,9 %** | 58,1 % |
 
-Lecture : le modèle prévoit mieux le stock à tous les horizons et détecte
-davantage de pénuries. La persistance reste légèrement meilleure pour deviner
-la classe de risque exacte à très court terme, car un stock varie peu en 1 à
-3 jours. Ces chiffres portent sur des données simulées : il faut les recalculer
-sur l'historique réel du CNTS dès qu'il est disponible.
+Lecture : le modèle prévoit mieux le stock dès 4 jours, avec un gain qui
+grandit avec l'horizon, et détecte un peu plus de pénuries. Pour deviner la
+classe de risque exacte, il n'apporte presque rien jusqu'à une semaine : un
+stock varie peu sur quelques jours. D'où la persistance jusqu'à 3 jours, qui
+rend le système au moins aussi bon que la baseline à court terme. Ces chiffres
+portent sur des données simulées : il faut les recalculer sur l'historique
+réel du CNTS dès qu'il est disponible.
 
 ## Données
 
@@ -105,7 +116,7 @@ dans le registre (admin Django) et peut être réactivé.
 | `GET /api/ml/stocks/` | Historique des stocks (`days` de 1 à 365, `region`, `blood_group`, `center`) |
 
 Pourquoi en arrière-plan : sous Daphne, les vues synchrones partagent un seul
-thread ; un calcul dans la requête gelait toute l'API (lits, sang, SAMU). Les
+thread ; un calcul dans la requête gelait toute l'API (lits, sang). Les
 calculs sont sérialisés (un worker) et une demande identique déjà en cours est
 réutilisée. `ML_PREDICT_ASYNC=False` exécute le calcul dans la requête (tests).
 

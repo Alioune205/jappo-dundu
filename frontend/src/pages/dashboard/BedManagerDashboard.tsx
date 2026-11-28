@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Ambulance as AmbulanceIcon, ArrowRight, BedDouble, Clock, Gauge, MapPin, TriangleAlert } from 'lucide-react'
+import { ArrowRight, BedDouble, BookmarkCheck, Clock, Gauge, MapPin, TriangleAlert } from 'lucide-react'
 import { Link } from 'react-router'
 import { api } from '@/lib/api'
 import { Badge } from '@/components/ui/Badge'
@@ -9,19 +9,18 @@ import { MetricTile } from '@/components/dash/MetricTile'
 import { EmptyNote, Legend, LegendItem, Panel } from '@/components/dash/Panel'
 import { ArcGauge } from '@/components/dash/ArcGauge'
 import { CapsuleChart, type CapsuleDatum } from '@/components/dash/CapsuleChart'
-import { MissionSteps } from '@/components/dash/MissionSteps'
 import { UrgentCard, type UrgentItem } from '@/components/dash/UrgentCard'
 import { OCCUPANCY_CRITICAL, SIGNAL_FILL, occupancySignal } from '@/components/dash/tones'
 import { computeBedStats, occupancyLevel } from '@/pages/beds/bedStats'
 import { BED_CATEGORIES } from '@/lib/constants'
 import { useNow } from '@/lib/useNow'
 import { useRealtimeRefresh } from '@/lib/useRealtimeRefresh'
-import { BED_EVENTS, MISSION_EVENTS } from '@/lib/realtimeEvents'
-import { formatEta, formatNumber, formatPercent, formatRelative } from '@/lib/format'
+import { BED_EVENTS } from '@/lib/realtimeEvents'
+import { formatNumber, formatPercent, formatRelative } from '@/lib/format'
 import { QK } from '@/lib/queryKeys'
-import { PrealertActions } from './PrealertActions'
-import { MISSION_STEP, VITAL_CATEGORIES, plural, shortCategory } from './shared'
-import type { BedCapacity, BedSummaryRow, FacilitySummary, Mission } from '@/types/api'
+import { remainingLabel } from '@/pages/beds/reservationAccess'
+import { VITAL_CATEGORIES, plural, shortCategory } from './shared'
+import type { BedCapacity, BedReservation, BedSummaryRow, FacilitySummary } from '@/types/api'
 
 const CATEGORY_ORDER = BED_CATEGORIES.map((c) => c.value)
 
@@ -30,12 +29,10 @@ const byPriority = (a: BedCapacity, b: BedCapacity) =>
   Number(VITAL_CATEGORIES.has(b.category)) - Number(VITAL_CATEGORIES.has(a.category)) ||
   CATEGORY_ORDER.indexOf(a.category) - CATEGORY_ORDER.indexOf(b.category)
 
-const MISSION_STEPS = ['Créée', 'Affectée', 'Sur place', 'En route vers vous']
-
 /**
  * Tableau de bord de l'administrateur des lits : quatre chiffres, puis une
- * seule rangée — l'occupation par service, le point à traiter (un patient
- * annoncé à accepter ou refuser, ou un service vital saturé), l'équilibre
+ * seule rangée — l'occupation par service, le point à traiter (un service
+ * vital saturé, sinon le prochain patient attendu), l'équilibre
  * capacitaire. Les admissions, réservations et recherches de transfert
  * vivent dans le module Lits.
  */
@@ -60,21 +57,25 @@ export const BedManagerDashboard: React.FC<{ facility: FacilitySummary }> = ({ f
       }),
   })
 
-  // 3. Missions qui m'amènent un patient (le serveur ne renvoie que celles-ci)
-  const { data: missions = [] } = useQuery<Mission[]>({
-    queryKey: [...QK.missionsActive, 'incoming', facility.id],
+  // 3. Patients attendus : lits réservés en cours dans mon établissement
+  const { data: reservations = [] } = useQuery<BedReservation[]>({
+    queryKey: [...QK.bedReservations, 'active', facility.id],
     queryFn: async () => {
-      const res = await api.get<{ results: Mission[] }>('/api/ambulances/missions/', { active: true })
+      const res = await api.get<{ results: BedReservation[] }>('/api/lits/reservations/', {
+        status: 'active',
+        facility: facility.id,
+      })
       return res.results || []
     },
+    // Une réservation expire sans événement : relecture régulière.
+    refetchInterval: 60_000,
   })
 
   useRealtimeRefresh([
     {
       events: BED_EVENTS,
-      queryKeys: [QK.bedCapacities, QK.bedsSummary, QK.bedsNearest],
+      queryKeys: [QK.bedCapacities, QK.bedsSummary, QK.bedsNearest, QK.bedReservations],
     },
-    { events: MISSION_EVENTS, queryKeys: [QK.missionsActive] },
   ])
 
   const services = useMemo(() => [...capacities].sort(byPriority), [capacities])
@@ -82,10 +83,8 @@ export const BedManagerDashboard: React.FC<{ facility: FacilitySummary }> = ({ f
   const reservedTotal = capacities.reduce((acc, c) => acc + (c.reserved_beds ?? 0), 0)
   const tension = services.filter((c) => occupancyLevel(c) !== 'normal')
   const saturatedVital = services.filter((c) => VITAL_CATEGORIES.has(c.category) && c.available_beds === 0)
-  const incoming = missions
-    .filter((m) => m.destination?.id === facility.id)
-    .sort((a, b) => (MISSION_STEP[b.status] ?? 0) - (MISSION_STEP[a.status] ?? 0))
-  const transporting = incoming.filter((m) => m.status === 'transporting')
+  // Le plus proche de l'expiration d'abord.
+  const expected = [...reservations].sort((a, b) => a.expires_at.localeCompare(b.expires_at))
 
   const lastUpdate = capacities.reduce<BedCapacity | null>(
     (latest, c) => (!latest || c.updated_at > latest.updated_at ? c : latest),
@@ -122,36 +121,11 @@ export const BedManagerDashboard: React.FC<{ facility: FacilitySummary }> = ({ f
     }
   })
 
-  // Le point à traiter en premier : un patient annoncé qui attend une réponse,
-  // sinon un service vital saturé, sinon un patient déjà en route.
-  const awaiting = incoming.find((m) => m.destination_status === 'pending')
-  const steps = (m: Mission) => (
-    <MissionSteps
-      step={MISSION_STEP[m.status] ?? 0}
-      labels={MISSION_STEPS}
-      aside={
-        m.status === 'transporting' && m.eta_at ? `Arrivée ${formatEta(m.eta_at, now)}` : `Créée ${formatRelative(m.created_at, now)}`
-      }
-    />
-  )
-  const patientItem = (m: Mission, tag: string, withAnswer: boolean): UrgentItem => ({
-    severity: m.priority === 'critical' || withAnswer ? 'critical' : 'warning',
-    tag,
-    heading: m.description || `Mission n° ${m.id}`,
-    meta: `${m.pickup_address}${m.ambulance ? ` · ${m.ambulance.plate_number}` : ''} · ${m.priority_display}`,
-    extra: (
-      <div className="space-y-3">
-        {steps(m)}
-        {withAnswer && <PrealertActions mission={m} />}
-      </div>
-    ),
-    action: withAnswer ? undefined : { to: '/beds', label: 'Ouvrir Mes lits' },
-  })
   const vitalFull = saturatedVital[0]
-  const urgent: UrgentItem | null = awaiting
-    ? patientItem(awaiting, 'Patient annoncé · à confirmer', true)
-    : vitalFull
-      ? {
+  // Le point à traiter en premier : un service vital saturé, sinon le prochain patient attendu.
+  const next = expected[0]
+  const urgent: UrgentItem | null = vitalFull
+    ? {
           severity: 'critical',
           tag: 'Service vital saturé',
           heading: vitalFull.category_display,
@@ -160,13 +134,16 @@ export const BedManagerDashboard: React.FC<{ facility: FacilitySummary }> = ({ f
           meta: 'Plus aucun lit : cherchez une solution de transfert.',
           action: { to: '/beds', label: 'Trouver un lit ailleurs' },
         }
-      : incoming[0]
-        ? patientItem(incoming[0], 'Patient en approche', false)
-        : null
-  const othersCount = Math.max(
-    0,
-    incoming.length + saturatedVital.length - (urgent ? 1 : 0)
-  )
+    : next
+      ? {
+          severity: 'warning',
+          tag: 'Patient attendu',
+          heading: `${next.capacity.category_display} · ${next.reference || 'lit réservé'}`,
+          meta: `Lit bloqué encore ${remainingLabel(next.expires_at, now)}`,
+          action: { to: '/beds', label: 'Ouvrir Mes lits' },
+        }
+      : null
+  const othersCount = Math.max(0, expected.length + saturatedVital.length - (urgent ? 1 : 0))
 
   return (
     <div className="space-y-5">
@@ -260,15 +237,16 @@ export const BedManagerDashboard: React.FC<{ facility: FacilitySummary }> = ({ f
         />
         <MetricTile
           i={3}
-          icon={AmbulanceIcon}
+          icon={BookmarkCheck}
           accent="green"
-          label="Patients en approche"
-          value={incoming.length}
-          unit={incoming.length > 1 ? 'ambulances' : 'ambulance'}
+          to="/beds"
+          label="Patients attendus"
+          value={expected.length}
+          unit={expected.length > 1 ? 'lits réservés' : 'lit réservé'}
           status={
-            transporting.length > 0
-              ? { text: `${transporting.length} en route vers vous`, signal: 'warning' }
-              : { text: 'Aucun transport en cours', signal: 'neutral' }
+            next
+              ? { text: `Prochain délai : ${remainingLabel(next.expires_at, now)}`, signal: 'warning' }
+              : { text: 'Aucune réservation en cours', signal: 'neutral' }
           }
         />
       </div>
@@ -311,7 +289,7 @@ export const BedManagerDashboard: React.FC<{ facility: FacilitySummary }> = ({ f
           loading={isPending}
           item={urgent}
           more={{ count: othersCount, to: '/beds' }}
-          calm="Aucun patient annoncé et aucun service vital saturé."
+          calm="Aucun patient attendu et aucun service vital saturé."
         />
 
         <Panel

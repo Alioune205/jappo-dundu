@@ -4,9 +4,9 @@ Responsable : Ibrahima Khalilou Diallo
 
 Toutes les routes exigent l'en-tête `Authorization: Bearer <access>`, sauf
 l'inscription. Les rôles sont ceux de `security/README.md` (`admin`,
-`hospital_staff`, `ambulance_driver`, `donor`).
+`bed_manager`, `blood_manager`, `hospital_staff`, `donor`).
 
-## Conventions communes (users, sang, lits, ambulances)
+## Conventions communes (users, sang, lits)
 
 - Chaque champ à choix est accompagné de son libellé français : `region` et
   `region_display`, `status` et `status_display`…
@@ -47,7 +47,7 @@ moins, pas trop courant, pas trop proche de l'identité).
 | Route | Description |
 |---|---|
 | `GET /api/users/` | Filtres : `role`, `facility`, `region`, `is_active`, `search` (nom, e-mail, téléphone) |
-| `POST /api/users/` | `username`, `password`, `role`, `facility_id` (obligatoire pour `hospital_staff`, possible pour `ambulance_driver`), `first_name`, `last_name`, `email`, `phone_number`, `region` |
+| `POST /api/users/` | `username`, `password`, `role`, `facility_id` (obligatoire pour `bed_manager`, `blood_manager` et `hospital_staff`), `first_name`, `last_name`, `email`, `phone_number`, `region` |
 | `PATCH /api/users/<id>/` | Rôle, établissement, activation (`is_active`), mot de passe… |
 
 Un compte n'est jamais supprimé : `is_active: false` le désactive et révoque
@@ -58,7 +58,7 @@ modifiable.
 ## Établissements de santé
 
 Types : `hospital`, `health_center`, `clinic`, `blood_bank` (centre de
-transfusion), `ambulance_service`.
+transfusion).
 
 | Route | Accès | Description |
 |---|---|---|

@@ -23,9 +23,7 @@ import type {
 } from '@/types/api'
 import { toDonationDrive, type ApiBloodDrive } from '@/features/donor/content'
 import { api, ApiError } from './api'
-import { distanceKm, type Coords } from './location'
-// Import circulaire sans risque : preciseCoords n'est appelé qu'à l'exécution.
-import { preciseCoords } from './sos'
+import { distanceKm, preciseCoords, type Coords } from './location'
 
 export const QK = {
   donor: ['donor'] as const,
@@ -34,12 +32,6 @@ export const QK = {
   centers: ['centers'] as const,
   gamification: ['gamification'] as const,
   drives: ['drives'] as const,
-  // Ambulancier (lib/missions.ts)
-  ambulance: ['ambulance'] as const,
-  missions: ['missions'] as const,
-  destinations: ['destinations'] as const,
-  // Alerte SOS du citoyen (lib/sos.ts)
-  sos: ['sos'] as const,
 }
 
 /** Le compte n'a pas encore de profil donneur (404 de /donors/me/). */

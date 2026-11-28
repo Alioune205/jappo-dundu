@@ -3,13 +3,13 @@ import { Link } from 'react-router'
 import { ArrowUpRight } from 'lucide-react'
 import { SIGNAL_DOT, SIGNAL_SOFT, type Signal } from '@/components/dash/tones'
 import { formatNumber, formatPercent } from '@/lib/format'
-import type { Ambulance, BloodRequest } from '@/types/api'
+import type { BloodRequest } from '@/types/api'
 
 interface TileProps {
   i: number
   to: string
   /** Module de la tuile (repère de lecture, sans effet visuel). */
-  module: 'beds' | 'blood' | 'fleet' | 'risk'
+  module: 'beds' | 'blood' | 'risk'
   label: string
   value: React.ReactNode
   unit?: string
@@ -79,29 +79,24 @@ const Tile: React.FC<TileProps> = ({ i, to, label, value, unit, chip, hint, load
 )
 
 export interface ResourceTilesProps {
-  show: { beds: boolean; blood: boolean; fleet: boolean }
+  show: { beds: boolean; blood: boolean }
   beds: { total: number; occupied: number; reserved: number; available: number; signal: Signal; loading: boolean }
   blood: { requests: BloodRequest[]; loading: boolean }
-  fleet: { ambulances: Ambulance[]; activeMissions: number; loading: boolean }
   risk: { critical: number; warning: number; normal: number; regions: number; loading: boolean }
 }
 
 const plural = (n: number, one: string, many: string) => `${formatNumber(n)} ${n > 1 ? many : one}`
 
-export const ResourceTiles: React.FC<ResourceTilesProps> = ({ show, beds, blood, fleet, risk }) => {
+export const ResourceTiles: React.FC<ResourceTilesProps> = ({ show, beds, blood, risk }) => {
   const occupancy = beds.total > 0 ? (beds.total - beds.available) / beds.total : 0
   const vital = blood.requests.filter((r) => r.urgency === 'critical').length
-  const available = fleet.ambulances.filter((a) => a.status === 'available').length
-  const onMission = fleet.ambulances.filter((a) => a.status === 'on_mission').length
-  const outOfService = fleet.ambulances.filter((a) => a.status === 'out_of_service').length
-  const fleetSignal: Signal = fleet.ambulances.length === 0 ? 'neutral' : available <= 2 ? 'warning' : 'ok'
   const riskTotal = risk.critical + risk.warning + risk.normal
   // Rang de chaque tuile dans la cascade d'apparition (seules les tuiles visibles comptent).
-  const order = [show.blood && 'blood', show.beds && 'beds', show.fleet && 'fleet', show.blood && 'risk'].filter(Boolean)
+  const order = [show.blood && 'blood', show.beds && 'beds', show.blood && 'risk'].filter(Boolean)
   const rank = (key: string) => order.indexOf(key)
 
   return (
-    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
       {show.blood && (
         <Tile
           i={rank('blood')}
@@ -132,24 +127,6 @@ export const ResourceTiles: React.FC<ResourceTilesProps> = ({ show, beds, blood,
               : { text: 'Aucune capacité déclarée', signal: 'neutral' }
           }
           hint={beds.total > 0 ? 'réseau national' : undefined}
-        />
-      )}
-
-      {show.fleet && (
-        <Tile
-          i={rank('fleet')}
-          to="/ambulances"
-          module="fleet"
-          label="Ambulances disponibles"
-          loading={fleet.loading}
-          value={fleet.ambulances.length > 0 ? formatNumber(available) : '—'}
-          unit={fleet.ambulances.length > 0 ? `sur ${fleet.ambulances.length}` : undefined}
-          chip={
-            fleet.ambulances.length > 0
-              ? { text: `${formatNumber(onMission)} en mission`, signal: fleetSignal }
-              : { text: 'Aucun véhicule enregistré', signal: 'neutral' }
-          }
-          hint={fleet.ambulances.length > 0 && outOfService > 0 ? `${formatNumber(outOfService)} hors service` : undefined}
         />
       )}
 

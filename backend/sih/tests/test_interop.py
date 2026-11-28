@@ -40,12 +40,12 @@ class InteropTests(TestCase):
 
     @override_settings(WEBHOOKS_ASYNC=False)
     def test_webhook_is_signed_and_filtered_by_event(self):
-        Webhook.objects.create(facility=self.hospital, url='https://sih.example/hook', secret='s3cret', events=['prealert'])
+        Webhook.objects.create(facility=self.hospital, url='https://sih.example/hook', secret='s3cret', events=['blood_order'])
         with mock.patch('sih.interop._post', return_value=200) as post:
-            self.assertEqual(dispatch_webhook(self.hospital, 'blood_order', {}), 0)
-            self.assertEqual(dispatch_webhook(self.hospital, 'prealert', {'mission': 4}), 1)
+            self.assertEqual(dispatch_webhook(self.hospital, 'bed_saturated', {}), 0)
+            self.assertEqual(dispatch_webhook(self.hospital, 'blood_order', {'order': 4}), 1)
         url, body, signature = post.call_args.args
-        self.assertEqual(json.loads(body)['data'], {'mission': 4})
+        self.assertEqual(json.loads(body)['data'], {'order': 4})
         self.assertEqual(signature, sign('s3cret', body))
         self.assertEqual(Webhook.objects.get().last_status, 200)
 

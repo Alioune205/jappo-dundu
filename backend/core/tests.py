@@ -27,7 +27,6 @@ class OpenApiSchemaTests(SimpleTestCase):
             '/api/sang/requests/',
             '/api/lits/capacities/',
             '/api/lits/capacities/nearest/',
-            '/api/ambulances/missions/',
             '/api/ml/predictions/',
         ):
             with self.subTest(route=route):

@@ -1,5 +1,5 @@
 /** Données de test réalistes (formes conformes aux réponses de l'API). */
-import type { Ambulance, BedCapacity, BloodRequest, FacilitySummary, Mission } from '@/types/api'
+import type { BedCapacity, BloodRequest, FacilitySummary } from '@/types/api'
 
 export const facility = (overrides: Partial<FacilitySummary> = {}): FacilitySummary =>
   ({
@@ -54,40 +54,3 @@ export const bloodRequest = (overrides: Partial<BloodRequest> = {}): BloodReques
     created_at: '2026-10-04T05:00:00Z',
     ...overrides,
   }) as BloodRequest
-
-export const ambulance = (overrides: Partial<Ambulance> = {}): Ambulance =>
-  ({
-    id: 1,
-    plate_number: 'DK-2041-A',
-    status: 'available',
-    status_display: 'Disponible',
-    ambulance_type: 'medicalized',
-    ambulance_type_display: 'SMUR médicalisée',
-    facility: facility(),
-    driver: null,
-    latitude: 14.7,
-    longitude: -17.45,
-    location_updated_at: null,
-    ...overrides,
-  }) as Ambulance
-
-export const mission = (overrides: Partial<Mission> = {}): Mission =>
-  ({
-    id: 520,
-    status: 'pending',
-    status_display: 'En attente',
-    priority: 'critical',
-    priority_display: 'Critique',
-    pickup_address: 'Rond-point Liberté 6',
-    region_display: 'Dakar',
-    description: '',
-    ambulance: null,
-    destination: null,
-    pickup_latitude: 14.71,
-    pickup_longitude: -17.45,
-    source: 'dispatch',
-    source_display: 'Régulation (appel au SAMU)',
-    created_by: null,
-    created_at: '2026-10-04T06:00:00Z',
-    ...overrides,
-  }) as Mission

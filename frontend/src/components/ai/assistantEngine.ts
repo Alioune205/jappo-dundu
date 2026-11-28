@@ -13,31 +13,30 @@ import { api } from '@/lib/api'
 import { QK } from '@/lib/queryKeys'
 import { formatNumber, formatPercent } from '@/lib/format'
 import type {
-  Ambulance,
   BedCapacity,
   BedSummaryRow,
   BloodRequest,
   FacilitySummary,
-  Mission,
   Prediction,
   PredictionSummaryRow,
 } from '@/types/api'
 
-export type Intent = 'beds' | 'blood' | 'fleet' | 'general'
-export type SourceKey = 'beds' | 'blood' | 'predictions' | 'fleet' | 'missions'
+/**
+ * `future` : question sur un domaine hors du périmètre actuel (les ambulances,
+ * prévues en perspective). L'assistant le dit au lieu d'inventer une réponse.
+ */
+export type Intent = 'beds' | 'blood' | 'future' | 'general'
+export type SourceKey = 'beds' | 'blood' | 'predictions'
 
 export const SOURCE_LABEL: Record<SourceKey, string> = {
   beds: 'Lits · capacités déclarées',
   blood: 'Sang · demandes ouvertes',
   predictions: 'Prévisions · pénuries à 7 jours',
-  fleet: 'SAMU · flotte',
-  missions: 'SAMU · missions actives',
 }
 
 export interface Access {
   beds: boolean
   blood: boolean
-  fleet: boolean
 }
 
 export interface Figure {
@@ -74,7 +73,7 @@ export const normalize = (text: string) =>
     .replace(/[̀-ͯ]/g, '')
 
 const PATTERNS: [Exclude<Intent, 'general'>, RegExp][] = [
-  ['fleet', /\b(ambulances?|samu|missions?|flotte|vehicules?|regulation|interventions?)\b/],
+  ['future', /\b(ambulances?|ambulanciers?|samu|flotte|vehicules?|regulation)\b/],
   ['blood', /\b(sang|sanguins?|penuries?|poches?|donneurs?|dons?|stocks?|cnts|transfusions?)\b/],
   ['beds', /\b(lits?|rea|reanimation|services?|occupation|hospitali\w*|capacites?|hopitaux|hopital)\b/],
 ]
@@ -92,20 +91,16 @@ export function sourcesFor(intent: Intent, access: Access): SourceKey[] {
       ? ['beds']
       : intent === 'blood'
         ? ['blood', 'predictions']
-        : intent === 'fleet'
-          ? ['fleet', 'missions']
-          : ['beds', 'blood', 'predictions', 'fleet', 'missions']
-  return wanted.filter((key) =>
-    key === 'beds' ? access.beds : key === 'blood' || key === 'predictions' ? access.blood : access.fleet
-  )
+        : intent === 'future'
+          ? []
+          : ['beds', 'blood', 'predictions']
+  return wanted.filter((key) => (key === 'beds' ? access.beds : access.blood))
 }
 
 interface Context {
   bedRows: { label: string; total: number; occupied: number; available: number }[]
   bloodRequests: BloodRequest[]
   criticalForecasts: number
-  ambulances: Ambulance[]
-  missions: Mission[]
   updatedAt: Partial<Record<SourceKey, number | null>>
 }
 
@@ -119,7 +114,7 @@ export async function gatherContext(
   facility: FacilitySummary | null | undefined,
   onDone: (key: SourceKey) => void
 ): Promise<Context> {
-  const ctx: Context = { bedRows: [], bloodRequests: [], criticalForecasts: 0, ambulances: [], missions: [], updatedAt: {} }
+  const ctx: Context = { bedRows: [], bloodRequests: [], criticalForecasts: 0, updatedAt: {} }
   const cached = <T>(key: readonly unknown[]) => {
     const data = client.getQueryData<T>(key)
     return data === undefined ? null : { data, at: client.getQueryState(key)?.dataUpdatedAt || Date.now() }
@@ -172,26 +167,6 @@ export async function gatherContext(
       ctx.criticalForecasts = summary.data.reduce((s, p) => s + p.critical_count, 0)
       ctx.updatedAt.predictions = summary.at
     },
-    fleet: async () => {
-      const hit =
-        cached<Ambulance[]>(QK.ambulancesList) ??
-        ({
-          data: (await api.get<{ results: Ambulance[] }>('/api/ambulances/vehicles/'))?.results ?? [],
-          at: Date.now(),
-        } as const)
-      ctx.ambulances = hit.data
-      ctx.updatedAt.fleet = hit.at
-    },
-    missions: async () => {
-      const hit =
-        cached<Mission[]>(QK.missionsActive) ??
-        ({
-          data: (await api.get<{ results: Mission[] }>('/api/ambulances/missions/', { active: true }))?.results ?? [],
-          at: Date.now(),
-        } as const)
-      ctx.missions = hit.data
-      ctx.updatedAt.missions = hit.at
-    },
   }
 
   await Promise.all(
@@ -208,10 +183,9 @@ export async function gatherContext(
   return ctx
 }
 
-const DOMAIN_NAME: Record<Exclude<Intent, 'general'>, string> = {
+const DOMAIN_NAME: Record<Exclude<Intent, 'general' | 'future'>, string> = {
   beds: 'les lits hospitaliers',
   blood: 'le sang',
-  fleet: 'les ambulances',
 }
 
 /** Calcule la réponse à partir des seules données consultées. */
@@ -219,6 +193,14 @@ export function buildAnswer(intent: Intent, keys: SourceKey[], ctx: Context): As
   const sources: AnswerSource[] = keys.map((key) => ({ key, label: SOURCE_LABEL[key], updatedAt: ctx.updatedAt[key] ?? null }))
   const missing = sources.filter((s) => s.updatedAt === null).map((s) => s.label)
   const notice = missing.length ? `Données indisponibles pour le moment : ${missing.join(', ')}.` : undefined
+
+  if (intent === 'future') {
+    return {
+      summary:
+        'La coordination des ambulances ne fait pas encore partie de Jappo Dundu : elle est prévue dans les perspectives du projet. Je peux vous renseigner sur les lits et le sang.',
+      sources: [],
+    }
+  }
 
   if (intent !== 'general' && keys.length === 0) {
     return {
@@ -237,9 +219,6 @@ export function buildAnswer(intent: Intent, keys: SourceKey[], ctx: Context): As
   const openReqs = ctx.bloodRequests
   const criticalReqs = openReqs.filter((r) => r.urgency === 'critical')
   const missingUnits = openReqs.reduce((s, r) => s + r.units_remaining, 0)
-
-  const availAmb = ctx.ambulances.filter((a) => a.status === 'available').length
-  const pendingMissions = ctx.missions.filter((m) => m.status === 'pending')
 
   if (intent === 'beds') {
     return {
@@ -303,28 +282,6 @@ export function buildAnswer(intent: Intent, keys: SourceKey[], ctx: Context): As
     }
   }
 
-  if (intent === 'fleet') {
-    return {
-      summary: `${availAmb} ambulance(s) sur ${ctx.ambulances.length} sont disponibles. Il y a ${ctx.missions.length} mission(s) active(s), dont ${pendingMissions.length} en attente d’affectation.`,
-      figures: [
-        { label: 'Disponibles', value: availAmb, unit: `/ ${ctx.ambulances.length}`, alert: availAmb <= 1 },
-        { label: 'Missions actives', value: ctx.missions.length },
-        { label: 'En attente', value: pendingMissions.length, alert: pendingMissions.length > 0 },
-      ],
-      table: ctx.missions.length
-        ? {
-            headers: ['Mission', 'Lieu', 'Véhicule'],
-            rows: ctx.missions
-              .slice(0, 5)
-              .map((m) => [m.description || `Mission #${m.id}`, m.pickup_address || '—', m.ambulance ? m.ambulance.plate_number : 'En attente']),
-          }
-        : undefined,
-      action: { to: '/ambulances', label: 'Ouvrir la flotte SAMU' },
-      sources,
-      notice,
-    }
-  }
-
   // Point de situation : un chiffre clé par domaine accessible.
   const bullets: string[] = []
   const figures: Figure[] = []
@@ -338,11 +295,7 @@ export function buildAnswer(intent: Intent, keys: SourceKey[], ctx: Context): As
     )
     figures.push({ label: 'Urgences vitales', value: criticalReqs.length, alert: criticalReqs.length > 0 })
   }
-  if (keys.includes('fleet')) {
-    bullets.push(`SAMU : ${availAmb}/${ctx.ambulances.length} ambulance(s) disponible(s), ${pendingMissions.length} mission(s) en attente.`)
-    figures.push({ label: 'Ambulances libres', value: availAmb, unit: `/ ${ctx.ambulances.length}`, alert: availAmb <= 1 })
-  }
-  const urgent = criticalReqs.length + pendingMissions.length + tenseBeds.length
+  const urgent = criticalReqs.length + tenseBeds.length
   return {
     summary:
       urgent > 0

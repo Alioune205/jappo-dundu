@@ -12,7 +12,7 @@ interface NetworkBedsViewProps {
   capacities: BedCapacity[]
   canReserve: (cap: BedCapacity) => boolean
   onReserve: (cap: BedCapacity) => void
-  /** Afficher le suivi des réservations (régulation, administrateur général). */
+  /** Afficher le suivi des réservations (administrateur général, personnel hospitalier). */
   showReservations: boolean
 }
 

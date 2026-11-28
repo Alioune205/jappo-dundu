@@ -6,9 +6,13 @@ JWT et les consumers WebSocket s'appuient tous sur ce module.
 
 Un utilisateur obtient un rôle :
 - ``admin`` (administrateur général) s'il est ``is_staff`` ou ``is_superuser`` ;
-- ``bed_manager``, ``blood_manager``, ``ambulance_manager``, ``hospital_staff``,
-  ``ambulance_driver`` ou ``donor`` s'il appartient au groupe Django du même
-  nom (créés par ``python manage.py setup_roles``).
+- ``bed_manager``, ``blood_manager``, ``hospital_staff`` ou ``donor`` s'il
+  appartient au groupe Django du même nom (créés par
+  ``python manage.py setup_roles``).
+
+Périmètre : la plateforme couvre deux domaines, le sang et les lits. La
+coordination des ambulances est une perspective du projet ; ses rôles
+(régulateur, ambulancier) seront ajoutés ici le moment venu.
 
 Aucune autre source n'est reconnue. Attention : ``is_staff`` vaut rôle
 ``admin`` national sur toute l'API ; il ne s'attribue que par
@@ -28,12 +32,10 @@ class Role(StrEnum):
     # Administrateurs spécialisés, rattachés à un établissement.
     BED_MANAGER = 'bed_manager'
     BLOOD_MANAGER = 'blood_manager'
-    AMBULANCE_MANAGER = 'ambulance_manager'
-    # Rôle historique : couvre les trois domaines, comme avant leur séparation.
+    # Rôle historique : couvre les deux domaines, comme avant leur séparation.
     # Conservé pour les comptes existants ; les nouveaux comptes reçoivent un
     # rôle spécialisé.
     HOSPITAL_STAFF = 'hospital_staff'
-    AMBULANCE_DRIVER = 'ambulance_driver'
     DONOR = 'donor'
 
 
@@ -41,10 +43,8 @@ class Role(StrEnum):
 ROLE_PRIORITY = (
     Role.ADMIN,
     Role.HOSPITAL_STAFF,
-    Role.AMBULANCE_MANAGER,
     Role.BLOOD_MANAGER,
     Role.BED_MANAGER,
-    Role.AMBULANCE_DRIVER,
     Role.DONOR,
 )
 
@@ -52,9 +52,7 @@ ROLE_PRIORITY = (
 GROUP_ROLES = (
     Role.BED_MANAGER,
     Role.BLOOD_MANAGER,
-    Role.AMBULANCE_MANAGER,
     Role.HOSPITAL_STAFF,
-    Role.AMBULANCE_DRIVER,
     Role.DONOR,
 )
 
@@ -64,14 +62,12 @@ class Domain(StrEnum):
 
     BEDS = 'beds'
     BLOOD = 'blood'
-    AMBULANCES = 'ambulances'
 
 
 # Rôles qui ADMINISTRENT chaque domaine (lecture et écriture, dans leur périmètre).
 DOMAIN_ROLES = {
     Domain.BEDS: frozenset({Role.ADMIN, Role.HOSPITAL_STAFF, Role.BED_MANAGER}),
     Domain.BLOOD: frozenset({Role.ADMIN, Role.HOSPITAL_STAFF, Role.BLOOD_MANAGER}),
-    Domain.AMBULANCES: frozenset({Role.ADMIN, Role.HOSPITAL_STAFF, Role.AMBULANCE_MANAGER}),
 }
 
 # Rôles rattachés à un établissement (obligatoire à la création du compte).
@@ -79,15 +75,13 @@ FACILITY_ROLES = frozenset(
     {
         Role.BED_MANAGER,
         Role.BLOOD_MANAGER,
-        Role.AMBULANCE_MANAGER,
         Role.HOSPITAL_STAFF,
-        Role.AMBULANCE_DRIVER,
     }
 )
 
 # Rôles ayant accès à l'interface web (les autres utilisent l'application mobile).
 WEB_ROLES = frozenset(
-    {Role.ADMIN, Role.BED_MANAGER, Role.BLOOD_MANAGER, Role.AMBULANCE_MANAGER, Role.HOSPITAL_STAFF}
+    {Role.ADMIN, Role.BED_MANAGER, Role.BLOOD_MANAGER, Role.HOSPITAL_STAFF}
 )
 
 

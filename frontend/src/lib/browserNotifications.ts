@@ -1,5 +1,5 @@
 /**
- * Notifications du navigateur pour le personnel (régulation, hôpitaux).
+ * Notifications du navigateur pour le personnel (hôpitaux, centres de transfusion).
  *
  * Le flux temps réel met à jour les écrans ouverts ; une alerte qui arrive
  * pendant que l'onglet est en arrière-plan passerait inaperçue. Elle est

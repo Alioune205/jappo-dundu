@@ -1,7 +1,7 @@
 """
 Tests de la fraîcheur des chiffres de lits et des sorties prévues.
 
-Un lit « libre » non confirmé depuis des heures peut envoyer une ambulance au
+Un lit « libre » non confirmé depuis des heures peut faire orienter un patient au
 mauvais endroit : chaque service indique depuis quand ses chiffres sont sûrs.
 """
 
@@ -65,7 +65,7 @@ class FreshnessTests(BedFixturesMixin, TestCase):
     def test_nearest_reports_freshness(self):
         age(self.emergency_b, 6)
         query = {'latitude': ORIGIN[0], 'longitude': ORIGIN[1], 'radius_km': 100}
-        rows = api_client(self.driver).get(f'{URL}nearest/', query).data
+        rows = api_client(self.far_bed_manager).get(f'{URL}nearest/', query).data
         self.assertEqual(rows[0]['name'], "Hôpital B")
         self.assertEqual(rows[0]['freshness'], 'aging')
         self.assertEqual(rows[1]['freshness'], 'fresh')

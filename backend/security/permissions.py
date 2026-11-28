@@ -13,7 +13,7 @@ Pour une combinaison de rôles non prévue ci-dessous :
     from security.permissions import role_permission
     from security.roles import Role
 
-    permission_classes = [role_permission(Role.ADMIN, Role.AMBULANCE_DRIVER)]
+    permission_classes = [role_permission(Role.ADMIN, Role.BED_MANAGER)]
 
 Auteur : El Hadji Massogui Diop
 """
@@ -65,13 +65,6 @@ class IsDonor(HasAnyRole):
     message = "Accès réservé aux donneurs."
 
 
-class IsAmbulanceDriver(HasAnyRole):
-    """Accès réservé aux conducteurs d'ambulance."""
-
-    allowed_roles = frozenset({Role.AMBULANCE_DRIVER})
-    message = "Accès réservé aux conducteurs d'ambulance."
-
-
 class IsAdminOrHospitalStaff(HasAnyRole):
     """Accès autorisé pour les admins et le personnel hospitalier."""
 
@@ -110,10 +103,3 @@ class ManagesBlood(HasAnyRole):
 
     allowed_roles = DOMAIN_ROLES[Domain.BLOOD]
     message = "Accès réservé aux administrateurs du sang."
-
-
-class ManagesAmbulances(HasAnyRole):
-    """Administrateurs du domaine des ambulances (général, régulation, rôle historique)."""
-
-    allowed_roles = DOMAIN_ROLES[Domain.AMBULANCES]
-    message = "Accès réservé à la régulation des ambulances."

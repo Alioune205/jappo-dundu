@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { BookmarkPlus, CheckCheck, Clock, LogOut, Minus, MoreHorizontal, Plus, Siren } from 'lucide-react'
+import { BookmarkPlus, CheckCheck, Clock, LogOut, Minus, MoreHorizontal, Plus } from 'lucide-react'
 import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
 import { BED_CATEGORIES } from '@/lib/constants'
@@ -107,10 +107,7 @@ export const ServiceCard: React.FC<ServiceCardProps> = ({
             return (
               <li key={r.id} className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
                 <span className="flex min-w-0 flex-1 items-center gap-1.5 text-xs text-fg">
-                  {r.mission ? <Siren className="h-3.5 w-3.5 shrink-0 text-critical" aria-hidden="true" /> : null}
-                  <span className="truncate font-medium">
-                    {r.mission ? `Mission SAMU #${r.mission.id}` : r.reference || 'Patient attendu'}
-                  </span>
+                  <span className="truncate font-medium">{r.reference || 'Patient attendu'}</span>
                   <span
                     className={`num inline-flex shrink-0 items-center gap-1 ${soon ? 'font-semibold text-critical' : 'text-muted'}`}
                     title={`Lit bloqué jusqu'au ${new Date(r.expires_at).toLocaleString('fr-FR')}`}

@@ -6,7 +6,6 @@ import { canFulfill, canReserveAt, remainingLabel } from './reservationAccess'
 const hospital = facility({ id: 1, region: 'dakar' })
 const otherDakar = facility({ id: 2, region: 'dakar' })
 const thies = facility({ id: 3, region: 'thies' })
-const samu = facility({ id: 9, region: 'dakar', facility_type: 'ambulance_service' })
 
 const viewer = (roles: Role[], own: typeof hospital | null) => ({
   user: { id: 5, facility: own } as Account,
@@ -21,11 +20,11 @@ describe('droits sur les réservations de lits (miroir de lits/views.py)', () =>
     expect(canReserveAt(v, otherDakar)).toBe(false)
   })
 
-  it('régulation : toute sa région, mais pas l’admission', () => {
-    const v = viewer(['ambulance_manager'], samu)
-    expect(canReserveAt(v, otherDakar)).toBe(true)
+  it('un autre hôpital ne réserve ni n’admet chez son voisin, même dans sa région', () => {
+    const v = viewer(['bed_manager'], otherDakar)
+    expect(canReserveAt(v, hospital)).toBe(false)
     expect(canReserveAt(v, thies)).toBe(false)
-    expect(canFulfill(v, { facility: otherDakar } as BedReservation)).toBe(false)
+    expect(canFulfill(v, { facility: hospital } as BedReservation)).toBe(false)
   })
 
   it('administrateur du sang : aucun droit', () => {

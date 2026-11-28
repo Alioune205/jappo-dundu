@@ -326,12 +326,9 @@ class BroadcastTests(RealtimeTestCase):
     async def test_patient_location_alerts_never_reach_donors(self):
         donor, _ = await self.open_ok('/ws/alerts/', self.donor)
         staff, _ = await self.open_ok('/ws/alerts/', self.hospital)
-        mission = {'event': 'mission_created', 'pickup': {'address': '12 rue X', 'latitude': 14.68}}
-        await sync_to_async(broadcast_alert)('ambulance', mission, region='dakar')
         await sync_to_async(broadcast_alert)('bed', {'event': 'capacity_saturated'}, region='dakar')
         await sync_to_async(broadcast_alert)('blood', {'blood_group': 'O-'}, region='dakar')
 
-        self.assertEqual((await staff.receive_json_from())['type'], 'ambulance_alert')
         self.assertEqual((await staff.receive_json_from())['type'], 'bed_alert')
         self.assertEqual((await staff.receive_json_from())['type'], 'blood_alert')
         # Le donneur ne reçoit que l'alerte sang : rien sur le patient.

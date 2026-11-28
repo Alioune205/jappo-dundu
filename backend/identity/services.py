@@ -21,7 +21,7 @@ sinon rattache un compte donneur existant ayant la même adresse e-mail, à
 condition qu'elle soit **vérifiée des deux côtés** (par le fournisseur et
 sur le compte, ``UserProfile.email_verified``), sinon crée un compte donneur.
 Facebook ne garantit pas que l'adresse est confirmée : jamais de rattachement.
-Un compte professionnel (admin, personnel, ambulancier) n'est jamais rattaché
+Un compte professionnel (administrateur, personnel hospitalier) n'est jamais rattaché
 automatiquement : il garde sa connexion par mot de passe.
 
 Responsable du domaine : Pape Alioune Sene (application mobile)

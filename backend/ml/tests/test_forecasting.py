@@ -217,3 +217,18 @@ class PredictUnitsTests(SimpleTestCase):
         _, lower, upper = predict_units(models, rows, interval_adjustment=0.5)
         # √(4×1) = 2 poches par unité normalisée : 20 ± (1 + 0,5) × 2
         np.testing.assert_allclose([lower[0], upper[0]], [17.0, 23.0])
+
+    def test_short_horizons_use_current_stock(self):
+        rows = pd.DataFrame({
+            'units_available': [20.0, 20.0, 20.0],
+            'scale': [4.0, 4.0, 4.0],
+            'horizon': [1, 3, 4],
+            **{c: [0.0] * 3 for c in FEATURE_COLUMNS if c != 'horizon'},
+        })
+        models = {'point': constant(-1.0), 'lower': constant(-3.0), 'upper': constant(1.0)}
+        point, lower, upper = predict_units(models, rows, persistence_horizon=3)
+        # 1 et 3 jours : stock actuel ; 4 jours : modèle, 20 - √(4×4) = 16
+        np.testing.assert_allclose(point, [20.0, 20.0, 16.0])
+        # L'intervalle reste celui des quantiles et contient toujours le point
+        self.assertTrue((lower <= point).all() and (point <= upper).all())
+        np.testing.assert_allclose(lower, [14.0, 20 - 3 * 12 ** 0.5, 8.0])

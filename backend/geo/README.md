@@ -3,7 +3,7 @@
 Responsable : Ibrahima Khalilou Diallo
 
 Moteur commun aux recherches de proximité : donneurs compatibles, demandes de
-sang proches, établissements avec lits libres, ambulances disponibles.
+sang proches, établissements avec lits libres.
 
 ## Fonctionnement
 
@@ -18,7 +18,7 @@ LIMIT :n
 ```
 
 L'index GiST est posé sur exactement cette expression (migrations
-`users/0002`, `sang/0002`, `ambulances/0002`) : PostgreSQL l'utilise pour le
+`users/0002`, `sang/0002`) : PostgreSQL l'utilise pour le
 filtre de distance et pour le tri. Un test le vérifie avec `EXPLAIN`.
 
 Sur SQLite (développement rapide, tests), le moteur portable applique d'abord

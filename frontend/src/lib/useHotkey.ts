@@ -6,8 +6,8 @@ const isTyping = (target: EventTarget | null) =>
   (['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) || target.isContentEditable)
 
 /**
- * Raccourci clavier d'une page (régulateurs : ne jamais lâcher le clavier
- * pendant un appel). Ignoré pendant une saisie ou avec Ctrl / Alt / Cmd.
+ * Raccourci clavier d'une page (personnel de garde : ne jamais lâcher le
+ * clavier pendant une urgence). Ignoré pendant une saisie ou avec Ctrl / Alt / Cmd.
  */
 export function useHotkey(key: string, action: () => void, enabled = true) {
   useEffect(() => {

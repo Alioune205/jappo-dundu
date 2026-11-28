@@ -33,13 +33,11 @@ _Type = HealthFacility.FacilityType
 FACILITY_TYPES_BY_ROLE = {
     Role.BED_MANAGER: frozenset({_Type.HOSPITAL, _Type.HEALTH_CENTER, _Type.CLINIC}),
     Role.BLOOD_MANAGER: frozenset({_Type.BLOOD_BANK, _Type.HOSPITAL, _Type.HEALTH_CENTER, _Type.CLINIC}),
-    Role.AMBULANCE_MANAGER: frozenset({_Type.AMBULANCE_SERVICE, _Type.HOSPITAL}),
     Role.HOSPITAL_STAFF: frozenset(_Type.values),
 }
 ROLE_LABELS = {
     Role.BED_MANAGER: "l'administrateur des lits",
     Role.BLOOD_MANAGER: "l'administrateur du sang",
-    Role.AMBULANCE_MANAGER: "l'administrateur des ambulances",
     Role.HOSPITAL_STAFF: "le personnel hospitalier",
 }
 
@@ -389,8 +387,8 @@ class UserAdminSerializer(AccountSerializer):
                 raise serializers.ValidationError(
                     {
                         'facility_id': [
-                            "Seuls les administrateurs spécialisés, le personnel hospitalier "
-                            "et les ambulanciers sont rattachés à un établissement."
+                            "Seuls les administrateurs spécialisés et le personnel hospitalier "
+                            "sont rattachés à un établissement."
                         ]
                     }
                 )

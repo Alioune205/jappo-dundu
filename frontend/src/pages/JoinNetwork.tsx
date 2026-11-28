@@ -76,7 +76,7 @@ export const JoinNetwork: React.FC = () => {
             <div>
               <h1 className="text-xl font-bold text-fg">Rejoindre le réseau Jappo Dundu</h1>
               <p className="mt-1 text-sm text-muted">
-                Hôpitaux, centres de santé, cliniques, centres de transfusion, services d’ambulances.
+                Hôpitaux, centres de santé, cliniques et centres de transfusion.
               </p>
             </div>
             {error && <Alert tone="danger">{error}</Alert>}

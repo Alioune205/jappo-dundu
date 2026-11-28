@@ -24,17 +24,6 @@ export const QK = {
   bedsSummary: ['beds-summary'],
   bedReservations: ['bed-reservations'],
   bedsNearest: ['beds-nearest'],
-  // SAMU
-  ambulancesList: ['ambulances-list'],
-  ambulancesFleet: ['ambulances-fleet'],
-  ambulanceDrivers: ['ambulance-drivers'],
-  missionsActive: ['missions-active'],
-  missionsAll: ['missions-all'],
-  missionStats: ['mission-stats'],
-  ambulancesNearest: ['ambulances-nearest'],
-  missionDestinations: ['mission-destinations'],
-  triageProtocol: ['triage-protocol'],
-  triageAssessment: ['triage-assessment'],
   // Prévisions
   predictionsSummary: ['predictions-summary'],
   mlPredictionsList: ['ml-predictions-list'],

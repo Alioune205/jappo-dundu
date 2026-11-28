@@ -1,7 +1,7 @@
 """
 Permissions liées à l'établissement de rattachement, par domaine.
 
-Chaque administrateur spécialisé (lits, sang, ambulances) n'agit que dans
+Chaque administrateur spécialisé (lits, sang) n'agit que dans
 son domaine et sur les ressources de son établissement ; l'administrateur
 général agit partout. Exception : l'administrateur du sang d'un centre de
 transfusion (CNTS) gère les demandes de toute sa région, car le CNTS
@@ -140,7 +140,7 @@ class _FacilityDomainPermission(BasePermission):
 
 
 def facility_permission(domain):
-    """Classe de permission DRF pour un domaine (lits, sang, ambulances)."""
+    """Classe de permission DRF pour un domaine (lits ou sang)."""
     domain = Domain(domain)
     return type(
         f'Manages{domain.value.title()}',

@@ -184,7 +184,7 @@ class Webhook(models.Model):
     """Adresse du logiciel d'un établissement, prévenue des événements qui le concernent.
 
     Corps JSON signé HMAC-SHA256 avec ``secret`` (en-tête ``X-JappoDundu-Signature``).
-    ``events`` vide : tous les événements (``mission``, ``prealert``, ``blood_order``).
+    ``events`` vide : tous les événements (aujourd'hui ``blood_order``).
     """
 
     facility = models.ForeignKey(HealthFacility, on_delete=models.CASCADE, related_name='webhooks')

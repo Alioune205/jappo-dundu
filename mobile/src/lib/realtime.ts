@@ -11,7 +11,7 @@
  */
 import { useEffect, useRef, useState } from 'react'
 import { AppState } from 'react-native'
-import type { AmbulanceAlertEvent, BloodAlertEvent } from '@/types/api'
+import type { BloodAlertEvent } from '@/types/api'
 import { api } from './api'
 import { WS_URL } from './config'
 
@@ -24,12 +24,11 @@ const FATAL_CODES = new Set([4400, 4403])
 
 interface AlertEvents {
   blood_alert: BloodAlertEvent
-  ambulance_alert: AmbulanceAlertEvent
 }
 
 /**
- * `kind` : alertes transmises à `onAlert` (sang pour le donneur, missions pour
- * l'ambulancier ; le serveur ne remet à chacun que celles de son rôle).
+ * `kind` : alertes transmises à `onAlert` (sang pour le donneur ; le serveur
+ * ne remet à chacun que celles de son rôle).
  */
 export function useAlertStream<K extends keyof AlertEvents = 'blood_alert'>(
   onAlert: (event: AlertEvents[K]) => void,

@@ -26,7 +26,6 @@ const TYPE_ICON: Record<FacilityType, IconName> = {
   hospital: 'hospital',
   health_center: 'hospital',
   clinic: 'hospital',
-  ambulance_service: 'pulse',
 }
 
 /**
@@ -47,8 +46,7 @@ export default function CentersScreen() {
   const origin = location.coords ?? profileCoords ?? (location.status === 'checking' ? null : DAKAR)
   const usingFallback = origin === DAKAR
   const centers = useNearbyCenters(origin, filter)
-  // Les services d'ambulances ne reçoivent pas de donneurs.
-  const list = (centers.data ?? []).filter((center) => center.facility_type !== 'ambulance_service')
+  const list = centers.data ?? []
 
   return (
     <FlatList

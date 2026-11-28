@@ -5,14 +5,12 @@ import {
   Dashboard,
   BloodManagement,
   BedsManagement,
-  AmbulancesManagement,
   MLPredictions,
   FacilitiesManagement,
   Profile,
   Login,
   NotFound,
   Landing,
-  Locate,
   WeeklyReport,
   JoinNetwork,
 } from '@/pages/lazy'
@@ -35,16 +33,6 @@ export const routes = [
     element: (
       <SuspenseWrapper>
         <JoinNetwork />
-      </SuspenseWrapper>
-    ),
-  },
-  {
-    // Lien envoyé par SMS à un appelant du SAMU : page publique, sans compte.
-    path: '/localiser/:token',
-    errorElement: <RouteError />,
-    element: (
-      <SuspenseWrapper>
-        <Locate />
       </SuspenseWrapper>
     ),
   },
@@ -86,14 +74,6 @@ export const routes = [
             element: (
               <SuspenseWrapper>
                 <BedsManagement />
-              </SuspenseWrapper>
-            ),
-          },
-          {
-            path: 'ambulances',
-            element: (
-              <SuspenseWrapper>
-                <AmbulancesManagement />
               </SuspenseWrapper>
             ),
           },

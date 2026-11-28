@@ -1,8 +1,8 @@
 """
 Moteur de recherche géographique de Jappo Dundu.
 
-Trouve les objets les plus proches d'un point (donneurs, établissements,
-ambulances) à partir de deux colonnes ``latitude``/``longitude`` (WGS 84).
+Trouve les objets les plus proches d'un point (donneurs, établissements)
+à partir de deux colonnes ``latitude``/``longitude`` (WGS 84).
 
 - PostgreSQL : requête PostGIS (``geography``, ``ST_DWithin``, tri KNN
   ``<->``) appuyée sur un index GiST d'expression, créé par migration

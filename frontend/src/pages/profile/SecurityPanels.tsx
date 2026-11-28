@@ -148,7 +148,6 @@ export const TwoFactorPanel: React.FC = () => {
 const DOMAINS = [
   { value: 'beds', label: 'Lits' },
   { value: 'blood', label: 'Sang' },
-  { value: 'ambulances', label: 'Ambulances' },
 ] as const
 
 interface EmergencyAccessRow {

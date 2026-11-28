@@ -12,7 +12,7 @@ const FRESHNESS: Record<BedFreshness, { tone: Tone; label: string }> = {
 
 /**
  * Depuis quand les chiffres d'un service sont sûrs. Un lit « libre » non
- * confirmé depuis des heures peut envoyer une ambulance au mauvais endroit.
+ * confirmé depuis des heures peut faire orienter un patient au mauvais endroit.
  */
 export const FreshnessBadge: React.FC<{
   freshness: BedFreshness

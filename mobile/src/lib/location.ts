@@ -19,6 +19,20 @@ export interface Coords {
 
 export type LocationStatus = 'checking' | 'granted' | 'undetermined' | 'denied' | 'unavailable'
 
+/**
+ * Position précise du téléphone, non arrondie : sert seulement au calcul du
+ * trajet d'un donneur qui se rend à l'hôpital (« Je suis en route ») ; elle
+ * n'est pas conservée par le serveur.
+ */
+export async function preciseCoords(): Promise<Coords> {
+  const { status } = await Location.requestForegroundPermissionsAsync()
+  if (status !== 'granted') {
+    throw new Error('Position refusée : autorisez la localisation pour indiquer votre heure d’arrivée.')
+  }
+  const { coords } = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High })
+  return { latitude: coords.latitude, longitude: coords.longitude }
+}
+
 /** Arrondi à 3 décimales (~110 m). */
 export function roundCoords({ latitude, longitude }: Coords): Coords {
   const round = (value: number) => Math.round(value * 1000) / 1000

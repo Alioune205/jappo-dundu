@@ -46,7 +46,6 @@ TOKEN_RE = re.compile(r'^Expo(nent)?PushToken\[[A-Za-z0-9_\-]+\]$')
 
 # Canaux Android créés par l'application (son et importance « haute »).
 ANDROID_CHANNEL = 'blood-alerts'
-MISSION_CHANNEL = 'missions'
 
 _executor = None
 _executor_lock = threading.Lock()
@@ -212,70 +211,4 @@ def notify_can_donate_again(user_ids):
         title="Vous pouvez de nouveau donner",
         body="Votre délai de repos est terminé. Un don aujourd'hui peut sauver jusqu'à trois vies.",
         data={'type': 'eligible_again'},
-    )
-
-
-MISSION_PRIORITY_TITLES = {
-    'critical': 'Mission critique',
-    'urgent': 'Mission urgente',
-    'normal': 'Nouvelle mission',
-}
-
-
-def notify_mission_assigned(mission):
-    """Prévient l'ambulancier de l'ambulance affectée (application mobile).
-
-    L'adresse et la position du patient restent hors de la notification
-    (visible sur l'écran verrouillé) : l'application les affiche à l'ouverture.
-    """
-    ambulance = mission.ambulance
-    if ambulance is None or ambulance.driver_id is None:
-        return 0
-    return send_to_users(
-        [ambulance.driver_id],
-        title=f"{MISSION_PRIORITY_TITLES.get(mission.priority, 'Nouvelle mission')} — {ambulance.plate_number}",
-        body="Une intervention vous est confiée. Ouvrez Jappo Dundu pour l'adresse et l'itinéraire.",
-        data={'type': 'mission', 'mission_id': mission.pk},
-        channel=MISSION_CHANNEL,
-    )
-
-
-def notify_mission_cancelled(mission):
-    """Prévient l'ambulancier que la régulation a annulé sa mission."""
-    ambulance = mission.ambulance
-    if ambulance is None or ambulance.driver_id is None:
-        return 0
-    return send_to_users(
-        [ambulance.driver_id],
-        title=f"Mission annulée — {ambulance.plate_number}",
-        body="La régulation a annulé votre intervention. Votre ambulance est de nouveau disponible.",
-        data={'type': 'mission', 'mission_id': mission.pk},
-        channel=MISSION_CHANNEL,
-    )
-
-
-def notify_destination_refused(mission):
-    """Prévient l'équipage que l'hôpital de destination ne peut pas accueillir le patient."""
-    ambulance = mission.ambulance
-    if ambulance is None or ambulance.driver_id is None:
-        return 0
-    return send_to_users(
-        [ambulance.driver_id],
-        title=f"Destination refusée — {ambulance.plate_number}",
-        body="L'hôpital ne peut pas accueillir le patient. La régulation vous indique une autre destination.",
-        data={'type': 'mission', 'mission_id': mission.pk},
-        channel=MISSION_CHANNEL,
-    )
-
-
-def notify_sos_assigned(mission):
-    """Prévient le citoyen d'une alerte SOS qu'une ambulance est en route."""
-    if mission.created_by_id is None:
-        return 0
-    return send_to_users(
-        [mission.created_by_id],
-        title="Une ambulance est en route",
-        body="Le SAMU a pris en charge votre alerte. Restez joignable et, si possible, sur place.",
-        data={'type': 'sos', 'mission_id': mission.pk},
-        channel=MISSION_CHANNEL,
     )

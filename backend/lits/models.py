@@ -160,7 +160,7 @@ class BedCapacity(models.Model):
 
 
 class BedReservation(models.Model):
-    """Lit bloqué pour un patient attendu (mission SAMU, transfert, admission programmée).
+    """Lit bloqué pour un patient attendu (transfert, admission programmée, urgence annoncée).
 
     Une réservation active compte comme un lit indisponible
     (``BedCapacity.reserved_beds``) jusqu'à l'arrivée du patient, son
@@ -178,14 +178,6 @@ class BedReservation(models.Model):
         on_delete=models.PROTECT,
         related_name='reservations',
         verbose_name="Service",
-    )
-    mission = models.ForeignKey(
-        'ambulances.Mission',
-        on_delete=models.SET_NULL,
-        null=True,
-        blank=True,
-        related_name='bed_reservations',
-        verbose_name="Mission SAMU",
     )
     reference = models.CharField(
         max_length=120,
@@ -222,14 +214,6 @@ class BedReservation(models.Model):
         verbose_name = "Réservation de lit"
         verbose_name_plural = "Réservations de lits"
         ordering = ['-created_at']
-        constraints = [
-            # Une mission ne bloque qu'un lit à la fois (réorientation = remplacement).
-            models.UniqueConstraint(
-                fields=['mission'],
-                condition=Q(status='active'),
-                name='uniq_active_bed_reservation_per_mission',
-            ),
-        ]
         indexes = [
             models.Index(fields=['status', 'expires_at'], name='idx_bed_resa_status_expiry'),
         ]

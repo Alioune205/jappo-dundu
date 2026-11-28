@@ -26,18 +26,17 @@ Responsable : El Hadji Massogui Diop
 | `admin` | Administrateur général | compte `is_staff` | aucun (national) |
 | `bed_manager` | Administrateur des lits | groupe `bed_manager` | hôpital, centre de santé, clinique |
 | `blood_manager` | Administrateur du sang | groupe `blood_manager` | CNTS ou hôpital |
-| `ambulance_manager` | Administrateur des ambulances | groupe `ambulance_manager` | service d'ambulances (ou hôpital) |
 | `hospital_staff` | Personnel hospitalier (historique) | groupe `hospital_staff` | obligatoire |
-| `ambulance_driver` | Ambulancier | groupe `ambulance_driver` | facultatif |
 | `donor` | Donneur | groupe `donor` | aucun |
 
 Les groupes sont créés par `python manage.py setup_roles` (idempotent, lancé à
 chaque déploiement). Un compte peut cumuler plusieurs rôles (ex. lits + sang
 dans un petit hôpital). `hospital_staff` est le rôle d'avant la séparation des
-domaines : il garde les lits et le sang de son établissement et la régulation
-des ambulances, limitée comme pour `ambulance_manager` (véhicules de son
-établissement, missions de sa région ; seul `admin` est national). Il n'est
-plus proposé pour les nouveaux comptes.
+domaines : il garde les lits et le sang de son établissement. Il n'est plus
+proposé pour les nouveaux comptes.
+
+Les rôles du module Ambulances (régulateur, ambulancier) ont été retirés avec
+ce module, devenu une perspective du projet.
 
 `is_staff` vaut rôle `admin` national : ne l'attribuer que par
 `set_role(user, Role.ADMIN)`, jamais pour un simple accès à `/admin/`.
@@ -46,21 +45,20 @@ plus proposé pour les nouveaux comptes.
 
 L = lecture, É = écriture ; « son étab. » = filtré sur `UserProfile.facility`.
 
-| Module | admin | bed_manager | blood_manager | ambulance_manager |
-|---|---|---|---|---|
-| Lits : capacités, entrées / sorties | L+É partout | L partout, É son étab. | 403 | L partout |
-| Sang : demandes, dons, donneurs proches | L+É partout | 403 | L+É son étab. (CNTS : sa région) | 403 |
-| Stocks et prévisions ML | L+É partout | 403 | L+É son étab. (CNTS : sa région) | 403 |
-| Véhicules | L+É partout | 403 | 403 | L+É son service |
-| Missions SAMU | L+É partout | L (vers son étab.) | 403 | L+É sa région, ses véhicules |
-| Comptes et établissements | L+É | 403 | 403 | 403 |
-| Alertes temps réel | toutes | lits | sang | lits, ambulances |
+| Module | admin | bed_manager | blood_manager |
+|---|---|---|---|
+| Lits : capacités, entrées / sorties | L+É partout | L partout, É son étab. | 403 |
+| Lits : réservations | L+É partout | L+É son étab. | 403 |
+| Sang : demandes, dons, donneurs proches | L+É partout | 403 | L+É son étab. (CNTS : sa région) |
+| Stocks et prévisions ML | L+É partout | 403 | L+É son étab. (CNTS : sa région) |
+| Comptes et établissements | L+É | 403 | 403 |
+| Alertes temps réel | toutes | lits | sang |
 
 Règles transverses : le filtrage se fait dans les `get_queryset()` (un objet
 hors périmètre renvoie 404) et dans `has_object_permission` (403) ; jamais
 seulement côté interface.
 
-## Protéger une vue (modules sang, lits, ambulances, users)
+## Protéger une vue (modules sang, lits, users)
 
 Toute route exige déjà un utilisateur authentifié (réglage par défaut de DRF).
 Pour un domaine, avec cloisonnement par établissement :
@@ -76,9 +74,9 @@ class DemandeSangViewSet(viewsets.ModelViewSet):
         return scope_to_facility(BloodRequest.objects.all(), self.request.user, Domain.BLOOD)
 ```
 
-Sans objet rattaché à un établissement : `ManagesBeds`, `ManagesBlood`,
-`ManagesAmbulances` (rôles du domaine, `security.roles.DOMAIN_ROLES`). Autres
-classes : `IsAdmin`, `IsDonor`, `IsAmbulanceDriver`, `IsOwnerOrAdmin`, et
+Sans objet rattaché à un établissement : `ManagesBeds`, `ManagesBlood`
+(rôles du domaine, `security.roles.DOMAIN_ROLES`). Autres classes :
+`IsAdmin`, `IsDonor`, `IsOwnerOrAdmin`, et
 `role_permission(...)` pour toute autre combinaison. Dans du code métier :
 `security.roles.manages(user, Domain.BEDS)` ou `user_has_role(user, Role.DONOR)`.
 

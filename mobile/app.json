@@ -15,7 +15,7 @@
       "supportsTablet": false,
       "bundleIdentifier": "sn.jappodundu.donneurs",
       "infoPlist": {
-        "NSLocationWhenInUseUsageDescription": "Votre position permet de vous montrer les demandes de sang des hôpitaux proches ; elle n'est jamais transmise aux hôpitaux. Elle est envoyée au SAMU seulement lorsque vous déclenchez une alerte SOS, et partagée avec la régulation par les ambulanciers en service."
+        "NSLocationWhenInUseUsageDescription": "Votre position permet de vous montrer les demandes de sang des hôpitaux proches ; elle n'est jamais transmise aux hôpitaux."
       },
       "usesAppleSignIn": true
     },
@@ -58,7 +58,7 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "Votre position permet de vous montrer les demandes de sang des hôpitaux proches ; elle n'est jamais transmise aux hôpitaux. Elle est envoyée au SAMU seulement lorsque vous déclenchez une alerte SOS, et partagée avec la régulation par les ambulanciers en service.",
+          "locationWhenInUsePermission": "Votre position permet de vous montrer les demandes de sang des hôpitaux proches ; elle n'est jamais transmise aux hôpitaux.",
           "isAndroidBackgroundLocationEnabled": false
         }
       ],

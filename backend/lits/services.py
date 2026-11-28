@@ -252,8 +252,8 @@ def discharge(capacity, *, updated_by):
 TENSION_LEVELS = {
     1: ("Normal", "Activité habituelle."),
     2: ("Tension modérée", "Anticiper les sorties du jour ; confirmer les chiffres toutes les 2 h."),
-    3: ("Tension forte", "Accélérer les sorties ; prévenir la régulation ; reporter les admissions programmées."),
-    4: ("Saturation", "Plan blanc à envisager ; la régulation oriente les patients vers d'autres hôpitaux."),
+    3: ("Tension forte", "Accélérer les sorties ; prévenir les hôpitaux voisins ; reporter les admissions programmées."),
+    4: ("Saturation", "Plan blanc à envisager ; orienter les patients vers d'autres hôpitaux."),
 }
 
 
@@ -371,23 +371,15 @@ def release_expired(*, capacity=None, now=None):
 
 
 @transaction.atomic
-def reserve(capacity, *, created_by, mission=None, reference='', notes='', hold_minutes=DEFAULT_HOLD_MINUTES):
+def reserve(capacity, *, created_by, reference='', notes='', hold_minutes=DEFAULT_HOLD_MINUTES):
     """Bloque un lit libre du service ; 409 si aucun lit n'est libre.
 
-    Pour une mission, la réservation remplace celle qu'elle avait peut-être
-    ailleurs (réorientation) et fixe l'établissement comme destination.
+    Le compteur ``reserved_beds`` est augmenté par une mise à jour SQL
+    conditionnelle : deux réservations simultanées ne peuvent pas prendre
+    le même dernier lit. La réservation expire seule après ``hold_minutes``.
     """
     _check_facility(capacity.facility)
     release_expired(capacity=capacity)
-    if mission is not None:
-        from ambulances import services as mission_services
-
-        if mission.is_final:
-            raise Conflict("Cette mission est clôturée.")
-        for previous in BedReservation.objects.filter(mission=mission, status=BedReservation.Status.ACTIVE):
-            _close(previous, BedReservation.Status.CANCELLED, closed_by=created_by, reason="Mission réorientée")
-        if mission.destination_id != capacity.facility_id:
-            mission_services.update_mission(mission, destination=capacity.facility)
 
     reserved = BedCapacity.objects.filter(
         pk=capacity.pk, occupied_beds__lt=F('total_beds') - F('reserved_beds')
@@ -396,7 +388,6 @@ def reserve(capacity, *, created_by, mission=None, reference='', notes='', hold_
         raise Conflict("Aucun lit libre dans ce service : réservation impossible.")
     reservation = BedReservation.objects.create(
         capacity=capacity,
-        mission=mission,
         reference=reference,
         notes=notes,
         created_by=created_by,
@@ -421,25 +412,6 @@ def cancel_reservation(reservation, *, closed_by=None, reason=''):
     """Libère le lit réservé (patient réorienté, transfert annulé...)."""
     if not _close(reservation, BedReservation.Status.CANCELLED, closed_by=closed_by, reason=reason or "Annulée"):
         raise Conflict("Cette réservation n'est plus en cours.")
-    return reservation
-
-
-def close_mission_reservation(mission):
-    """Fin de mission : patient remis à l'hôpital (admis) ou mission annulée (lit libéré)."""
-    from ambulances.models import Mission
-
-    reservation = BedReservation.objects.filter(mission=mission, status=BedReservation.Status.ACTIVE).first()
-    if reservation is None:
-        return None
-    if mission.status == Mission.Status.COMPLETED:
-        _close(
-            reservation,
-            BedReservation.Status.FULFILLED,
-            reason="Patient remis à l'hôpital (mission terminée)",
-            admit=True,
-        )
-    elif mission.status == Mission.Status.CANCELLED:
-        _close(reservation, BedReservation.Status.CANCELLED, reason="Mission annulée")
     return reservation
 
 

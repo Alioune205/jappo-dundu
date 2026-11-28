@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { canManage, canOpen, canUseWeb, canView, primaryRoleLabel, rolesOf } from './access'
 import type { Role } from '@/types/api'
 
-const PAGES = ['/', '/beds', '/blood', '/ambulances', '/ml', '/facilities', '/profile']
+const PAGES = ['/', '/beds', '/blood', '/ml', '/facilities', '/profile']
 
 const openable = (roles: Role[]) => PAGES.filter((page) => canOpen(roles, page))
 
@@ -21,14 +21,18 @@ describe('droits par rôle (miroir de security/roles.py)', () => {
     expect(openable(['blood_manager'])).toEqual(['/', '/blood', '/ml', '/profile'])
   })
 
-  it("l'administrateur des ambulances consulte les lits sans les gérer", () => {
-    expect(openable(['ambulance_manager'])).toEqual(['/', '/beds', '/ambulances', '/profile'])
-    expect(canView(['ambulance_manager'], 'beds')).toBe(true)
-    expect(canManage(['ambulance_manager'], 'beds')).toBe(false)
+  it("l'administrateur des lits consulte les lits sans voir le sang", () => {
+    expect(canView(['bed_manager'], 'beds')).toBe(true)
+    expect(canView(['bed_manager'], 'blood')).toBe(false)
   })
 
-  it('le rôle historique garde ses trois domaines, sans les structures', () => {
-    expect(openable(['hospital_staff'])).toEqual(['/', '/beds', '/blood', '/ambulances', '/ml', '/profile'])
+  it('le rôle historique garde ses deux domaines, sans les structures', () => {
+    expect(openable(['hospital_staff'])).toEqual(['/', '/beds', '/blood', '/ml', '/profile'])
+  })
+
+  it("aucune page d'ambulances : le module est une perspective", () => {
+    expect(canOpen(['admin'], '/ambulances')).toBe(true) // page inconnue : NotFound
+    expect(PAGES).not.toContain('/ambulances')
   })
 
   it('les rôles se cumulent', () => {
@@ -46,7 +50,6 @@ describe('droits par rôle (miroir de security/roles.py)', () => {
 describe("accès à l'interface web", () => {
   it('refuse les comptes uniquement mobiles', () => {
     expect(canUseWeb(['donor'])).toBe(false)
-    expect(canUseWeb(['ambulance_driver'])).toBe(false)
     expect(canUseWeb([])).toBe(false)
   })
 

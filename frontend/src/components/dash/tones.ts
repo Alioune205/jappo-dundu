@@ -51,7 +51,7 @@ export function occupancySignal(rate: number | null | undefined): Signal {
 
 /**
  * Teinte d'un pictogramme d'indicateur. Convention : rouge = sang, bleu =
- * lits, vert = SAMU, violet = prévisions, ambre = attente et délais. Elle
+ * lits, vert = patients attendus, violet = prévisions, ambre = attente et délais. Elle
  * situe le sujet, elle ne juge pas : l'état reste porté par Signal.
  */
 export type Accent = 'red' | 'blue' | 'green' | 'violet' | 'amber' | 'neutral'

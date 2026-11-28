@@ -19,7 +19,7 @@ const python = process.env.E2E_PYTHON ?? (existsSync(venvPython) ? `"${venvPytho
 
 export default defineConfig({
   testDir: './e2e',
-  // Les scénarios partagent la même base (ambulances, lits) : exécution en série.
+  // Les scénarios partagent la même base (lits, sang) : exécution en série.
   fullyParallel: false,
   workers: 1,
   retries: process.env.CI ? 1 : 0,

@@ -1,6 +1,6 @@
 /**
  * Contrat de l'API REST Jappo Dundu, calqué sur les sérialiseurs DRF du backend
- * (users, sang, lits, ambulances, ml, security). Toute évolution d'un
+ * (users, sang, lits, ml, security). Toute évolution d'un
  * sérialiseur doit être répercutée ici.
  */
 
@@ -8,9 +8,7 @@ export type Role =
   | 'admin'
   | 'bed_manager'
   | 'blood_manager'
-  | 'ambulance_manager'
   | 'hospital_staff'
-  | 'ambulance_driver'
   | 'donor'
 export type RegionCode =
   | 'dakar'
@@ -29,7 +27,7 @@ export type RegionCode =
   | 'diourbel'
 export type BloodGroup = 'A+' | 'A-' | 'B+' | 'B-' | 'AB+' | 'AB-' | 'O+' | 'O-'
 export type Urgency = 'critical' | 'urgent' | 'normal'
-export type FacilityType = 'hospital' | 'health_center' | 'clinic' | 'blood_bank' | 'ambulance_service'
+export type FacilityType = 'hospital' | 'health_center' | 'clinic' | 'blood_bank'
 
 export interface Paginated<T> {
   count: number
@@ -73,7 +71,7 @@ export interface FacilitySummary {
   region_display: string
   city: string
   phone_number: string | null
-  /** Ligne de garde joignable 24 h/24 par la régulation. */
+  /** Ligne de garde joignable 24 h/24 par les autres établissements. */
   on_call_phone?: string
   /** Plateau technique (codes de CAPABILITIES). */
   capabilities?: Capability[]
@@ -281,7 +279,6 @@ export interface BedReservation {
   id: number
   capacity: { id: number; category: BedCategory; category_display: string }
   facility: FacilitySummary
-  mission: { id: number; priority: Urgency; priority_display: string; status: MissionStatus; status_display: string } | null
   reference: string
   notes: string
   status: BedReservationStatus
@@ -296,7 +293,6 @@ export interface BedReservation {
 
 export interface BedReservationInput {
   capacity_id: number
-  mission_id: number | null
   reference: string
   notes: string
   hold_minutes: number
@@ -314,180 +310,13 @@ export interface BedSummaryRow {
   occupancy_rate: number | null
 }
 
-// ---------------------------------------------------------------- Ambulances
-
-export type AmbulanceType = 'basic' | 'medicalized'
-export type AmbulanceStatus = 'available' | 'on_mission' | 'out_of_service'
-export type MissionStatus = 'pending' | 'assigned' | 'on_site' | 'transporting' | 'completed' | 'cancelled'
-
-export interface Ambulance {
-  id: number
-  plate_number: string
-  facility: FacilitySummary
-  ambulance_type: AmbulanceType
-  ambulance_type_display: string
-  status: AmbulanceStatus
-  status_display: string
-  driver: PersonRef | null
-  latitude: number | null
-  longitude: number | null
-  location_updated_at: string | null
-  created_at: string
-  updated_at: string
-}
-
-export interface NearbyAmbulance extends Ambulance {
-  distance_km: number | null
-  /** Durée de trajet jusqu'au lieu, par la route (osrm) ou estimée. */
-  travel_minutes: number | null
-  travel_source: 'osrm' | 'estimate' | null
-  /** Vérification de garde : prête (moins de 12 h, sans défaut) ou non. */
-  readiness?: { ready: boolean; checked_at: string | null; issues: string[] }
-}
-
-export interface AmbulanceInput {
-  plate_number: string
-  facility_id: number
-  ambulance_type: AmbulanceType
-  driver_id: number | null
-}
-
-/** Ambulancier affectable à un véhicule (GET /api/ambulances/vehicles/drivers/). */
-export interface DriverOption {
-  id: number
-  full_name: string
-  phone_number: string | null
-  ambulance: { id: number; plate_number: string } | null
-}
-
-export interface Mission {
-  id: number
-  priority: Urgency
-  priority_display: string
-  status: MissionStatus
-  status_display: string
-  description: string
-  pickup_address: string
-  pickup_latitude: number
-  pickup_longitude: number
-  region: RegionCode
-  region_display: string
-  caller_phone: string
-  ambulance: Ambulance | null
-  destination: FacilitySummary | null
-  cancellation_reason: string
-  /** dispatch : créée par la régulation ; sos : alerte d'un citoyen depuis l'application. */
-  source: 'dispatch' | 'sos'
-  source_display: string
-  created_by: PersonRef | null
-  created_at: string
-  updated_at: string
-  assigned_at: string | null
-  on_site_at: string | null
-  transporting_at: string | null
-  completed_at: string | null
-  cancelled_at: string | null
-  response_time_minutes: number | null
-  /** Réponses du tri de l'appel (codes de /api/ambulances/triage/). */
-  triage: TriageAnswers
-  triage_assessment: TriageAssessment | null
-  /** Pré-alerte : réponse de l'hôpital de destination ('' sans destination). */
-  destination_status: DestinationStatus
-  destination_status_display: string
-  destination_note: string
-  destination_answered_at: string | null
-  /** Bilan de l'équipage (sans nom de patient). */
-  vitals: Vitals
-  bilan_notes: string
-  bilan_updated_at: string | null
-  /** Arrivée estimée de l'ambulance à sa cible du moment (lieu, puis hôpital). */
-  eta_at: string | null
-  eta_source: '' | 'osrm' | 'estimate'
-  /** Fiche d'urgence de l'auteur d'un SOS, s'il a accepté de la partager. */
-  caller_card?: {
-    blood_group: BloodGroup | null
-    allergies: string
-    conditions: string
-    medications: string
-  } | null
-  /** Plusieurs victimes : l'incident et l'avancement de ses missions. */
-  incident_summary?: { id: number; victims: number; missions: number; assigned: number; destinations: string[] } | null
-  /** Alertes SOS de l'appelant sur 30 jours (fausses alertes répétées). */
-  caller_history?: { days: number; alerts: number; cancelled_by_regulation: number } | null
-}
-
-export type DestinationStatus = '' | 'pending' | 'accepted' | 'refused'
-
-export interface Vitals {
-  pulse?: number
-  systolic?: number
-  diastolic?: number
-  spo2?: number
-  resp_rate?: number
-  temperature?: number
-  gcs?: number
-  glucose?: number
-}
-
-export type TriageAnswers = Record<string, string>
-
-export interface TriageAssessment {
-  priority: Urgency
-  reasons: string[]
-  /** Codes des consignes, dans l'ordre où les lire. */
-  instructions: string[]
-}
-
-export interface TriageInstruction {
-  code: string
-  title: string
-  steps: string[]
-}
-
-export interface TriageProtocol {
-  questions: { code: string; label: string; choices: { value: string; label: string }[] }[]
-  instructions: Record<string, TriageInstruction>
-  disclaimer: string
-}
-
-export interface MissionInput {
-  priority: Urgency
-  description: string
-  pickup_address: string
-  pickup_latitude: number
-  pickup_longitude: number
-  region: RegionCode
-  caller_phone: string
-  destination_id: number | null
-  triage?: TriageAnswers
-}
-
+/** Établissement proche avec des lits libres (GET /api/lits/capacities/nearest/). */
 export interface NearbyBedFacility extends FacilitySummary {
   distance_km: number | null
   available_beds: number
   expected_discharges: number | null
   confirmed_at: string | null
   freshness: BedFreshness
-}
-
-export interface MissionDestinations {
-  origin: { latitude: number; longitude: number }
-  category: BedCategory
-  results: NearbyBedFacility[]
-}
-
-export interface DelayStats {
-  count: number
-  average: number | null
-  median: number | null
-}
-
-export interface MissionStats {
-  period_days: number
-  missions: { total: number; by_status: Record<MissionStatus, number> }
-  assignment_delay_minutes: DelayStats
-  response_time_minutes: DelayStats
-  fleet: Record<AmbulanceStatus, number>
 }
 
 // ---------------------------------------------------------------- Prévisions (ML)

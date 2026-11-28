@@ -247,10 +247,10 @@ class RoleServiceTests(TestCase):
         user.refresh_from_db()
         self.assertTrue(user.is_staff)
         self.assertEqual(get_user_roles(user), {Role.ADMIN})
-        services.set_role(user, Role.AMBULANCE_DRIVER)
+        services.set_role(user, Role.DONOR)
         user.refresh_from_db()
         self.assertFalse(user.is_staff)
-        self.assertEqual(get_user_roles(user), {Role.AMBULANCE_DRIVER})
+        self.assertEqual(get_user_roles(user), {Role.DONOR})
 
     def test_add_role_keeps_existing_roles(self):
         user = make_user('fatou', Role.HOSPITAL_STAFF, facility=make_facility())
@@ -270,7 +270,7 @@ class RoleServiceTests(TestCase):
         users = [
             make_user('a', Role.ADMIN),
             make_user('b', Role.HOSPITAL_STAFF, facility=facility),
-            make_user('c', Role.AMBULANCE_DRIVER),
+            make_user('c', Role.BED_MANAGER, facility=facility),
             make_user('d', Role.DONOR),
             make_user('e'),
         ]

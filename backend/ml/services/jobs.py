@@ -3,7 +3,7 @@ Exécution en arrière-plan des prédictions à la demande.
 
 Pourquoi : sous Daphne (ASGI), Django exécute les vues synchrones dans un
 seul thread partagé. Un calcul de plusieurs secondes dans la requête gelait
-donc TOUTE l'API (lits, sang, missions SAMU) pendant sa durée.
+donc TOUTE l'API (lits, sang) pendant sa durée.
 
 Fonctionnement :
 - la vue valide la demande, vérifie qu'un modèle est disponible, puis

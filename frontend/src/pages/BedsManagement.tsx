@@ -21,18 +21,18 @@ import { useBedActions } from './beds/useBedActions'
 
 type View = 'mine' | 'network'
 
-/** Rôles autorisés à réserver (mêmes que l'API : lits et régulation). */
-const RESERVING_ROLES: Role[] = ['admin', 'hospital_staff', 'bed_manager', 'ambulance_manager']
+/** Rôles autorisés à réserver (mêmes que l'API : administrateurs des lits). */
+const RESERVING_ROLES: Role[] = ['admin', 'hospital_staff', 'bed_manager']
 
 const DESCRIPTIONS: Record<View, string> = {
   mine: 'Les services de l’établissement : admissions, sorties et patients attendus.',
-  network: 'Où reste-t-il de la place ? Lits libres du réseau et réservation pour un patient en route.',
+  network: 'Où reste-t-il de la place ? Lits libres du réseau, pour orienter un patient.',
 }
 
 /**
  * Page « Lits », un écran par métier :
  * - « Mes lits » (gestionnaire des lits) : son établissement et ses actions du quotidien ;
- * - « Trouver un lit » (régulation, orientation) : le réseau, en lecture, avec réservation.
+ * - « Trouver un lit » (orientation) : le réseau, en lecture.
  */
 export const BedsManagement: React.FC = () => {
   const { user, roles, isAdmin } = useAuth()

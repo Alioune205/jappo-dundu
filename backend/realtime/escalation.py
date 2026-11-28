@@ -2,8 +2,8 @@
 Alertes critiques : création, accusé de réception, relance par SMS.
 
 - ``raise_alert`` : crée l'alerte (une seule ouverte par objet) et la diffuse ;
-- ``resolve`` : l'action attendue a eu lieu (mission affectée, pré-alerte
-  répondue, commande acceptée) : l'alerte se ferme d'elle-même ;
+- ``resolve`` : l'action attendue a eu lieu (commande de poches acceptée) :
+  l'alerte se ferme d'elle-même ;
 - ``acknowledge`` : quelqu'un a vu l'alerte et s'en occupe ;
 - ``escalate`` (commande ``escalate_critical_alerts``, chaque minute) :
   sans accusé après ``CRITICAL_ESCALATION_MINUTES`` (2), SMS à la ligne de

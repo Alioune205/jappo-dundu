@@ -7,13 +7,13 @@ import { notifyInBackground } from '@/lib/browserNotifications'
 
 export interface RealtimeAlert {
   id: string
-  type: 'blood' | 'bed' | 'ambulance' | 'prediction' | 'general'
+  type: 'blood' | 'bed' | 'prediction' | 'general'
   title: string
   message: string
   timestamp: string
   data?: unknown
   isRead?: boolean
-  /** Urgence vitale, service vital saturé, SOS : notification persistante. */
+  /** Urgence vitale, service vital saturé : notification persistante. */
   critical?: boolean
 }
 
@@ -34,7 +34,7 @@ interface RealtimeContextType {
   clearAlerts: () => void
   /**
    * Écoute un événement métier (`data.event`, ou le type du message à défaut :
-   * `mission_created`, `bed_capacity_updated`, `prediction_update`…).
+   * `blood_request_created`, `bed_capacity_updated`, `prediction_update`…).
    * Le joker `*` reçoit tout : à réserver au débogage.
    */
   subscribe: (event: string, callback: RealtimeListener) => () => void
@@ -101,14 +101,6 @@ function toAlert(message: RealtimeMessage): Omit<RealtimeAlert, 'id' | 'timestam
         message: `${data.facility?.name || 'Établissement'} : ${data.available_beds ?? 0} lit(s) disponible(s).`,
         data,
         critical: data.event === 'bed_capacity_saturated',
-      }
-    case 'ambulance_alert':
-      return {
-        type: 'ambulance',
-        title: data.source === 'sos' ? 'Alerte SOS d’un citoyen' : 'Mission ambulance',
-        message: `Priorité ${data.priority || '—'} : ${data.pickup?.address || 'lieu non précisé'}.`,
-        data,
-        critical: data.event === 'mission_created' && (data.priority === 'critical' || data.source === 'sos'),
       }
     case 'alert_message':
       if (data.event === 'critical_alert') {
@@ -178,7 +170,7 @@ export const RealtimeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const facilityId = user?.facility?.id
   // Le flux tableau de bord est réservé aux administrateurs (général ou de domaine).
   const userRoles = rolesOf(user)
-  const canFollowDashboard = (['beds', 'blood', 'ambulances'] as const).some((d) => canManage(userRoles, d))
+  const canFollowDashboard = (['beds', 'blood'] as const).some((d) => canManage(userRoles, d))
 
   useEffect(() => {
     if (!isAuthenticated || userId === undefined) return

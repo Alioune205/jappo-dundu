@@ -7,8 +7,8 @@ Interopérabilité sortante : FHIR, DHIS2, webhooks, supervision des flux.
 - ``dhis2_data_values`` : agrégats hebdomadaires au format ``dataValueSets``
   de DHIS2 (identifiants des éléments de données à fixer dans
   ``DHIS2_DATA_ELEMENTS`` avec la direction des statistiques sanitaires) ;
-- ``dispatch_webhook`` : notifie le logiciel d'un établissement (pré-alerte,
-  commande critique…), corps signé HMAC-SHA256 (en-tête ``X-JappoDundu-Signature``) ;
+- ``dispatch_webhook`` : notifie le logiciel d'un établissement (commande de poches
+  critique…), corps signé HMAC-SHA256 (en-tête ``X-JappoDundu-Signature``) ;
 - ``sync_monitoring`` : établissements reliés par clé SIH et fraîcheur de
   leur dernière synchronisation réussie.
 """
@@ -31,7 +31,6 @@ logger = logging.getLogger('jappo_dundu.sih')
 DEFAULT_DHIS2_ELEMENTS = {
     'beds_total': 'JD_BEDS_TOTAL',
     'beds_occupied': 'JD_BEDS_OCCUPIED',
-    'missions': 'JD_AMB_MISSIONS',
     'blood_units_collected': 'JD_BLOOD_UNITS',
 }
 SYNC_STALE_HOURS = 6
@@ -102,7 +101,6 @@ def iso_week(day):
 
 def dhis2_data_values(facilities, *, days=7):
     """dataValueSets DHIS2 pour la période ISO de la semaine écoulée (unité d'organisation = établissement)."""
-    from ambulances.models import Mission
     from lits.models import BedCapacity
     from sang.models import BloodRequest
 
@@ -117,7 +115,6 @@ def dhis2_data_values(facilities, *, days=7):
         figures = {
             'beds_total': beds['t'] or 0,
             'beds_occupied': beds['o'] or 0,
-            'missions': Mission.objects.filter(destination=facility, created_at__gte=since).count(),
             'blood_units_collected': BloodRequest.objects.filter(facility=facility, created_at__gte=since).aggregate(
                 u=Sum('units_collected')
             )['u']

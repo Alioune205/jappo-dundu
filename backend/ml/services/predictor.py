@@ -100,6 +100,8 @@ class BloodShortagePredictor:
             rows,
             bundle['feature_columns'],
             interval_adjustment=bundle.get('interval_adjustment', 0.0),
+            # Absent des modèles plus anciens : modèle sur tous les horizons.
+            persistence_horizon=bundle.get('persistence_horizon', 0),
         )
         demand = rows['daily_demand'].to_numpy()
         levels = risk.classify(point, demand, critical_days, warning_days)

@@ -105,9 +105,9 @@ class BloodRequestCreationTests(SangFixturesMixin, TestCase):
             with self.subTest(payload=payload):
                 self.assertEqual(client.post(URL, payload, format='json').status_code, 400)
 
-    def test_donor_and_driver_cannot_manage_requests(self):
-        driver = make_user('chauffeur', Role.AMBULANCE_DRIVER)
-        for user in (make_donor('awa').user, driver):
+    def test_donor_and_bed_manager_cannot_manage_requests(self):
+        bed_manager = make_user('lits', Role.BED_MANAGER, facility=self.hospital)
+        for user in (make_donor('awa').user, bed_manager):
             client = api_client(user)
             self.assertEqual(client.get(URL).status_code, 403)
             self.assertEqual(client.post(URL, {}, format='json').status_code, 403)

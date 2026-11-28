@@ -73,6 +73,6 @@ Ils passent sur PostgreSQL et sur SQLite.
 
 ## Hors périmètre à ce jour
 
-Les modules `sang`, `lits`, `ambulances` et `users` ne contiennent pas encore de
+Les modules `sang`, `lits` et `users` ne contiennent pas encore de
 fonctionnalités. Leurs scénarios seront ajoutés ici quand ils exposeront des
 routes. Pour publier une alerte depuis ces modules, voir `backend/realtime/README.md`.

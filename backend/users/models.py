@@ -1,9 +1,9 @@
 """
 Modèles de l'application Users de Jappo Dundu.
 
-- HealthFacility : établissement de santé (hôpital, centre de transfusion,
-  service d'ambulances...) géolocalisé, auquel se rattachent les lits, les
-  demandes de sang, les ambulances et le personnel.
+- HealthFacility : établissement de santé (hôpital, centre de santé, centre
+  de transfusion...) géolocalisé, auquel se rattachent les lits, les stocks
+  et demandes de sang, et le personnel.
 - UserProfile    : informations complémentaires d'un compte (téléphone,
   région, établissement de rattachement).
 
@@ -25,8 +25,8 @@ from .validators import validate_phone_number
 
 
 # Plateau technique : ce qu'un établissement peut prendre en charge. Un lit
-# libre ne suffit pas, il faut l'équipement adapté au patient (orientation
-# par la régulation, recherche des destinations d'une mission).
+# libre ne suffit pas, il faut l'équipement adapté au patient (recherche
+# d'un hôpital proche qui peut l'accueillir).
 CAPABILITIES = [
     ('ventilator', "Ventilation (respirateurs)"),
     ('operating_room', "Bloc opératoire"),
@@ -53,7 +53,6 @@ class HealthFacility(models.Model):
         HEALTH_CENTER = 'health_center', "Centre de santé"
         CLINIC = 'clinic', 'Clinique'
         BLOOD_BANK = 'blood_bank', "Centre de transfusion sanguine"
-        AMBULANCE_SERVICE = 'ambulance_service', "Service d'ambulances"
 
     name = models.CharField(max_length=200, verbose_name="Nom")
     facility_type = models.CharField(
@@ -95,7 +94,7 @@ class HealthFacility(models.Model):
         blank=True,
         validators=[validate_phone_number],
         verbose_name="Téléphone de garde",
-        help_text="Ligne directe joignable 24 h/24 par la régulation.",
+        help_text="Ligne directe joignable 24 h/24 par les autres établissements.",
     )
     created_at = models.DateTimeField(auto_now_add=True, verbose_name="Créé le")
     updated_at = models.DateTimeField(auto_now=True, verbose_name="Modifié le")

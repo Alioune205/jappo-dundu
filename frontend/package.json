@@ -2,7 +2,7 @@
   "name": "jappo-dundu-frontend",
   "private": true,
   "version": "1.0.0",
-  "description": "Interface web institutionnelle de Jappo Dundu (hôpitaux, régulation, administration).",
+  "description": "Interface web institutionnelle de Jappo Dundu (hôpitaux, centres de transfusion, administration).",
   "type": "module",
   "engines": {
     "node": ">=22.22.0"

@@ -50,7 +50,7 @@ async function selectRequest(bloodGroup: string) {
   const row = within(table)
     .getAllByRole('row')
     .find((r) => within(r).queryByText(bloodGroup))!
-  // Sélection au clavier, comme un régulateur qui navigue sans souris.
+  // Sélection au clavier, comme un responsable de garde qui navigue sans souris.
   row.focus()
   fireEvent.keyDown(row, { key: 'Enter' })
   return row

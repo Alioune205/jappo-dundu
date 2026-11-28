@@ -4,9 +4,8 @@ Tests de non-régression de l'audit des rôles et profils (octobre 2026).
 Un test (ou un groupe) par faille corrigée :
 1. clés API SIH : création réservée, domaines délégués, clé hachée ;
 2. stocks de sang : périmètre établissement / région (ABAC) ;
-3. avancement d'une mission : conducteur affecté ou régulation seulement ;
-4. rôle historique ``hospital_staff`` : régulation limitée à sa région ;
-5. ambulancier : son véhicule, pas l'annuaire de la flotte ;
+3 à 5. (avancement des missions, régulation, ambulancier) : retirés avec le
+   module Ambulances, devenu une perspective du projet ;
 6. téléphone / e-mail : mot de passe actuel exigé pour les remplacer ;
 7. connexion sociale : refusée à un compte devenu professionnel ;
 8. throttling SIH : un compteur par clé ;
@@ -20,7 +19,6 @@ from rest_framework.test import APIClient
 from rest_framework_simplejwt.token_blacklist.models import OutstandingToken
 from rest_framework_simplejwt.tokens import RefreshToken
 
-from ambulances.models import Ambulance, Mission
 from identity.models import SocialAccount
 from identity.social import SocialIdentity
 from ml.models import BloodStockRecord
@@ -28,12 +26,10 @@ from security.roles import Role
 from sih.authentication import SIHBurstThrottle
 from sih.models import HospitalApiKey, hash_api_key
 from users.services import set_role
-from users.tests.factories import ORIGIN, PASSWORD, api_client, make_facility, make_user
+from users.tests.factories import PASSWORD, api_client, make_facility, make_user
 
 KEYS = '/api/sih/keys/'
 STOCKS = '/api/ml/stocks/'
-VEHICLES = '/api/ambulances/vehicles/'
-MISSIONS = '/api/ambulances/missions/'
 ME = '/api/users/me/'
 
 
@@ -50,14 +46,12 @@ class Network:
         target.hosp_b = make_facility("Hôpital B", east_km=5)
         target.hosp_thies = make_facility("Hôpital Thiès", region='thies', city='Thiès', north_km=60)
         target.cnts = make_facility("CNTS Dakar", facility_type='blood_bank', east_km=2)
-        target.samu = make_facility("SAMU Dakar", facility_type='ambulance_service', north_km=1)
         target.admin = make_user('admin', Role.ADMIN)
         target.bed_a = make_user('lits_a', Role.BED_MANAGER, facility=target.hosp_a)
         target.blood_a = make_user('sang_a', Role.BLOOD_MANAGER, facility=target.hosp_a)
         target.cnts_user = make_user('sang_cnts', Role.BLOOD_MANAGER, facility=target.cnts)
-        target.samu_user = make_user('regulation', Role.AMBULANCE_MANAGER, facility=target.samu)
         target.legacy = make_user('historique', Role.HOSPITAL_STAFF, facility=target.hosp_a)
-        target.driver = make_user('chauffeur', Role.AMBULANCE_DRIVER, facility=target.hosp_a)
+        target.donor = make_user('awa', Role.DONOR)
 
 
 # --- 1. Clés API SIH --------------------------------------------------------
@@ -69,7 +63,7 @@ class SIHKeyAccessTests(TestCase):
         Network.build(cls)
 
     def test_roles_outside_beds_and_blood_cannot_manage_keys(self):
-        for user in (self.driver, self.samu_user):
+        for user in (self.donor,):
             client = api_client(user)
             self.assertEqual(client.post(KEYS, {'name': 'x'}, format='json').status_code, 403)
             self.assertEqual(client.get(KEYS).status_code, 403)
@@ -172,50 +166,6 @@ class BloodStockScopeTests(TestCase):
         self.assertEqual(centers(self.blood_a), {self.hosp_a.name})
         self.assertEqual(centers(self.cnts_user), {self.hosp_a.name, self.hosp_b.name})
         self.assertEqual(len(centers(self.admin)), 3)
-
-
-# --- 3, 4, 5. Ambulances ------------------------------------------------------
-
-
-class AmbulanceScopeTests(TestCase):
-    @classmethod
-    def setUpTestData(cls):
-        Network.build(cls)
-        lat, lon = ORIGIN
-        cls.own_amb = Ambulance.objects.create(plate_number='DK-1000-AA', facility=cls.samu, driver=cls.driver)
-        cls.other_amb = Ambulance.objects.create(plate_number='DK-2000-BB', facility=cls.samu)
-        cls.mission = Mission.objects.create(
-            region='dakar', pickup_latitude=lat, pickup_longitude=lon, destination=cls.hosp_a,
-            ambulance=cls.own_amb, status='assigned',
-        )
-        cls.mission_thies = Mission.objects.create(region='thies', pickup_latitude=lat, pickup_longitude=lon)
-
-    def advance(self, user, new_status='on_site'):
-        return api_client(user).post(f'{MISSIONS}{self.mission.pk}/status/', {'status': new_status}, format='json')
-
-    def test_destination_bed_manager_cannot_advance_a_mission(self):
-        self.assertEqual(self.advance(self.bed_a, 'completed').status_code, 403)
-        self.mission.refresh_from_db()
-        self.assertEqual(self.mission.status, 'assigned')
-
-    def test_assigned_driver_advances_the_mission(self):
-        self.assertEqual(self.advance(self.driver).status_code, 200)
-
-    def test_driver_only_lists_own_vehicle(self):
-        rows = api_client(self.driver).get(VEHICLES).data['results']
-        self.assertEqual([row['id'] for row in rows], [self.own_amb.pk])
-
-    def test_legacy_role_regulates_its_region_only(self):
-        client = api_client(self.legacy)
-        visible = {row['id'] for row in client.get(MISSIONS).data['results']}
-        self.assertIn(self.mission.pk, visible)
-        self.assertNotIn(self.mission_thies.pk, visible)
-        lat, lon = ORIGIN
-        payload = {
-            'priority': 'urgent', 'description': 'Malaise', 'pickup_address': 'Thiès',
-            'pickup_latitude': lat, 'pickup_longitude': lon, 'region': 'thies', 'caller_phone': '77 000 11 22',
-        }
-        self.assertEqual(client.post(MISSIONS, payload, format='json').status_code, 403)
 
 
 # --- 6. Téléphone et e-mail ---------------------------------------------------

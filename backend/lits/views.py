@@ -9,14 +9,15 @@ API REST de l'application Lits.
 - GET   /api/lits/capacities/summary/          synthèse par région et service
 - GET   /api/lits/capacities/nearest/          établissements proches avec lits libres
 
-- GET   /api/lits/reservations/                réservations (?status=active &facility= &mission=)
+- GET   /api/lits/reservations/                réservations (?status=active &facility=)
 - POST  /api/lits/reservations/                réserver un lit {capacity_id | facility_id + category,
-                                               mission_id?, reference?, notes?, hold_minutes?}
+                                               reference?, notes?, hold_minutes?}
 - POST  /api/lits/reservations/<id>/fulfill/   patient arrivé : le lit réservé devient occupé
 - POST  /api/lits/reservations/<id>/cancel/    libérer le lit {reason?}
 
-Lecture : admin, personnel hospitalier et ambulanciers (orientation des
-patients). Écriture : admin, ou personnel de l'établissement concerné.
+Lecture et écriture : l'administrateur général partout ; les responsables
+des lits et le personnel hospitalier dans leur établissement (lecture : tout
+le réseau, pour orienter un patient vers un hôpital qui a de la place).
 
 Auteur : Ibrahima Khalilou Diallo
 """
@@ -28,13 +29,10 @@ from rest_framework.decorators import action
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.response import Response
 
-from ambulances.models import Mission
-from ambulances.views import MissionViewSet, is_dispatcher, service_of
-
 from geo.serializers import NearbyQuerySerializer, parse_nearby_query
 from ml.constants import REGION_CODES, REGION_LABELS
 from security.permissions import role_permission
-from security.roles import DOMAIN_ROLES, Domain, Role, manages
+from security.roles import DOMAIN_ROLES, Domain, manages
 from users.filters import boolean_param, capabilities_param, choice_param, int_param
 from users.serializers import HealthFacilitySummarySerializer
 from users.permissions import facility_for_write, facility_permission, in_scope, is_admin, scope_to_facility
@@ -51,13 +49,11 @@ from .serializers import (
 CATEGORY_CODES = tuple(BedCapacity.Category.values)
 CATEGORY_LABELS = dict(BedCapacity.Category.choices)
 
-# Lecture : administrateurs des lits, et régulation / ambulanciers qui orientent
-# les patients vers les lits libres. Écriture : administrateurs des lits seulement.
+# Lecture : administrateurs des lits (tout le réseau, pour orienter un patient).
+# Écriture : administrateurs des lits, dans leur établissement seulement.
 CanViewBeds = role_permission(
     *DOMAIN_ROLES[Domain.BEDS],
-    Role.AMBULANCE_MANAGER,
-    Role.AMBULANCE_DRIVER,
-    message="Accès réservé aux administrateurs des lits et à la régulation.",
+    message="Accès réservé aux administrateurs des lits.",
 )
 CanManageBeds = facility_permission(Domain.BEDS)
 
@@ -237,30 +233,17 @@ class BedCapacityViewSet(
 # RÉSERVATIONS
 # =============================================================
 
-# Réservent : les administrateurs des lits (leur établissement) et la régulation
-# (sa région) ; l'administrateur général partout.
+# Réservent : les administrateurs des lits (leur établissement) ;
+# l'administrateur général partout.
 CanReserveBeds = role_permission(
     *DOMAIN_ROLES[Domain.BEDS],
-    *DOMAIN_ROLES[Domain.AMBULANCES],
-    message="Réservation de lits réservée aux administrateurs des lits et à la régulation.",
+    message="Réservation de lits réservée aux administrateurs des lits.",
 )
 
 
-def _dispatch_region(user):
-    """Région de régulation d'un régulateur limité ; None sinon."""
-    if not is_dispatcher(user) or is_admin(user):
-        return None
-    service = service_of(user)
-    return service.region if service is not None else None
-
-
 def can_reserve_at(user, facility):
-    if is_admin(user):
-        return True
-    if manages(user, Domain.BEDS) and in_scope(user, Domain.BEDS, facility):
-        return True
-    region = _dispatch_region(user)
-    return region is not None and facility.region == region
+    """Réserver un lit : l'administrateur général, ou l'hôpital lui-même."""
+    return is_admin(user) or (manages(user, Domain.BEDS) and in_scope(user, Domain.BEDS, facility))
 
 
 def can_fulfill(user, reservation):
@@ -288,25 +271,18 @@ class BedReservationViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, vi
     def get_queryset(self):
         services.release_expired()
         user = self.request.user
-        base = BedReservation.objects.select_related(
-            'capacity__facility', 'mission', 'created_by', 'closed_by'
-        )
+        base = BedReservation.objects.select_related('capacity__facility', 'created_by', 'closed_by')
         if is_admin(user):
             queryset = base
         else:
-            queryset = base.none()
-            if manages(user, Domain.BEDS):
-                queryset = queryset | scope_to_facility(base, user, Domain.BEDS, field='capacity__facility')
-            region = _dispatch_region(user)
-            if region is not None:
-                queryset = queryset | base.filter(capacity__facility__region=region)
+            # Chaque hôpital ne voit que les réservations de ses propres lits.
+            queryset = scope_to_facility(base, user, Domain.BEDS, field='capacity__facility')
         if self.action != 'list':
             return queryset
         params = self.request.query_params
         filters = {
             'status': choice_param(params, 'status', BedReservation.Status.values),
             'capacity__facility_id': int_param(params, 'facility'),
-            'mission_id': int_param(params, 'mission'),
         }
         return queryset.filter(**{k: v for k, v in filters.items() if v is not None}).order_by(
             'status', 'expires_at'
@@ -319,15 +295,9 @@ class BedReservationViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, vi
         capacity = data['capacity']
         if not can_reserve_at(request.user, capacity.facility):
             raise PermissionDenied("Vous ne pouvez pas réserver de lit dans cet établissement.")
-        mission = data.get('mission')
-        if mission is not None:
-            visible = Mission.objects.filter(MissionViewSet._visible_missions(request.user), pk=mission.pk)
-            if not visible.exists():
-                raise PermissionDenied("Cette mission ne relève pas de votre périmètre.")
         reservation = services.reserve(
             capacity,
             created_by=request.user,
-            mission=mission,
             reference=data['reference'],
             notes=data['notes'],
             hold_minutes=data['hold_minutes'],

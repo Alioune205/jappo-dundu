@@ -4,7 +4,7 @@ import { Link } from 'react-router'
 import { Download } from 'lucide-react'
 import { api } from '@/lib/api'
 import { useAuth } from '@/context/AuthContext'
-import { canManage, canView } from '@/lib/access'
+import { canView } from '@/lib/access'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { EmptyNote, Panel } from '@/components/dash/Panel'
 import { ArcGauge } from '@/components/dash/ArcGauge'
@@ -12,18 +12,16 @@ import { UrgentCard, type UrgentItem } from '@/components/dash/UrgentCard'
 import { OCCUPANCY_CRITICAL, occupancySignal } from '@/components/dash/tones'
 import { useNow } from '@/lib/useNow'
 import { useRealtimeRefresh } from '@/lib/useRealtimeRefresh'
-import { BED_EVENTS, BLOOD_REQUEST_EVENTS, MISSION_EVENTS, RealtimeEvent } from '@/lib/realtimeEvents'
+import { BED_EVENTS, BLOOD_REQUEST_EVENTS, RealtimeEvent } from '@/lib/realtimeEvents'
 import { formatNumber, formatPercent, formatRelative } from '@/lib/format'
-import type { BloodRequest, BedSummaryRow, Ambulance, Mission, PredictionSummaryRow, FacilitySummary } from '@/types/api'
+import type { BloodRequest, BedSummaryRow, PredictionSummaryRow, FacilitySummary } from '@/types/api'
 import { QK } from '@/lib/queryKeys'
-import { AmbulanceManagerDashboard } from './dashboard/AmbulanceManagerDashboard'
 import { BedManagerDashboard } from './dashboard/BedManagerDashboard'
 import { BloodManagerDashboard } from './dashboard/BloodManagerDashboard'
-import { VITAL_CATEGORIES, groupLabel, minutesSince, plural, shortCategory } from './dashboard/shared'
+import { VITAL_CATEGORIES, groupLabel, plural, shortCategory } from './dashboard/shared'
 import type { Role } from '@/types/api'
 import { FULL_FEATURES } from '@/lib/features'
 import { ResourceTiles } from './dashboard/network/ResourceTiles'
-import { ASSIGN_TARGET_MINUTES } from './dashboard/network/status'
 import { StockCard } from './dashboard/StockCard'
 import { stockCapsules, useStockOutlook } from './dashboard/stockOutlook'
 
@@ -31,7 +29,6 @@ import { stockCapsules, useStockOutlook } from './dashboard/stockOutlook'
 const DOMAIN_DASHBOARDS: Partial<Record<Role, React.FC<{ facility: FacilitySummary }>>> = {
   bed_manager: BedManagerDashboard,
   blood_manager: BloodManagerDashboard,
-  ambulance_manager: AmbulanceManagerDashboard,
 }
 
 export const Dashboard: React.FC = () => {
@@ -80,11 +77,11 @@ const ExportReport: React.FC = () => {
  * Vue réseau : administrateur général (lecture seule) et rôles multi-domaines.
  *
  * Trois étages, du plus simple au plus fin :
- * 1. quatre ressources, chacune sous la forme qui lui ressemble, qui mènent
- *    à leur module ;
+ * 1. les ressources (lits, sang, risque de pénurie), chacune sous la forme
+ *    qui lui ressemble, qui mènent à leur module ;
  * 2. une seule rangée : le stock de sang par groupe, le point à traiter en
  *    priorité, l'occupation des lits.
- * Les listes de travail (demandes, flotte, missions) vivent dans leurs modules.
+ * Les listes de travail (demandes de sang, réservations) vivent dans leurs modules.
  */
 const NetworkDashboard: React.FC = () => {
   const { user, roles } = useAuth()
@@ -94,7 +91,6 @@ const NetworkDashboard: React.FC = () => {
   // refuserait les autres (403).
   const seeBlood = canView(roles, 'blood')
   const seeBeds = canView(roles, 'beds')
-  const seeFleet = canManage(roles, 'ambulances')
 
   // 1. Demandes de sang ouvertes
   const bloodQuery = useQuery({
@@ -115,29 +111,7 @@ const NetworkDashboard: React.FC = () => {
   })
   const bedSummary = useMemo(() => bedsQuery.data ?? [], [bedsQuery.data])
 
-  // 3. Flotte d'ambulances
-  const fleetQuery = useQuery<Ambulance[]>({
-    queryKey: QK.ambulancesList,
-    queryFn: async () => {
-      const res = await api.get<{ results: Ambulance[] }>('/api/ambulances/vehicles/')
-      return res.results || []
-    },
-    enabled: seeFleet,
-  })
-  const ambulances = useMemo(() => fleetQuery.data ?? [], [fleetQuery.data])
-
-  // 4. Missions actives
-  const missionsQuery = useQuery<Mission[]>({
-    queryKey: QK.missionsActive,
-    queryFn: async () => {
-      const res = await api.get<{ results: Mission[] }>('/api/ambulances/missions/', { active: true })
-      return res.results || []
-    },
-    enabled: seeFleet,
-  })
-  const activeMissions = useMemo(() => missionsQuery.data ?? [], [missionsQuery.data])
-
-  // 5. Synthèse des risques de pénurie
+  // 3. Synthèse des risques de pénurie
   const predictionsQuery = useQuery<PredictionSummaryRow[]>({
     queryKey: QK.predictionsSummary,
     queryFn: () => api.get<PredictionSummaryRow[]>('/api/ml/predictions/summary/'),
@@ -145,7 +119,7 @@ const NetworkDashboard: React.FC = () => {
   })
   const predictionSummary = useMemo(() => predictionsQuery.data ?? [], [predictionsQuery.data])
 
-  // 6. Stock par groupe sanguin, tout le réseau
+  // 4. Stock par groupe sanguin, tout le réseau
   const stock = useStockOutlook(undefined, now, seeBlood)
   const capsules = useMemo(
     () => stockCapsules(stock.outlook, stock.stockScale, bloodRequests),
@@ -156,8 +130,6 @@ const NetworkDashboard: React.FC = () => {
   useRealtimeRefresh([
     { events: BLOOD_REQUEST_EVENTS, queryKeys: [QK.bloodRequests] },
     { events: BED_EVENTS, queryKeys: [QK.bedsSummary, QK.bedCapacities] },
-    { events: MISSION_EVENTS, queryKeys: [QK.missionsActive, QK.ambulancesList] },
-    { events: [RealtimeEvent.ambulanceStatus], queryKeys: [QK.ambulancesList] },
     { events: [RealtimeEvent.predictionUpdate], queryKeys: [QK.predictionsSummary] },
   ])
 
@@ -193,17 +165,6 @@ const NetworkDashboard: React.FC = () => {
         to: '/blood',
       })
     }
-    for (const m of activeMissions.filter((mission) => mission.status === 'pending')) {
-      const waited = minutesSince(m.created_at, now) ?? 0
-      items.push({
-        id: `mission-${m.id}`,
-        severity: m.priority === 'critical' || waited > ASSIGN_TARGET_MINUTES ? 'critical' : 'warning',
-        domain: 'Sans ambulance',
-        title: m.description || `Mission n° ${m.id} · ${m.priority_display}`,
-        meta: `${m.pickup_address || m.region_display} · créée ${formatRelative(m.created_at, now)}`,
-        to: '/ambulances',
-      })
-    }
     for (const row of bedSummary) {
       const rate = row.total_beds > 0 ? row.occupied_beds / row.total_beds : 0
       const saturatedVital = VITAL_CATEGORIES.has(row.category) && row.total_beds > 0 && row.available_beds === 0
@@ -228,7 +189,7 @@ const NetworkDashboard: React.FC = () => {
       })
     }
     return items.sort((a, b) => (a.severity === b.severity ? 0 : a.severity === 'critical' ? -1 : 1))
-  }, [bloodRequests, activeMissions, bedSummary, predictionSummary, now])
+  }, [bloodRequests, bedSummary, predictionSummary, now])
 
   // Le point le plus pressant, mis en forme selon sa nature.
   const urgent = useMemo<UrgentItem | null>(() => {
@@ -254,22 +215,15 @@ const NetworkDashboard: React.FC = () => {
         }
       }
     }
-    const label = top.id.startsWith('mission-')
-      ? 'Voir la mission'
-      : top.id.startsWith('beds-')
-        ? 'Voir les lits'
-        : 'Voir la prévision'
+    const label = top.id.startsWith('beds-') ? 'Voir les lits' : 'Voir la prévision'
     return { ...base, action: { to: top.to, label } }
   }, [priorities, bloodRequests, now])
 
-  const loadingUrgent =
-    (seeBlood && bloodQuery.isPending) || (seeBeds && bedsQuery.isPending) || (seeFleet && missionsQuery.isPending)
+  const loadingUrgent = (seeBlood && bloodQuery.isPending) || (seeBeds && bedsQuery.isPending)
 
   const lastUpdate = Math.max(
     bloodQuery.dataUpdatedAt,
     bedsQuery.dataUpdatedAt,
-    fleetQuery.dataUpdatedAt,
-    missionsQuery.dataUpdatedAt,
     predictionsQuery.dataUpdatedAt
   )
 
@@ -294,7 +248,7 @@ const NetworkDashboard: React.FC = () => {
 
       {/* Ressources : chacune sous la forme qui lui ressemble, chacune mène à son module. */}
       <ResourceTiles
-        show={{ beds: seeBeds, blood: seeBlood, fleet: seeFleet }}
+        show={{ beds: seeBeds, blood: seeBlood }}
         beds={{
           total: totalBeds,
           occupied: totalOccupiedBeds,
@@ -304,7 +258,6 @@ const NetworkDashboard: React.FC = () => {
           loading: bedsQuery.isPending,
         }}
         blood={{ requests: bloodRequests, loading: bloodQuery.isPending }}
-        fleet={{ ambulances, activeMissions: activeMissions.length, loading: fleetQuery.isPending }}
         risk={{ ...riskTotals, loading: predictionsQuery.isPending }}
       />
 

@@ -19,7 +19,7 @@ import type {
 import { QK } from '@/lib/queryKeys'
 import { FULL_FEATURES } from '@/lib/features'
 
-/** Établissements qui peuvent demander du sang (pas les services d'ambulances). */
+/** Établissements qui peuvent demander du sang. */
 const BLOOD_SITE_TYPES = new Set(['hospital', 'health_center', 'clinic', 'blood_bank'])
 
 const EMPTY_REQUEST: BloodRequestInput = {

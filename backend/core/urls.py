@@ -3,7 +3,7 @@ URL configuration for Jappo Dundu backend.
 
 Auteur initial : Pape Alioune Sene (structure)
 Routes sécurité/JWT/ML : El Hadji Massogui Diop
-Routes métier (users, sang, lits, ambulances) : Ibrahima Khalilou Diallo
+Routes métier (users, sang, lits) : Ibrahima Khalilou Diallo
 """
 
 from django.contrib import admin
@@ -44,7 +44,6 @@ urlpatterns = [
     path('api/facilities/', include(facility_urlpatterns)),
     path('api/sang/', include('sang.urls')),
     path('api/lits/', include('lits.urls')),
-    path('api/ambulances/', include('ambulances.urls')),
 
     # === Interopérabilité SIH (Pape Alioune Sene) ===
     path('api/sih/', include('sih.urls')),

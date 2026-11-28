@@ -1,7 +1,7 @@
 """
 Consumers WebSocket de Jappo Dundu.
 
-- AlertConsumer     : ws/alerts/     alertes d'urgence (sang, lits, ambulances)
+- AlertConsumer     : ws/alerts/     alertes d'urgence (sang, lits)
 - DashboardConsumer : ws/dashboard/  mises à jour temps réel des tableaux de bord
 
 Protocole (JSON, messages texte) — voir realtime/README.md :
@@ -42,22 +42,14 @@ MAX_GROUPS_PER_CONNECTION = 20
 MAX_HOSPITAL_ID = 2**31 - 1
 
 # Rôles autorisés à suivre le périmètre d'un établissement précis.
-HOSPITAL_SCOPE_ROLES = (
-    DOMAIN_ROLES[Domain.BEDS]
-    | DOMAIN_ROLES[Domain.BLOOD]
-    | DOMAIN_ROLES[Domain.AMBULANCES]
-    | {Role.AMBULANCE_DRIVER}
-)
-# Alertes réservées aux professionnels concernés. Les alertes lits et
-# ambulances portent l'adresse et la position GPS du lieu de prise en charge
-# du patient : jamais transmises aux donneurs.
-BED_ALERT_ROLES = DOMAIN_ROLES[Domain.BEDS] | DOMAIN_ROLES[Domain.AMBULANCES] | {Role.AMBULANCE_DRIVER}
-AMBULANCE_ALERT_ROLES = DOMAIN_ROLES[Domain.AMBULANCES] | {Role.AMBULANCE_DRIVER}
+HOSPITAL_SCOPE_ROLES = DOMAIN_ROLES[Domain.BEDS] | DOMAIN_ROLES[Domain.BLOOD]
+# Alertes lits : réservées aux administrateurs des lits (jamais aux donneurs).
+BED_ALERT_ROLES = DOMAIN_ROLES[Domain.BEDS]
 # Alertes sang : donneurs (application mobile) et administrateurs du sang.
 BLOOD_ALERT_ROLES = DOMAIN_ROLES[Domain.BLOOD] | {Role.DONOR}
-# Alertes portant la position d'un patient : hors administrateur général, elles
-# ne sont remises que dans la région de l'établissement du destinataire.
-REGIONAL_EVENTS = frozenset({'bed_alert', 'ambulance_alert'})
+# Alertes lits : hors administrateur général, elles ne sont remises que dans
+# la région de l'établissement du destinataire.
+REGIONAL_EVENTS = frozenset({'bed_alert'})
 
 
 def user_group(user_id):
@@ -66,18 +58,10 @@ def user_group(user_id):
 
 
 def facility_of(user):
-    """Établissement de rattachement (profil, sinon ambulance conduite) ; None sinon."""
-    from ambulances.models import Ambulance
+    """Établissement de rattachement du compte (profil) ; None sinon."""
     from users.models import UserProfile
 
-    facility_id = (
-        UserProfile.objects.filter(user=user).values_list('facility_id', flat=True).first()
-    )
-    if facility_id is None:
-        facility_id = (
-            Ambulance.objects.filter(driver=user).values_list('facility_id', flat=True).first()
-        )
-    return facility_id
+    return UserProfile.objects.filter(user=user).values_list('facility_id', flat=True).first()
 
 
 def facility_region(facility_id):
@@ -361,19 +345,16 @@ class AlertConsumer(BaseRealtimeConsumer):
         'alert_message': 'alert',
         'blood_alert': 'blood_alert',
         'bed_alert': 'bed_alert',
-        'ambulance_alert': 'ambulance_alert',
     }
 
     restricted_events = {
         'bed_alert': BED_ALERT_ROLES,
-        'ambulance_alert': AMBULANCE_ALERT_ROLES,
         'blood_alert': BLOOD_ALERT_ROLES,
     }
 
     alert_message = BaseRealtimeConsumer.forward_event
     blood_alert = BaseRealtimeConsumer.forward_event
     bed_alert = BaseRealtimeConsumer.forward_event
-    ambulance_alert = BaseRealtimeConsumer.forward_event
 
 
 class DashboardConsumer(BaseRealtimeConsumer):
@@ -385,9 +366,7 @@ class DashboardConsumer(BaseRealtimeConsumer):
     """
 
     group_prefix = 'dashboard'
-    allowed_roles = (
-        DOMAIN_ROLES[Domain.BEDS] | DOMAIN_ROLES[Domain.BLOOD] | DOMAIN_ROLES[Domain.AMBULANCES]
-    )
+    allowed_roles = DOMAIN_ROLES[Domain.BEDS] | DOMAIN_ROLES[Domain.BLOOD]
     scopes = ('hospital',)
     welcome_message = "Connecté au tableau de bord Jappo Dundu"
     event_types = {

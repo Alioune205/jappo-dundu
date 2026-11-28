@@ -5,7 +5,7 @@ import { Panel } from './Panel'
 
 export interface UrgentItem {
   severity: 'critical' | 'warning'
-  /** Nature du point (« Demande vitale », « Sans ambulance »). */
+  /** Nature du point (« Demande vitale », « Service vital saturé »). */
   tag: string
   /** Lieu ou établissement concerné. */
   heading: string

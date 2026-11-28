@@ -7,8 +7,7 @@ Usage :
     python manage.py migrate_hospital_staff --apply    (applique)
 
 - hôpital, centre de santé, clinique : administrateur des lits et du sang ;
-- centre de transfusion : administrateur du sang ;
-- service d'ambulances : administrateur des ambulances.
+- centre de transfusion : administrateur du sang.
 
 Le rôle historique est retiré ; les sessions du compte sont fermées (ses
 droits changent).
@@ -28,7 +27,6 @@ ROLES_BY_TYPE = {
     HealthFacility.FacilityType.HEALTH_CENTER: (Role.BED_MANAGER, Role.BLOOD_MANAGER),
     HealthFacility.FacilityType.CLINIC: (Role.BED_MANAGER, Role.BLOOD_MANAGER),
     HealthFacility.FacilityType.BLOOD_BANK: (Role.BLOOD_MANAGER,),
-    HealthFacility.FacilityType.AMBULANCE_SERVICE: (Role.AMBULANCE_MANAGER,),
 }
 
 

@@ -44,7 +44,6 @@ ALERT_KINDS = {
     'general': 'alert_message',
     'blood': 'blood_alert',
     'bed': 'bed_alert',
-    'ambulance': 'ambulance_alert',
 }
 
 DASHBOARD_KINDS = {
@@ -55,7 +54,7 @@ DASHBOARD_KINDS = {
 
 
 def broadcast_alert(kind, data, *, region=None, hospital_id=None):
-    """Diffuse une alerte (kind : general, blood, bed, ambulance)."""
+    """Diffuse une alerte (kind : general, blood, bed)."""
     groups = [global_group('alerts')]
     if region is not None:
         groups.append(region_group('alerts', region))

@@ -6,7 +6,7 @@ Responsable : El Hadji Massogui Diop
 
 | Flux | URL | Accès |
 |---|---|---|
-| Alertes | `wss://<domaine>/ws/alerts/` | tout utilisateur connecté (alertes lits et ambulances : professionnels seulement) |
+| Alertes | `wss://<domaine>/ws/alerts/` | tout utilisateur connecté (alertes lits : professionnels seulement) |
 | Tableau de bord | `wss://<domaine>/ws/dashboard/` | `admin` (flux national), `hospital_staff` (son établissement) |
 
 Authentification :
@@ -29,17 +29,15 @@ Périmètre (paramètres de l'URL) :
 - `/ws/alerts/` sans paramètre : flux national ;
 - `/ws/alerts/?region=thies` : alertes de la région uniquement (codes : voir `ml/constants.py`) ;
 - `?hospital_id=5` : flux d'un hôpital, réservé à `admin` (tout hôpital) et à
-  `hospital_staff` / `ambulance_driver` (**leur établissement de rattachement
-  uniquement**, sinon 4403) ; disponible aussi sur `/ws/dashboard/`.
+  `hospital_staff` (**son établissement de rattachement uniquement**, sinon
+  4403) ; disponible aussi sur `/ws/dashboard/`.
 - `/ws/dashboard/` sans paramètre : flux national pour `admin`, flux de son
   établissement pour `hospital_staff` (4403 s'il n'en a pas).
 
-Filtrage par rôle : les alertes `bed_alert` et `ambulance_alert` portent
-l'adresse et la position du lieu de prise en charge d'un patient. Elles ne
-sont transmises qu'aux administrateurs des lits et des ambulances et aux
-ambulanciers, et seulement si l'événement concerne la région de leur
-établissement (`admin` : toutes les régions) ; un donneur ne reçoit que les
-alertes sang et les alertes générales. Le filtre est appliqué côté serveur :
+Filtrage par rôle : les alertes `bed_alert` ne sont transmises qu'aux
+administrateurs des lits, et seulement si l'événement concerne la région de
+leur établissement (`admin` : toutes les régions) ; un donneur ne reçoit que
+les alertes sang et les alertes générales. Le filtre est appliqué côté serveur :
 le message n'atteint jamais l'appareil.
 
 Révocation : quand un administrateur change le rôle ou l'établissement d'un
@@ -64,7 +62,7 @@ Le serveur envoie :
 ```
 
 Types diffusés :
-- alertes : `alert`, `blood_alert`, `bed_alert`, `ambulance_alert` ;
+- alertes : `alert`, `blood_alert`, `bed_alert` ;
 - tableau de bord : `dashboard_update`, `kpi_update`, `prediction_update`.
 
 Le client peut envoyer :
@@ -82,14 +80,14 @@ sont acceptés (20 au maximum). Toute erreur de protocole donne
 Bonne pratique : charger l'état initial via l'API REST (par exemple
 `GET /api/ml/predictions/summary/`), puis appliquer les messages reçus.
 
-## Publier une alerte depuis le backend (modules sang, lits, ambulances)
+## Publier une alerte depuis le backend (modules sang, lits)
 
 ```python
 from django.db import transaction
 from realtime.broadcast import broadcast_alert, broadcast_dashboard
 
 transaction.on_commit(lambda: broadcast_alert(
-    'blood',                                   # general | blood | bed | ambulance
+    'blood',                                   # general | blood | bed
     {'blood_group': 'O-', 'units_needed': 4},  # dictionnaire sérialisable en JSON (dates acceptées)
     region='dakar',                            # facultatif
     hospital_id=12,                            # facultatif

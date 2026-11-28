@@ -29,7 +29,8 @@ class BedFixturesMixin:
         cls.admin = make_user('admin', Role.ADMIN)
         cls.staff = make_user('staff_a', Role.HOSPITAL_STAFF, facility=cls.hospital)
         cls.other_staff = make_user('staff_b', Role.HOSPITAL_STAFF, facility=cls.other_hospital)
-        cls.driver = make_user('chauffeur', Role.AMBULANCE_DRIVER)
+        # Responsable des lits d'un autre hôpital : lit tout le réseau, ne modifie que le sien.
+        cls.far_bed_manager = make_user('lits_c', Role.BED_MANAGER, facility=cls.far_hospital)
         cls.donor = make_user('awa', Role.DONOR)
         cls.icu = BedCapacity.objects.create(
             facility=cls.hospital, category='intensive_care', total_beds=2, occupied_beds=1
@@ -43,8 +44,8 @@ class BedFixturesMixin:
 
 
 class CapacityReadTests(BedFixturesMixin, TestCase):
-    def test_health_staff_and_drivers_can_read(self):
-        for user in (self.admin, self.staff, self.driver):
+    def test_health_staff_and_other_bed_managers_can_read(self):
+        for user in (self.admin, self.staff, self.far_bed_manager):
             response = api_client(user).get(URL)
             self.assertEqual(response.status_code, 200)
             self.assertEqual(response.data['count'], 3)
@@ -146,7 +147,7 @@ class CapacityWriteTests(BedFixturesMixin, TestCase):
         )
         self.assertEqual(forbidden.status_code, 403)
         self.assertEqual(
-            api_client(self.driver).patch(f'{URL}{self.icu.pk}/', {}, format='json').status_code,
+            api_client(self.far_bed_manager).patch(f'{URL}{self.icu.pk}/', {}, format='json').status_code,
             403,
         )
 
@@ -196,7 +197,7 @@ class CapacityWriteTests(BedFixturesMixin, TestCase):
 class NearestBedsTests(BedFixturesMixin, TestCase):
     def nearest(self, **params):
         query = {'latitude': ORIGIN[0], 'longitude': ORIGIN[1], **params}
-        return api_client(self.driver).get(f'{URL}nearest/', query)
+        return api_client(self.far_bed_manager).get(f'{URL}nearest/', query)
 
     def test_default_category_is_emergency(self):
         response = self.nearest(radius_km=100)

@@ -1,6 +1,6 @@
 import React from 'react'
 import { Link } from 'react-router'
-import { ArrowRight, ArrowUp, ExternalLink, HeartHandshake, Phone, ShieldCheck } from 'lucide-react'
+import { ArrowRight, ArrowUp, ExternalLink, HeartHandshake, ShieldCheck, Stethoscope } from 'lucide-react'
 import { FULL_FEATURES } from '@/lib/features'
 import { MODULES, SOURCE } from './content'
 
@@ -9,18 +9,18 @@ interface SiteFooterProps {
   spaceLink: { to: string; label: string }
 }
 
-const linkClass = 'text-sm text-white/70 transition-colors hover:text-white'
+const linkClass = 'inline-block py-1 text-sm text-white/70 transition-colors hover:text-white'
 
 /** Colonne de liens du pied de page. */
 const Column: React.FC<{ title: string; children: React.ReactNode }> = ({ title, children }) => (
   <nav aria-label={title}>
     <h2 className="font-manrope text-sm font-extrabold tracking-[-0.01em] text-white">{title}</h2>
-    <ul className="mt-4 space-y-2.5">{children}</ul>
+    <ul className="mt-3 space-y-1">{children}</ul>
   </nav>
 )
 
 /**
- * Pied de page de l'accueil : bandeau d'urgence (SAMU 1515, don de sang),
+ * Pied de page de l'accueil : deux entrées (donneur, professionnel),
  * présentation et accès à la plateforme, liens par public, puis mentions.
  * Aucun contact inventé : seuls les numéros et sites publics réels figurent.
  */
@@ -39,34 +39,39 @@ export const SiteFooter: React.FC<SiteFooterProps> = ({ spaceLink }) => (
     />
 
     <div className="mx-auto max-w-[84rem] px-5 pt-14 lg:px-10">
-      {/* Bandeau d'urgence : les deux gestes qui sauvent. */}
+      {/* Deux entrées : le donneur et le professionnel. */}
       <div className="grid gap-3 md:grid-cols-2">
         <a
-          href="tel:1515"
+          href="#don"
           className="group flex items-center gap-4 rounded-2xl bg-gradient-to-r from-[#c8102e] to-[#f20b2b] p-5 shadow-[0_18px_40px_-18px_rgb(242_11_43/0.6)] transition-transform hover:-translate-y-0.5"
         >
           <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-white/15 ring-1 ring-inset ring-white/25">
-            <Phone className="h-5 w-5" aria-hidden="true" />
-          </span>
-          <span className="min-w-0 flex-1">
-            <span className="block text-xs font-semibold uppercase tracking-[0.08em] text-white/80">Urgence vitale</span>
-            <span className="font-manrope block text-lg font-extrabold leading-tight">Appelez le SAMU : 1515</span>
-          </span>
-          <ArrowRight className="h-5 w-5 shrink-0 transition-transform group-hover:translate-x-1" aria-hidden="true" />
-        </a>
-        <a
-          href="#don"
-          className="group flex items-center gap-4 rounded-2xl bg-white/[0.06] p-5 ring-1 ring-inset ring-white/10 transition-[translate,background-color] hover:-translate-y-0.5 hover:bg-white/[0.09]"
-        >
-          <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#f20b2b]/15 text-[#ff5a6e] ring-1 ring-inset ring-[#f20b2b]/30">
             <HeartHandshake className="h-5 w-5" aria-hidden="true" />
           </span>
           <span className="min-w-0 flex-1">
-            <span className="block text-xs font-semibold uppercase tracking-[0.08em] text-white/60">Don de sang</span>
-            <span className="font-manrope block text-lg font-extrabold leading-tight">Qui peut donner, et où ?</span>
+            <span className="block text-xs font-semibold uppercase tracking-[0.08em] text-white/80">Don de sang</span>
+            <span className="font-manrope block text-lg font-extrabold leading-tight">Qui peut donner ?</span>
           </span>
-          <ArrowRight className="h-5 w-5 shrink-0 text-white/70 transition-transform group-hover:translate-x-1" aria-hidden="true" />
+          <ArrowRight className="h-5 w-5 shrink-0 transition-transform group-hover:translate-x-1" aria-hidden="true" />
         </a>
+        <Link
+          to={spaceLink.to}
+          className="group flex items-center gap-4 rounded-2xl bg-white/[0.06] p-5 ring-1 ring-inset ring-white/10 transition-[translate,background-color] hover:-translate-y-0.5 hover:bg-white/[0.09]"
+        >
+          <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-white/10 text-white ring-1 ring-inset ring-white/20">
+            <Stethoscope className="h-5 w-5" aria-hidden="true" />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-xs font-semibold uppercase tracking-[0.08em] text-white/60">
+              Professionnels de santé
+            </span>
+            <span className="font-manrope block text-lg font-extrabold leading-tight">{spaceLink.label}</span>
+          </span>
+          <ArrowRight
+            className="h-5 w-5 shrink-0 text-white/70 transition-transform group-hover:translate-x-1"
+            aria-hidden="true"
+          />
+        </Link>
       </div>
 
       {/* Présentation et liens. */}
@@ -82,8 +87,8 @@ export const SiteFooter: React.FC<SiteFooterProps> = ({ spaceLink }) => (
             </span>
           </a>
           <p className="mt-5 max-w-sm text-sm leading-relaxed text-white/70">
-            Le sang, les lits et les ambulances du Sénégal sur une seule plateforme : un lit libéré ou une ambulance
-            disponible se voit partout, aussitôt.
+            Le sang et les lits du Sénégal sur une seule plateforme : un lit libéré ou une demande de sang se voit
+            partout, aussitôt.
           </p>
           <Link
             to={spaceLink.to}
@@ -116,7 +121,17 @@ export const SiteFooter: React.FC<SiteFooterProps> = ({ spaceLink }) => (
           </li>
           <li>
             <a href="#vision" className={linkClass}>
-              Notre vision
+              Pourquoi Jappo Dundu
+            </a>
+          </li>
+          <li>
+            <a href="#previsions" className={linkClass}>
+              Prévisions de pénurie
+            </a>
+          </li>
+          <li>
+            <a href="#projet" className={linkClass}>
+              Le projet et l’équipe
             </a>
           </li>
           <li>
@@ -133,12 +148,12 @@ export const SiteFooter: React.FC<SiteFooterProps> = ({ spaceLink }) => (
             </a>
           </li>
           <li>
-            <a href="#don" className={linkClass}>
-              Conditions du don
-            </a>
-          </li>
-          <li>
-            <a href={SOURCE.url} target="_blank" rel="noopener noreferrer" className={`${linkClass} inline-flex items-center gap-1.5`}>
+            <a
+              href={SOURCE.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={`${linkClass} inline-flex items-center gap-1.5`}
+            >
               Site du CNTS <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
               <span className="sr-only">(nouvel onglet)</span>
             </a>
@@ -172,7 +187,12 @@ export const SiteFooter: React.FC<SiteFooterProps> = ({ spaceLink }) => (
         <p className="max-w-3xl leading-relaxed">
           © 2026 Jappo Dundu · Projet de fin d’études. Jappo Dundu n’est pas un service officiel du CNTS : les
           informations sur le don de sang viennent de{' '}
-          <a href={SOURCE.url} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2 hover:text-white">
+          <a
+            href={SOURCE.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="underline underline-offset-2 hover:text-white"
+          >
             cnts.gouv.sn
           </a>
           {`, consulté le ${SOURCE.consulted}. Images d’illustration.`}

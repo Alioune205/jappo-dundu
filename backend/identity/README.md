@@ -53,7 +53,7 @@ Rattachement des comptes :
    un avec « mot de passe oublié » une fois son numéro renseigné). Si l'adresse
    est déjà portée par un autre compte, le nouveau compte ne la reprend pas.
 
-Un compte professionnel (admin, personnel, ambulancier) n'est jamais rattaché
+Un compte professionnel (administrateur, personnel hospitalier) n'est jamais rattaché
 automatiquement (403) : il garde sa connexion par mot de passe.
 
 Tests : `python manage.py test identity` (aucun appel réel aux fournisseurs).

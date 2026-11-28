@@ -1,6 +1,6 @@
 import React from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { BedDouble, Clock, Siren } from 'lucide-react'
+import { BedDouble, Clock } from 'lucide-react'
 import { api } from '@/lib/api'
 import { useAuth } from '@/context/AuthContext'
 import { useNow } from '@/lib/useNow'
@@ -75,15 +75,7 @@ export const ReservationsPanel: React.FC = () => {
                       {r.capacity.category_display} · {r.facility.name}
                     </p>
                     <p className="truncate text-xs text-muted">
-                      {r.mission ? (
-                        <span className="inline-flex items-center gap-1">
-                          <Siren className="h-3 w-3 text-critical" aria-hidden="true" />
-                          Mission #{r.mission.id} · {r.mission.status_display}
-                        </span>
-                      ) : (
-                        r.reference || 'Patient attendu'
-                      )}
-                      {r.mission && r.reference ? ` · ${r.reference}` : ''}
+                      {r.reference || 'Patient attendu'}
                     </p>
                   </div>
                   <span

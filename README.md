@@ -1,9 +1,11 @@
-# Jappo Dundu 🩸🚑🏥
+# Jappo Dundu 🩸🏥
 
 > **Sujet du projet de fin d'études :** Conception et développement d’une plateforme intégrée de coordination des ressources sanitaires : disponibilité des lits hospitaliers, dons de sang et services ambulanciers.
 
 **Jappo Dundu** (« Soigner ensemble » en wolof) est une plateforme numérique intégrée de gestion des urgences médicales au Sénégal.
-Ce projet de fin d'études vise à interconnecter les établissements de santé, les centres de transfusion sanguine, les services d'ambulances et les citoyens donneurs de sang pour réduire les délais d'intervention et optimiser les ressources.
+Ce projet de fin d'études vise à interconnecter les établissements de santé, les centres de transfusion sanguine et les citoyens donneurs de sang pour réduire les délais de prise en charge et optimiser les ressources.
+
+> **Périmètre :** la version actuelle couvre deux modules, **Jappo Sang** et **Jappo Lits**. Sur demande de l'encadreur, la coordination des ambulances a été retirée du prototype et placée dans les perspectives (voir plus bas).
 
 ---
 
@@ -11,7 +13,7 @@ Ce projet de fin d'études vise à interconnecter les établissements de santé,
 
 État du dépôt :
 1. **`/backend`** : API **Django REST Framework**, **PostgreSQL/PostGIS**, temps réel **Django Channels** (Redis) et modèle de prévision des pénuries de sang.
-2. **`/frontend`** : interface web **React** des hôpitaux, du CNTS et de la régulation SAMU.
+2. **`/frontend`** : interface web **React** des hôpitaux, du CNTS et de la supervision nationale.
 3. **`/mobile`** : application **Expo / React Native** des citoyens donneurs (alertes
    des hôpitaux proches, réponse, historique, notifications push) — voir `mobile/README.md`.
 4. **`/deploy`** : déploiement de production (Docker Compose, reverse proxy Caddy, tests de fumée).
@@ -23,15 +25,14 @@ Ce projet de fin d'études vise à interconnecter les établissements de santé,
 | Rôle | Gère | Périmètre |
 |---|---|---|
 | Administrateur général | tout, comptes et établissements | national |
-| Administrateur des lits | capacités, entrées / sorties ; suit les missions vers son hôpital | son hôpital |
+| Administrateur des lits | capacités, entrées / sorties, réservations de lits | son hôpital |
 | Administrateur du sang | demandes de sang, dons, prévisions de pénurie | son établissement (CNTS : sa région) |
-| Administrateur des ambulances | véhicules, missions SAMU, affectation | son service, sa région |
 
-> 📖 **Documentation complète des profils et autorisations** : Consultez le guide dédié [README_PROFILS.md](file:///c:/Users/senep/Desktop/Nouveau%20dossier/jappo_dundu/jappo-dundu-repo/README_PROFILS.md) ou la matrice détaillée [ROLES_ET_ACCES.md](file:///c:/Users/senep/Desktop/Nouveau%20dossier/jappo_dundu/jappo-dundu-repo/ROLES_ET_ACCES.md) pour les fiches des 8 profils, la matrice CRUD complète et les identifiants de démonstration.
+> 📖 **Documentation complète des profils et autorisations** : Consultez la matrice détaillée [ROLES_ET_ACCES.md](ROLES_ET_ACCES.md) pour les fiches des profils, la matrice CRUD complète et les identifiants de démonstration.
 
 Détail des règles techniques de sécurité : `backend/security/README.md`.
 Comptes de démonstration (`python seed_demo_data.py`, mot de passe `Password123!`) :
-`admin`, `dr.diop` (lits), `cnts.dakar` (sang), `samu.regulation` (ambulances), `driver.moussa` (ambulancier), `donneur.awa` (donneur).
+`admin`, `dr.diop` (lits), `cnts.dakar` (sang), `awa.ndiaye` (donneur).
 
 ## 👥 Équipe & Répartition des Tâches (Dispatching)
 
@@ -49,19 +50,19 @@ Comptes de démonstration (`python seed_demo_data.py`, mot de passe `Password123
 ### ⚙️ & 🗄️ Ibrahima Khalilou Diallo — Core Backend & BDD
 *Le moteur de l'application et la structuration des données.*
 - [x] Créer et configurer la base de données PostgreSQL/PostGIS locale.
-- [x] Développer la logique métier de l'API (dossier `/backend`) pour les modules `sang`, `lits`, `ambulances`, `users`.
+- [x] Développer la logique métier de l'API (dossier `/backend`) pour les modules `sang`, `lits`, `users`.
 - [x] Implémenter l'algorithme complexe de recherche géographique (PostGIS) pour trouver les donneurs les plus proches.
 - [x] Structurer la sérialisation des données pour le web et le mobile.
 
 Guides d'intégration de l'API : `backend/users/README.md`, `backend/sang/README.md`,
-`backend/lits/README.md`, `backend/ambulances/README.md`, `backend/geo/README.md`.
+`backend/lits/README.md`, `backend/geo/README.md`.
 
 ### 💻 Serigne Mbacké Faye — Frontend Web
 *L'interface institutionnelle pour les hôpitaux.*
 - [x] Mettre en place le projet React (dans `/frontend`) et le routing.
 - [x] Créer les composants UI partagés (tableaux, boutons, formulaires avec Tailwind).
 - [x] Développer les modules web de gestion.
-- [x] Intégrer les cartes géographiques interactives (Leaflet / Google Maps).
+- [x] Intégrer les cartes géographiques interactives (Leaflet) — retirées avec le module Ambulances.
 - [x] Développer le tableau de bord décisionnel (KPI, graphiques) et connecter les WebSockets.
 
 ### 🤖 El Hadji Massogui Diop — ML, DevOps & Sécurité
@@ -77,6 +78,14 @@ Guides d'intégration de l'API : `backend/users/README.md`, `backend/sang/README
 ## 🔭 Perspectives
 
 Évolutions identifiées pour la suite du projet.
+
+### 🚑 Coordination des ambulances
+Retirée du prototype sur demande de l'encadreur, elle est la prochaine étape :
+- **gestion de la flotte** : véhicules, statut (disponible, en mission, hors service) et position ;
+- **missions** créées par la régulation du SAMU, avec affectation de l'ambulance disponible la plus proche (recherche géographique PostGIS, déjà utilisée pour les donneurs et les lits) ;
+- **suivi en temps réel** des véhicules et de l'avancement des missions (même infrastructure WebSocket que les lits et le sang) ;
+- **lien avec Jappo Lits** : proposer à l'équipage les hôpitaux proches qui ont un lit libre, et réserver ce lit si la régulation le demande ;
+- **application de l'ambulancier** et **alerte SOS** du citoyen dans l'application mobile.
 
 ### 🏥 Gestion des lits
 - **Ajouter un service hospitalier depuis l'interface web** : aujourd'hui, l'écran *Lits* permet les admissions, les sorties et l'ajustement des capacités, mais pas l'ouverture d'un nouveau service (par exemple une néonatologie). L'API le permet déjà (`POST /api/lits/capacities/`) : il reste à ajouter le formulaire dans le tableau de bord.

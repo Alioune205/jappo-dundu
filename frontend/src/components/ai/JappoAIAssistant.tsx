@@ -1,9 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { Activity, Ambulance, ArrowRight, ArrowUp, BedDouble, Check, Droplets, RotateCcw, SquarePen, X } from 'lucide-react'
+import { Activity, ArrowRight, ArrowUp, BedDouble, Check, Droplets, RotateCcw, SquarePen, X } from 'lucide-react'
 import { Link } from 'react-router'
 import { useAuth } from '@/context/AuthContext'
-import { canManage, canView } from '@/lib/access'
+import { canView } from '@/lib/access'
 import { formatNumber, formatPercent, formatRelative } from '@/lib/format'
 import { useOnlineStatus } from '@/lib/useOnlineStatus'
 import { CountUp } from '@/components/dash/CountUp'
@@ -44,8 +44,6 @@ const GENERIC_NAMES = new Set([
   'admin',
   'administrateur',
   'gestionnaire',
-  'regulateur',
-  'régulateur',
   'user',
   'utilisateur',
   'super',
@@ -117,9 +115,8 @@ export const JappoAIAssistant: React.FC<JappoAIAssistantProps> = ({ isOpen, onCl
 
   const seeBlood = canView(roles, 'blood')
   const seeBeds = canView(roles, 'beds')
-  const seeFleet = canManage(roles, 'ambulances')
-  const access = { beds: seeBeds, blood: seeBlood, fleet: seeFleet }
-  const domainsCount = [seeBeds, seeBlood, seeFleet].filter(Boolean).length
+  const access = { beds: seeBeds, blood: seeBlood }
+  const domainsCount = [seeBeds, seeBlood].filter(Boolean).length
 
   const rawFirst = (user?.first_name || user?.full_name?.split(' ')[0] || '').trim()
   const hasPersonalName = rawFirst.length > 1 && !GENERIC_NAMES.has(rawFirst.toLowerCase())
@@ -175,16 +172,6 @@ export const JappoAIAssistant: React.FC<JappoAIAssistantProps> = ({ isOpen, onCl
             icon: Droplets,
             title: 'Demandes de sang et stocks critiques',
             query: 'Analyse les demandes de sang ouvertes et les pénuries prévues à 7 jours.',
-          },
-        ]
-      : []),
-    ...(seeFleet
-      ? [
-          {
-            id: 'fleet',
-            icon: Ambulance,
-            title: 'Ambulances disponibles et missions en cours',
-            query: 'Quel est l’état de la flotte d’ambulances et des missions SAMU ?',
           },
         ]
       : []),
@@ -387,7 +374,7 @@ export const JappoAIAssistant: React.FC<JappoAIAssistantProps> = ({ isOpen, onCl
                 submitQuery(input)
               }
             }}
-            placeholder="Une question sur les lits, le sang, le SAMU…"
+            placeholder="Une question sur les lits, le sang, les pénuries…"
             aria-label="Question pour l’assistant IA"
             className="max-h-24 min-h-8 flex-1 resize-none bg-transparent py-1.5 text-sm leading-5 text-fg placeholder:text-subtle focus:outline-none"
           />

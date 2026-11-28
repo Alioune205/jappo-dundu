@@ -39,7 +39,7 @@ export const pendingCount = (requests: readonly NearbyRequest[] | undefined) =>
 
 export const units = (n: number) => `${n} poche${n > 1 ? 's' : ''}`
 
-/** Lieu à rejoindre : un établissement, ou le lieu d'une intervention (ambulancier). */
+/** Lieu à rejoindre : un établissement de santé ou un centre de don. */
 export type Place = Pick<FacilitySummary, 'name' | 'latitude' | 'longitude'> & { city?: string }
 
 /** Itinéraire dans l'application de cartes du téléphone. */

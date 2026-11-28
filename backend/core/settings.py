@@ -68,7 +68,6 @@ INSTALLED_APPS = [
     'users',
     'sang',
     'lits',
-    'ambulances',
     'sih',
 
     # Apps El Hadji Massogui Diop
@@ -267,7 +266,7 @@ REST_FRAMEWORK = {
         # Utilisateurs authentifiés : un chargement du tableau de bord émet à
         # lui seul ~10 requêtes (données, tickets WebSocket, profil) et les
         # écrans se rafraîchissent sur événement temps réel. Des plafonds plus
-        # bas (anciennement 10/s et 1000/h) bloquaient un régulateur en pleine
+        # bas (anciennement 10/s et 1000/h) bloquaient un responsable en pleine
         # garde ; ceux-ci arrêtent toujours un script qui martèle l'API.
         'user_burst': config('THROTTLE_USER_BURST_RATE', default='30/second'),
         'user_sustained': config('THROTTLE_USER_SUSTAINED_RATE', default='10000/hour'),
@@ -275,9 +274,6 @@ REST_FRAMEWORK = {
         'ml_predict': config('THROTTLE_ML_PREDICT_RATE', default='30/hour'),
         # Recherche d'un donneur (carte ou téléphone) par un centre de don.
         'donor_lookup': config('THROTTLE_DONOR_LOOKUP_RATE', default='120/hour'),
-        # Alerte SOS d'un citoyen (une seule active à la fois, voir ambulances.services).
-        'sos': config('THROTTLE_SOS_RATE', default='10/hour'),
-        'locate': config('THROTTLE_LOCATE_RATE', default='30/hour'),
         'facility_application': config('THROTTLE_FACILITY_APPLICATION_RATE', default='5/hour'),
         # Récupération de compte : demandes de code et essais, par adresse IP.
         'password_reset': config('THROTTLE_PASSWORD_RESET_RATE', default='5/hour'),
@@ -304,7 +300,7 @@ SPECTACULAR_SETTINGS = {
     'TITLE': 'API Jappo Dundu',
     'DESCRIPTION': (
         "API REST de la plateforme Jappo Dundu : coordination des urgences "
-        "médicales au Sénégal (sang, lits hospitaliers, ambulances). "
+        "médicales au Sénégal (sang et lits hospitaliers). "
         "Authentification par jeton JWT : obtenez un jeton avec "
         "POST /api/auth/token/, puis cliquez sur « Authorize » et collez "
         "le jeton d'accès."
@@ -314,10 +310,6 @@ SPECTACULAR_SETTINGS = {
     'COMPONENT_SPLIT_REQUEST': True,
     # Noms explicites des listes de choix homonymes (sinon suffixes aléatoires).
     'ENUM_NAME_OVERRIDES': {
-        'AmbulanceStatusEnum': 'ambulances.models.Ambulance.Status',
-        'MissionStatusEnum': 'ambulances.models.Mission.Status',
-        # Même liste pour la priorité d'une mission et l'urgence d'une demande de sang.
-        'PriorityEnum': 'ambulances.models.Mission.Priority',
         'BedCategoryEnum': 'lits.models.BedCapacity.Category',
         'BedReservationStatusEnum': 'lits.models.BedReservation.Status',
         'BloodRequestStatusEnum': 'sang.models.BloodRequest.Status',
@@ -347,10 +339,9 @@ SPECTACULAR_SETTINGS = {
     'TAGS': [
         {'name': 'auth', 'description': "Connexion JWT, double authentification, récupération de compte."},
         {'name': 'users', 'description': "Comptes, rôles et rattachement à un établissement."},
-        {'name': 'facilities', 'description': "Établissements de santé (hôpitaux, CNTS, SAMU)."},
+        {'name': 'facilities', 'description': "Établissements de santé (hôpitaux, centres de santé, CNTS)."},
         {'name': 'sang', 'description': "Jappo Sang : demandes, donneurs, dons, stocks, collectes."},
         {'name': 'lits', 'description': "Jappo Lits : capacités par service, admissions, réservations."},
-        {'name': 'ambulances', 'description': "Jappo Ambulances : flotte, missions SAMU, SOS citoyen."},
         {'name': 'ml', 'description': "Prévision des pénuries de sang (apprentissage automatique)."},
         {'name': 'realtime', 'description': "Tickets de connexion WebSocket et alertes critiques."},
         {'name': 'push', 'description': "Enregistrement des appareils pour les notifications push."},
@@ -608,5 +599,3 @@ OSRM_TIMEOUT_SECONDS = config('OSRM_TIMEOUT_SECONDS', default=1.5, cast=float)
 ROUTING_DETOUR_FACTOR = config('ROUTING_DETOUR_FACTOR', default=1.4, cast=float)
 ROUTING_SPEED_KMH = config('ROUTING_SPEED_KMH', default=35, cast=float)
 
-# Adresse publique du site web (liens envoyés par SMS, ex. localisation de l'appelant).
-PUBLIC_WEB_URL = config('PUBLIC_WEB_URL', default='http://localhost:3000')

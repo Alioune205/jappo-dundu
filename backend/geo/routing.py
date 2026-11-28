@@ -1,18 +1,18 @@
 """
 Temps de trajet par la route.
 
-La distance à vol d'oiseau trompe en ville : à Dakar, une ambulance à 3 km
-de l'autre côté de l'autoroute peut arriver après une autre à 5 km. Ce
-module donne des **durées de trajet** :
+La distance à vol d'oiseau trompe en ville : à Dakar, un donneur à 3 km
+de l'autre côté de l'autoroute peut arriver après un autre à 5 km. Ce
+module donne des **durées de trajet** (donneur → centre de don) :
 
 - avec un serveur OSRM (``OSRM_URL``, ex. ``http://osrm:5000`` monté sur la
   carte OpenStreetMap du Sénégal) : durées calculées sur le réseau routier,
   en un seul appel pour tous les candidats (service ``table``) ;
 - sinon, ou si OSRM ne répond pas vite (``OSRM_TIMEOUT_SECONDS``) : une
   estimation à partir de la distance, avec un facteur de détour et une
-  vitesse moyenne d'ambulance (``ROUTING_DETOUR_FACTOR``,
-  ``ROUTING_SPEED_KMH``). Un calcul d'itinéraire ne doit jamais retarder une
-  affectation.
+  vitesse moyenne en ville (``ROUTING_DETOUR_FACTOR``,
+  ``ROUTING_SPEED_KMH``). Un calcul d'itinéraire ne doit jamais retarder
+  l'envoi d'une alerte aux donneurs.
 
 Chaque résultat indique sa source (``osrm`` ou ``estimate``) : les écrans
 précisent qu'une durée est estimée.

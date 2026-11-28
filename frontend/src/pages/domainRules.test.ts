@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { capacity, bloodRequest, mission } from '@/test/fixtures'
+import { capacity, bloodRequest } from '@/test/fixtures'
 import { computeBedStats, filterCapacities, occupancyLevel } from './beds/bedStats'
 import { computeBloodStats, requestSeverity } from './blood/bloodStats'
-import { isActiveMission, missionSeverity, responseTrend } from './ambulances/missionUtils'
 
 describe('Lits — règles de calcul', () => {
   it('classe l’occupation : saturé (0 lit), tension (> 85 %), normal', () => {
@@ -59,24 +58,5 @@ describe('Sang — règles de calcul', () => {
     expect(requestSeverity({ status: 'open', urgency: 'urgent' })).toBe('warning')
     expect(requestSeverity({ status: 'open', urgency: 'normal' })).toBeUndefined()
     expect(requestSeverity({ status: 'fulfilled', urgency: 'critical' })).toBeUndefined()
-  })
-})
-
-describe('SAMU — règles de calcul', () => {
-  it('distingue les missions actives des missions terminées ou annulées', () => {
-    expect(isActiveMission({ status: 'transporting' })).toBe(true)
-    expect(isActiveMission({ status: 'completed' })).toBe(false)
-    expect(isActiveMission({ status: 'cancelled' })).toBe(false)
-  })
-
-  it('ne signale que les missions en cours', () => {
-    expect(missionSeverity(mission({ status: 'pending', priority: 'critical' }))).toBe('critical')
-    expect(missionSeverity(mission({ status: 'completed', priority: 'critical' }))).toBeUndefined()
-  })
-
-  it('compare le délai réel à l’objectif, sans inventer de chiffre', () => {
-    expect(responseTrend(null)).toBeUndefined()
-    expect(responseTrend(17.5)).toBe('Objectif 20 min tenu')
-    expect(responseTrend(26)).toBe('Au-delà de 20 min')
   })
 })

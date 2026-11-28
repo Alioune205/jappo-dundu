@@ -1,6 +1,6 @@
 import React from 'react'
 import { NavLink } from 'react-router'
-import { LayoutDashboard, Droplets, BedDouble, Ambulance, BrainCircuit, Building2, LogOut } from 'lucide-react'
+import { LayoutDashboard, Droplets, BedDouble, BrainCircuit, Building2, LogOut } from 'lucide-react'
 import { useAuth } from '@/context/AuthContext'
 import { useRealtime } from '@/context/RealtimeContext'
 import { BrandMark, BrandName } from './BrandMark'
@@ -37,7 +37,6 @@ export const Sidebar: React.FC = () => {
         { to: '/', label: 'Tableau de bord', icon: LayoutDashboard, badge: unreadCount },
         { to: '/blood', label: 'Banque de sang', icon: Droplets },
         { to: '/beds', label: 'Lits', icon: BedDouble },
-        { to: '/ambulances', label: 'Flotte SAMU', icon: Ambulance },
         { to: '/ml', label: 'Prévisions de pénurie', icon: BrainCircuit },
       ],
     },

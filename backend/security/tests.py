@@ -30,10 +30,10 @@ from .middleware import get_client_ip
 from .permissions import (
     IsAdmin,
     IsAdminOrHospitalStaff,
-    IsAmbulanceDriver,
     IsDonor,
     IsHospitalStaff,
     IsOwnerOrAdmin,
+    ManagesBeds,
     role_permission,
 )
 from .roles import Role, get_user_roles, primary_role, user_has_role
@@ -58,7 +58,7 @@ class RoleFixturesMixin:
         cls.admin = create_user('admin', is_staff=True)
         cls.hospital = create_user('hospital', Role.HOSPITAL_STAFF)
         cls.donor = create_user('donor', Role.DONOR)
-        cls.driver = create_user('driver', Role.AMBULANCE_DRIVER)
+        cls.bed_manager = create_user('bed_manager', Role.BED_MANAGER)
         cls.regular = create_user('regular')
 
 
@@ -70,7 +70,7 @@ class RolesTests(RoleFixturesMixin, TestCase):
     def test_group_roles(self):
         self.assertEqual(get_user_roles(self.hospital), {Role.HOSPITAL_STAFF})
         self.assertEqual(get_user_roles(self.donor), {Role.DONOR})
-        self.assertEqual(get_user_roles(self.driver), {Role.AMBULANCE_DRIVER})
+        self.assertEqual(get_user_roles(self.bed_manager), {Role.BED_MANAGER})
 
     def test_user_without_group_has_no_role(self):
         self.assertEqual(get_user_roles(self.regular), frozenset())
@@ -116,8 +116,8 @@ class PermissionsTests(RoleFixturesMixin, TestCase):
         cases = [
             (IsAdmin, self.admin, self.hospital),
             (IsHospitalStaff, self.hospital, self.donor),
-            (IsDonor, self.donor, self.driver),
-            (IsAmbulanceDriver, self.driver, self.regular),
+            (IsDonor, self.donor, self.bed_manager),
+            (ManagesBeds, self.bed_manager, self.donor),
         ]
         for permission, allowed, denied in cases:
             with self.subTest(permission=permission.__name__):
@@ -130,8 +130,8 @@ class PermissionsTests(RoleFixturesMixin, TestCase):
         self.assertFalse(self.check(IsAdminOrHospitalStaff, self.donor))
 
     def test_role_permission_factory(self):
-        permission = role_permission(Role.ADMIN, Role.AMBULANCE_DRIVER)
-        self.assertTrue(self.check(permission, self.driver))
+        permission = role_permission(Role.ADMIN, Role.BED_MANAGER)
+        self.assertTrue(self.check(permission, self.bed_manager))
         self.assertTrue(self.check(permission, self.admin))
         self.assertFalse(self.check(permission, self.donor))
         with self.assertRaises(ValueError):
@@ -145,12 +145,12 @@ class PermissionsTests(RoleFixturesMixin, TestCase):
         owned = mock.Mock(user=self.donor)
         request.user = self.donor
         self.assertTrue(permission.has_object_permission(request, None, owned))
-        request.user = self.driver
+        request.user = self.bed_manager
         self.assertFalse(permission.has_object_permission(request, None, owned))
         request.user = self.admin
         self.assertTrue(permission.has_object_permission(request, None, owned))
         orphan = mock.Mock(user=None, owner=None)
-        request.user = self.driver
+        request.user = self.bed_manager
         self.assertFalse(permission.has_object_permission(request, None, orphan))
 
 
@@ -164,9 +164,7 @@ class SetupRolesCommandTests(TestCase):
             {
                 'bed_manager',
                 'blood_manager',
-                'ambulance_manager',
                 'hospital_staff',
-                'ambulance_driver',
                 'donor',
             },
         )

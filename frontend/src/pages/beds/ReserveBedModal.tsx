@@ -1,20 +1,16 @@
 import React, { useState } from 'react'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { api } from '@/lib/api'
-import { useAuth } from '@/context/AuthContext'
 import { Alert } from '@/components/ui/Alert'
 import { Button } from '@/components/ui/Button'
 import { Input, Select, Textarea } from '@/components/ui/Input'
 import { Modal } from '@/components/ui/Modal'
 import { QK } from '@/lib/queryKeys'
-import type { BedCapacity, BedReservation, BedReservationInput, Mission } from '@/types/api'
+import type { BedCapacity, BedReservation, BedReservationInput } from '@/types/api'
 
 /** Durées proposées (minutes) ; le serveur accepte de 5 à 240. */
 const HOLD_OPTIONS = [30, 45, 60, 90, 120, 240]
-/** Rôles qui voient des missions SAMU (régulation, hôpital de destination). */
-const MISSION_VIEWERS = ['admin', 'hospital_staff', 'ambulance_manager', 'bed_manager']
-
-/** Réserver un lit du service pour un patient attendu (mission SAMU, transfert, admission programmée). */
+/** Réserver un lit du service pour un patient attendu (transfert, admission programmée, urgence annoncée). */
 export const ReserveBedModal: React.FC<{ capacity: BedCapacity | null; onClose: () => void }> = ({
   capacity,
   onClose,
@@ -32,23 +28,13 @@ export const ReserveBedModal: React.FC<{ capacity: BedCapacity | null; onClose: 
 
 const ReserveBedForm: React.FC<{ capacity: BedCapacity; onDone: () => void }> = ({ capacity, onDone }) => {
   const queryClient = useQueryClient()
-  const { roles } = useAuth()
   const [form, setForm] = useState<BedReservationInput>({
     capacity_id: capacity.id,
-    mission_id: null,
     reference: '',
     notes: '',
     hold_minutes: 45,
   })
   const set = (patch: Partial<BedReservationInput>) => setForm((current) => ({ ...current, ...patch }))
-
-  const canSeeMissions = roles.some((r) => MISSION_VIEWERS.includes(r))
-  const { data: missions = [] } = useQuery<Mission[]>({
-    queryKey: [...QK.missionsActive, 'reservable'],
-    queryFn: async () =>
-      (await api.get<{ results: Mission[] }>('/api/ambulances/missions/', { active: 'true' })).results || [],
-    enabled: canSeeMissions,
-  })
 
   const reserve = useMutation({
     mutationFn: () => api.post<BedReservation>('/api/lits/reservations/', form),
@@ -56,7 +42,6 @@ const ReserveBedForm: React.FC<{ capacity: BedCapacity; onDone: () => void }> = 
       queryClient.invalidateQueries({ queryKey: QK.bedReservations })
       queryClient.invalidateQueries({ queryKey: QK.bedCapacities })
       queryClient.invalidateQueries({ queryKey: QK.bedsSummary })
-      queryClient.invalidateQueries({ queryKey: QK.missionsActive })
       onDone()
     },
   })
@@ -83,22 +68,6 @@ const ReserveBedForm: React.FC<{ capacity: BedCapacity; onDone: () => void }> = 
           {capacity.reserved_beds > 1 ? 's' : ''}
         </p>
       </div>
-
-      {canSeeMissions && (
-        <Select
-          label="Mission SAMU (facultatif)"
-          value={form.mission_id ?? ''}
-          onChange={(e) => set({ mission_id: e.target.value ? Number(e.target.value) : null })}
-          helperText="La mission sera orientée vers cet établissement ; sa clôture admettra le patient."
-        >
-          <option value="">Aucune (transfert, admission programmée…)</option>
-          {missions.map((m) => (
-            <option key={m.id} value={m.id}>
-              #{m.id} · {m.priority_display} · {m.pickup_address || m.region_display}
-            </option>
-          ))}
-        </Select>
-      )}
 
       <div className="grid grid-cols-2 gap-3">
         <Input

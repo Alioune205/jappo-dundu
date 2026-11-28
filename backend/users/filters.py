@@ -1,7 +1,7 @@
 """
 Lecture et validation des filtres de la query string (400 si invalide).
 
-Partagé par les modules users, sang, lits et ambulances.
+Partagé par les modules users, sang et lits.
 
 Auteur : Ibrahima Khalilou Diallo
 """

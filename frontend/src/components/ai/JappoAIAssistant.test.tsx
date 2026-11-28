@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, screen } from '@testing-library/react'
 import { renderWithProviders } from '@/test/render'
-import { ambulance, bloodRequest, capacity, mission } from '@/test/fixtures'
+import { bloodRequest, capacity } from '@/test/fixtures'
 import { JappoAIAssistant } from './JappoAIAssistant'
 
 const api = vi.hoisted(() => ({ get: vi.fn() }))
@@ -24,12 +24,6 @@ const RESPONSES: Record<string, unknown> = {
     results: [bloodRequest({ id: 1, urgency: 'critical', blood_group: 'O-', units_remaining: 4 })],
   },
   '/api/ml/predictions/summary/': [{ region: 'dakar', critical_count: 2, warning_count: 1, normal_count: 3 }],
-  '/api/ambulances/vehicles/': {
-    results: [ambulance({ id: 1, status: 'available' }), ambulance({ id: 2, status: 'on_mission' })],
-  },
-  '/api/ambulances/missions/': {
-    results: [mission({ id: 10, status: 'pending', description: 'Accident VDN' })],
-  },
 }
 
 describe('JappoAIAssistant', () => {
@@ -58,6 +52,15 @@ describe('JappoAIAssistant', () => {
 
     fireEvent.keyDown(document, { key: 'Escape' })
     expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('répond que les ambulances sont une perspective, sans rien inventer', async () => {
+    renderWithProviders(<JappoAIAssistant isOpen={true} onClose={() => {}} />)
+    const input = await screen.findByLabelText('Question pour l’assistant IA', {}, { timeout: 2000 })
+    fireEvent.change(input, { target: { value: 'Combien d’ambulances sont disponibles ?' } })
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(await screen.findByText(/prévue dans les perspectives du projet/i, {}, { timeout: 3000 })).toBeInTheDocument()
+    expect(api.get).not.toHaveBeenCalledWith(expect.stringContaining('ambulances'), expect.anything())
   })
 })
 

@@ -1,7 +1,6 @@
 import React, { useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import {
-  Ambulance,
   ArrowLeft,
   ArrowRight,
   BedDouble,
@@ -25,13 +24,11 @@ const DEMO_STYLE: Record<string, { icon: React.ElementType; text: string; soft: 
   admin: { icon: ShieldCheck, text: 'text-fg', soft: 'bg-raised' },
   'dr.diop': { icon: BedDouble, text: 'text-accent-blue', soft: 'bg-accent-blue/10' },
   'cnts.dakar': { icon: Droplets, text: 'text-accent-red', soft: 'bg-accent-red/10' },
-  'samu.regulation': { icon: Ambulance, text: 'text-accent-green', soft: 'bg-accent-green/10' },
 }
 
 const MODULES = [
   { icon: Droplets, label: 'Sang' },
   { icon: BedDouble, label: 'Lits' },
-  { icon: Ambulance, label: 'Ambulances' },
 ]
 
 const fieldClass =
@@ -161,7 +158,7 @@ export const Login: React.FC = () => {
               Connexion à votre <span className="highlight">espace</span>
             </h1>
             <p className="mt-2.5 text-sm leading-relaxed text-muted">
-              Administrateurs des lits, du sang, des ambulances et supervision nationale.
+              Administrateurs des lits, du sang et supervision nationale.
             </p>
 
             {errorMsg && (

@@ -1,8 +1,8 @@
 """
 Alertes critiques à accuser réception.
 
-Une alerte critique (mission critique ou SOS non pris en charge, pré-alerte
-sans réponse, commande de poches critique non acceptée) doit être vue. Si
+Une alerte critique (aujourd'hui : commande de poches de sang critique non
+acceptée par le centre de transfusion) doit être vue. Si
 personne n'en accuse réception à temps, elle est relancée par SMS : d'abord
 la ligne de garde de l'établissement, puis l'administrateur général
 (realtime/escalation.py).
@@ -16,8 +16,6 @@ from django.db import models
 
 class CriticalAlert(models.Model):
     class Kind(models.TextChoices):
-        MISSION = 'mission', "Mission critique à prendre en charge"
-        PREALERT = 'prealert', "Pré-alerte sans réponse"
         BLOOD_ORDER = 'blood_order', "Commande de poches critique"
 
     kind = models.CharField(max_length=20, choices=Kind.choices)

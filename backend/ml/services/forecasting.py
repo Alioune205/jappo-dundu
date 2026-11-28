@@ -302,21 +302,39 @@ def conformal_adjustment(models, rows, coverage=INTERVAL_COVERAGE):
     return float(np.quantile(scores, level, method='higher'))
 
 
-def predict_units(models, rows, feature_columns=FEATURE_COLUMNS, interval_adjustment=0.0):
+# Horizon (en jours) jusqu'auquel la prévision centrale est le stock actuel.
+# À 1-3 jours le stock bouge peu : « le stock reste identique » (persistance)
+# classe mieux le niveau de risque que le modèle (sur les données simulées,
+# 84,3 % contre 82,2 %). Au-delà, le modèle est meilleur. Voir ml/README.md.
+PERSISTENCE_HORIZON = 3
+
+
+def predict_units(
+    models,
+    rows,
+    feature_columns=FEATURE_COLUMNS,
+    interval_adjustment=0.0,
+    persistence_horizon=0,
+):
     """Prédictions en poches : (point, borne basse P10, borne haute P90).
 
     Les modèles prédisent la variation normalisée du stock (voir
     ``target_scale``) ; elle est reconvertie en stock à partir du stock à
     la date d'origine. ``interval_adjustment`` est la marge conformelle
-    (voir ``conformal_adjustment``). Les bornes sont réordonnées pour
-    garantir basse ≤ point ≤ haute (les modèles quantiles, entraînés
-    séparément, peuvent se croiser).
+    (voir ``conformal_adjustment``). Jusqu'à ``persistence_horizon`` jours,
+    la prévision centrale est le stock actuel (voir ``PERSISTENCE_HORIZON``) ;
+    l'intervalle reste celui des modèles quantiles. Les bornes sont
+    réordonnées pour garantir basse ≤ point ≤ haute (les modèles quantiles,
+    entraînés séparément, peuvent se croiser).
     """
     features = rows[feature_columns]
     scale = target_scale(rows)
     current = rows['units_available'].to_numpy(dtype=float)
 
     point = np.clip(current + models['point'].predict(features) * scale, 0, None)
+    if persistence_horizon:
+        short = rows['horizon'].to_numpy() <= persistence_horizon
+        point = np.where(short, current, point)
     lower = current + (models['lower'].predict(features) - interval_adjustment) * scale
     upper = current + (models['upper'].predict(features) + interval_adjustment) * scale
     lower = np.clip(np.minimum(lower, point), 0, None)

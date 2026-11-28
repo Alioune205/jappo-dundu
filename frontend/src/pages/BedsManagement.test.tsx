@@ -14,7 +14,6 @@ vi.mock('@/context/AuthContext', () => ({ useAuth: () => auth.current }))
 const principal = facility({ id: 1, name: 'Hôpital Principal de Dakar' })
 const fann = facility({ id: 2, name: 'CHU de Fann', city: 'Fann' })
 const thies = facility({ id: 3, name: 'Hôpital de Thiès', city: 'Thiès', region: 'thies' })
-const samu = facility({ id: 9, name: 'SAMU Dakar', facility_type: 'ambulance_service' })
 
 const CAPACITIES = [
   capacity({ id: 1, facility: principal, category: 'emergency', category_display: 'Urgences', total_beds: 10, occupied_beds: 6, reserved_beds: 1 }),
@@ -27,8 +26,7 @@ const RESERVATION = {
   id: 7,
   capacity: { id: 1, category: 'emergency', category_display: 'Urgences' },
   facility: principal,
-  mission: { id: 12, priority: 'critical', priority_display: 'Critique', status: 'transporting', status_display: 'Transport du patient' },
-  reference: '',
+  reference: 'Transfert de Fann',
   notes: '',
   status: 'active',
   status_display: 'En cours',
@@ -113,7 +111,7 @@ describe('Lits — gestionnaire d’un hôpital (« Mes lits »)', () => {
     serve([RESERVATION])
     renderWithProviders(<BedsManagement />)
     const urgences = await card(/^Urgences/)
-    expect(await within(urgences).findByText('Mission SAMU #12')).toBeInTheDocument()
+    expect(await within(urgences).findByText('Transfert de Fann')).toBeInTheDocument()
     expect(within(urgences).getByText('encore 20 min')).toBeInTheDocument()
     fireEvent.click(within(urgences).getByRole('button', { name: 'Patient arrivé' }))
     await waitFor(() => expect(api.post).toHaveBeenCalledWith('/api/lits/reservations/7/fulfill/'))
@@ -127,7 +125,6 @@ describe('Lits — gestionnaire d’un hôpital (« Mes lits »)', () => {
     await waitFor(() =>
       expect(api.post).toHaveBeenCalledWith('/api/lits/reservations/', {
         capacity_id: 1,
-        mission_id: null,
         reference: 'Transfert bloc 2',
         notes: '',
         hold_minutes: 45,
@@ -156,31 +153,6 @@ describe('Lits — gestionnaire d’un hôpital (« Mes lits »)', () => {
   })
 })
 
-describe('Lits — régulation SAMU', () => {
-  beforeEach(() => {
-    auth.current = { user: { id: 6, facility: samu }, roles: ['ambulance_manager'], isAdmin: false }
-    serve()
-  })
-
-  it('ouvre directement « Trouver un lit », réservable dans sa région seulement', async () => {
-    renderWithProviders(<BedsManagement />)
-    expect(screen.queryByRole('tab', { name: 'Mes lits' })).not.toBeInTheDocument()
-    const table = await screen.findByRole('table')
-    const row = (name: string) => within(table).getAllByRole('row').find((r) => within(r).queryByText(name))!
-    expect(within(row('CHU de Fann')).getByRole('button', { name: /Réserver/ })).toBeEnabled()
-    expect(within(row('Hôpital de Thiès')).queryByRole('button', { name: /Réserver/ })).not.toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'Réservations en cours' })).toBeInTheDocument()
-  })
-
-  it('filtre le réseau par recherche', async () => {
-    renderWithProviders(<BedsManagement />)
-    const table = await screen.findByRole('table')
-    fireEvent.change(screen.getByLabelText('Recherche'), { target: { value: 'thiès' } })
-    expect(within(table).queryByText('CHU de Fann')).not.toBeInTheDocument()
-    expect(within(table).getByText('Hôpital de Thiès')).toBeInTheDocument()
-  })
-})
-
 describe('Lits — administrateur général', () => {
   beforeEach(() => {
     auth.current = { user: { id: 1, facility: null }, roles: ['admin'], isAdmin: true }
@@ -193,5 +165,13 @@ describe('Lits — administrateur général', () => {
     const select = await screen.findByLabelText('Établissement à gérer')
     fireEvent.change(select, { target: { value: '2' } })
     expect(await card(/^Urgences : 6 libres sur 8/)).toBeInTheDocument()
+  })
+
+  it('filtre le réseau par recherche', async () => {
+    renderWithProviders(<BedsManagement />)
+    const table = await screen.findByRole('table')
+    fireEvent.change(screen.getByLabelText('Recherche'), { target: { value: 'thiès' } })
+    expect(within(table).queryByText('CHU de Fann')).not.toBeInTheDocument()
+    expect(within(table).getByText('Hôpital de Thiès')).toBeInTheDocument()
   })
 })

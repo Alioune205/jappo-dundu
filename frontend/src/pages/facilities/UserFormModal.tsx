@@ -22,13 +22,13 @@ const EMPTY_USER: AdminUserInput = {
   is_active: true,
 }
 
-/** Création d'un compte du personnel (hôpital, régulation, administration). */
+/** Création d'un compte du personnel (hôpital, centre de transfusion, administration). */
 export const UserFormModal: React.FC<{ isOpen: boolean; onClose: () => void }> = ({ isOpen, onClose }) => (
   <Modal
     isOpen={isOpen}
     onClose={onClose}
     title="Nouveau compte"
-    description="Personnel hospitalier, régulation ou administration."
+    description="Personnel hospitalier, centre de transfusion ou administration."
     maxWidth="lg"
   >
     {isOpen && <UserForm onDone={onClose} />}

@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { render } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { useRealtimeRefresh, type RefreshRule } from './useRealtimeRefresh'
-import { useAmbulancePositions } from './useAmbulancePositions'
 
 type Listener = (event: string, data: Record<string, unknown>) => void
 const listeners = new Map<string, Set<Listener>>()
@@ -59,53 +58,22 @@ describe('useRealtimeRefresh', () => {
 
   it('n’invalide que les requêtes concernées par l’événement reçu', () => {
     const { invalidate } = setup([
-      { events: ['mission_created'], queryKeys: [['missions-active']] },
+      { events: ['blood_request_created'], queryKeys: [['blood-requests']] },
       { events: ['prediction_update'], queryKeys: [['predictions-summary']] },
     ])
-    emit('mission_created')
+    emit('blood_request_created')
     emit('événement_inconnu')
     vi.advanceTimersByTime(1000)
     expect(invalidate).toHaveBeenCalledTimes(1)
-    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['missions-active'] })
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ['blood-requests'] })
   })
 
   it('se désabonne et annule le rechargement en attente au démontage', () => {
-    const { invalidate, view } = setup([{ events: ['mission_created'], queryKeys: [['missions-active']] }])
-    emit('mission_created')
+    const { invalidate, view } = setup([{ events: ['blood_request_created'], queryKeys: [['blood-requests']] }])
+    emit('blood_request_created')
     view.unmount()
     vi.advanceTimersByTime(5000)
     expect(invalidate).not.toHaveBeenCalled()
-    expect(listeners.get('mission_created')?.size ?? 0).toBe(0)
-  })
-})
-
-describe('useAmbulancePositions', () => {
-  beforeEach(() => listeners.clear())
-
-  it('met à jour la position dans le cache sans requête réseau', () => {
-    const client = new QueryClient()
-    const invalidate = vi.spyOn(client, 'invalidateQueries')
-    client.setQueryData(['ambulances-list'], [
-      { id: 1, latitude: 14.6, longitude: -17.4, location_updated_at: null },
-      { id: 2, latitude: 14.7, longitude: -17.5, location_updated_at: null },
-    ])
-    const Probe = () => {
-      useAmbulancePositions(['ambulances-list'])
-      return null
-    }
-    render(
-      <QueryClientProvider client={client}>
-        <Probe />
-      </QueryClientProvider>
-    )
-
-    emit('ambulance_position', { ambulance_id: 2, latitude: 14.75, longitude: -17.45, location_updated_at: '2026-10-04T08:00:00Z' })
-    emit('ambulance_position', { ambulance_id: 'invalide' })
-
-    expect(client.getQueryData(['ambulances-list'])).toEqual([
-      { id: 1, latitude: 14.6, longitude: -17.4, location_updated_at: null },
-      { id: 2, latitude: 14.75, longitude: -17.45, location_updated_at: '2026-10-04T08:00:00Z' },
-    ])
-    expect(invalidate).not.toHaveBeenCalled()
+    expect(listeners.get('blood_request_created')?.size ?? 0).toBe(0)
   })
 })

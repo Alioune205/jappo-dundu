@@ -1,7 +1,8 @@
 """
 Script d'initialisation des données de démonstration pour Jappo Dundu.
-Crée les rôles, les établissements de santé au Sénégal, les lits,
-les ambulances, les demandes de sang et les comptes d'accès avec différents rôles.
+Crée les rôles, les établissements de santé au Sénégal, les lits, les
+demandes de sang et les comptes d'accès avec différents rôles (sang et lits ;
+le module Ambulances est une perspective du projet).
 
 Tous les comptes reçoivent le mot de passe public « Password123! » (réinitialisé
 à chaque exécution) et ``admin`` est superutilisateur : le script refuse donc de
@@ -23,7 +24,6 @@ from django.contrib.auth.models import Group
 from django.db import transaction
 from django.utils import timezone
 
-from ambulances.models import Ambulance
 from lits.models import BedCapacity
 from sang.models import BloodRequest, Donor
 from security.roles import GROUP_ROLES, Role
@@ -79,19 +79,6 @@ def seed():
                 'is_active': True,
             }
         )[0],
-        'samu': HealthFacility.objects.update_or_create(
-            name="SAMU National 15",
-            region="dakar",
-            defaults={
-                'facility_type': HealthFacility.FacilityType.AMBULANCE_SERVICE,
-                'city': "Dakar",
-                'address': "Grand Yoff, Dakar",
-                'phone_number': "+221338698252",
-                'latitude': 14.7315,
-                'longitude': -17.4522,
-                'is_active': True,
-            }
-        )[0],
         'dalal_jamm': HealthFacility.objects.update_or_create(
             name="Hôpital Dalal Jamm",
             region="dakar",
@@ -143,27 +130,7 @@ def seed():
             defaults={'total_beds': tot, 'occupied_beds': occ}
         )
 
-    print("4. Enregistrement de la flotte d'ambulances...")
-    ambulances = [
-        ('DK-8492-AA', facilities['principal'], Ambulance.AmbulanceType.MEDICALIZED, Ambulance.Status.AVAILABLE, 14.6644, -17.4336),
-        ('DK-5120-BB', facilities['samu'], Ambulance.AmbulanceType.MEDICALIZED, Ambulance.Status.AVAILABLE, 14.7315, -17.4522),
-        ('DK-3341-CC', facilities['samu'], Ambulance.AmbulanceType.BASIC, Ambulance.Status.AVAILABLE, 14.7120, -17.4480),
-        ('DK-9901-DD', facilities['dalal_jamm'], Ambulance.AmbulanceType.BASIC, Ambulance.Status.AVAILABLE, 14.7812, -17.4201),
-        ('TH-2104-AB', facilities['thies'], Ambulance.AmbulanceType.BASIC, Ambulance.Status.AVAILABLE, 14.7915, -16.9256),
-    ]
-    for plate, fac, atype, status, lat, lon in ambulances:
-        Ambulance.objects.update_or_create(
-            plate_number=plate,
-            defaults={
-                'facility': fac,
-                'ambulance_type': atype,
-                'status': status,
-                'latitude': lat,
-                'longitude': lon,
-            }
-        )
-
-    print("5. Création des comptes utilisateurs de démonstration...")
+    print("4. Création des comptes utilisateurs de démonstration...")
     users_data = [
         {
             'username': 'admin',
@@ -202,32 +169,6 @@ def seed():
             'email': "contact@cnts.sn",
             'facility': facilities['cnts'],
             'phone': "+221773334455",
-            'region': "dakar",
-        },
-        {
-            'username': 'samu.regulation',
-            'password': 'Password123!',
-            'role': Role.AMBULANCE_MANAGER,
-            'is_superuser': False,
-            'is_staff': False,
-            'first_name': "Dr. Aïda",
-            'last_name': "Faye",
-            'email': "regulation@samu.sn",
-            'facility': facilities['samu'],
-            'phone': "+221774445566",
-            'region': "dakar",
-        },
-        {
-            'username': 'samu.driver',
-            'password': 'Password123!',
-            'role': Role.AMBULANCE_DRIVER,
-            'is_superuser': False,
-            'is_staff': False,
-            'first_name': "Moussa",
-            'last_name': "Sall",
-            'email': "moussa.sall@samu.sn",
-            'facility': facilities['samu'],
-            'phone': "+221775556677",
             'region': "dakar",
         },
         {
@@ -293,13 +234,7 @@ def seed():
                 }
             )
 
-    # Ambulancier de démonstration (application mobile) : conducteur de
-    # l'ambulance de base du SAMU, celle que la régulation lui affecte.
-    Ambulance.objects.filter(plate_number='DK-3341-CC').update(
-        driver=User.objects.get(username='samu.driver')
-    )
-
-    print("6. Création de demandes de sang urgentes de test...")
+    print("5. Création de demandes de sang urgentes de test...")
     BloodRequest.objects.get_or_create(
         facility=facilities['principal'],
         blood_group='O-',

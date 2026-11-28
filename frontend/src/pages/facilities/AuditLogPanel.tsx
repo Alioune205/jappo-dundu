@@ -19,14 +19,12 @@ interface AuditEvent {
 const ACTIONS = [
   { value: '', label: 'Toutes les actions' },
   { value: 'donor.', label: 'Recherche de donneurs' },
-  { value: 'sos.', label: 'Fiches d’urgence consultées' },
   { value: 'emergency_access.', label: 'Accès d’urgence' },
   { value: 'two_factor.', label: 'Double authentification' },
 ]
 
 const ACTION_LABELS: Record<string, string> = {
   'donor.lookup': 'Recherche d’un donneur',
-  'sos.caller_card': 'Fiche d’urgence consultée',
   'emergency_access.open': 'Accès d’urgence ouvert',
   'two_factor.enabled': 'Double authentification activée',
   'two_factor.disabled': 'Double authentification désactivée',
