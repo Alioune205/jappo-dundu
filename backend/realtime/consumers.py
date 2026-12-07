@@ -29,7 +29,7 @@ from channels.db import database_sync_to_async
 from channels.generic.websocket import AsyncJsonWebsocketConsumer
 
 from ml.constants import REGION_CODES
-from security.roles import DOMAIN_ROLES, Domain, Role, get_user_roles
+from security.roles import DOMAIN_VIEW_ROLES, Domain, Role, get_user_roles
 
 logger = logging.getLogger('jappo_dundu.realtime')
 
@@ -42,11 +42,13 @@ MAX_GROUPS_PER_CONNECTION = 20
 MAX_HOSPITAL_ID = 2**31 - 1
 
 # Rôles autorisés à suivre le périmètre d'un établissement précis.
-HOSPITAL_SCOPE_ROLES = DOMAIN_ROLES[Domain.BEDS] | DOMAIN_ROLES[Domain.BLOOD]
-# Alertes lits : réservées aux administrateurs des lits (jamais aux donneurs).
-BED_ALERT_ROLES = DOMAIN_ROLES[Domain.BEDS]
+HOSPITAL_SCOPE_ROLES = DOMAIN_VIEW_ROLES[Domain.BEDS] | DOMAIN_VIEW_ROLES[Domain.BLOOD]
+# Alertes réservées aux professionnels concernés, administrateur général compris
+# (DOMAIN_VIEW_ROLES) : il les reçoit toutes, même s'il ne fait que superviser.
+# Alertes lits : jamais transmises aux donneurs.
+BED_ALERT_ROLES = DOMAIN_VIEW_ROLES[Domain.BEDS]
 # Alertes sang : donneurs (application mobile) et administrateurs du sang.
-BLOOD_ALERT_ROLES = DOMAIN_ROLES[Domain.BLOOD] | {Role.DONOR}
+BLOOD_ALERT_ROLES = DOMAIN_VIEW_ROLES[Domain.BLOOD] | {Role.DONOR}
 # Alertes lits : hors administrateur général, elles ne sont remises que dans
 # la région de l'établissement du destinataire.
 REGIONAL_EVENTS = frozenset({'bed_alert'})
@@ -366,7 +368,7 @@ class DashboardConsumer(BaseRealtimeConsumer):
     """
 
     group_prefix = 'dashboard'
-    allowed_roles = DOMAIN_ROLES[Domain.BEDS] | DOMAIN_ROLES[Domain.BLOOD]
+    allowed_roles = DOMAIN_VIEW_ROLES[Domain.BEDS] | DOMAIN_VIEW_ROLES[Domain.BLOOD]
     scopes = ('hospital',)
     welcome_message = "Connecté au tableau de bord Jappo Dundu"
     event_types = {

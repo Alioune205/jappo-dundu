@@ -15,9 +15,10 @@ API REST de l'application Lits.
 - POST  /api/lits/reservations/<id>/fulfill/   patient arrivé : le lit réservé devient occupé
 - POST  /api/lits/reservations/<id>/cancel/    libérer le lit {reason?}
 
-Lecture et écriture : l'administrateur général partout ; les responsables
-des lits et le personnel hospitalier dans leur établissement (lecture : tout
-le réseau, pour orienter un patient vers un hôpital qui a de la place).
+Lecture : administrateur général (supervision) et administrateurs des lits
+(tout le réseau, pour orienter un patient vers un hôpital qui a de la place).
+Écriture : personnel de l'établissement concerné ; jamais l'administrateur
+général (403).
 
 Auteur : Ibrahima Khalilou Diallo
 """
@@ -32,7 +33,7 @@ from rest_framework.response import Response
 from geo.serializers import NearbyQuerySerializer, parse_nearby_query
 from ml.constants import REGION_CODES, REGION_LABELS
 from security.permissions import role_permission
-from security.roles import DOMAIN_ROLES, Domain, manages
+from security.roles import DOMAIN_ROLES, DOMAIN_VIEW_ROLES, Domain, manages
 from users.filters import boolean_param, capabilities_param, choice_param, int_param
 from users.serializers import HealthFacilitySummarySerializer
 from users.permissions import facility_for_write, facility_permission, in_scope, is_admin, scope_to_facility
@@ -49,10 +50,11 @@ from .serializers import (
 CATEGORY_CODES = tuple(BedCapacity.Category.values)
 CATEGORY_LABELS = dict(BedCapacity.Category.choices)
 
-# Lecture : administrateurs des lits (tout le réseau, pour orienter un patient).
+# Lecture : administrateurs des lits (tout le réseau, pour orienter un patient)
+# et administrateur général (supervision).
 # Écriture : administrateurs des lits, dans leur établissement seulement.
 CanViewBeds = role_permission(
-    *DOMAIN_ROLES[Domain.BEDS],
+    *DOMAIN_VIEW_ROLES[Domain.BEDS],
     message="Accès réservé aux administrateurs des lits.",
 )
 CanManageBeds = facility_permission(Domain.BEDS)
@@ -233,24 +235,23 @@ class BedCapacityViewSet(
 # RÉSERVATIONS
 # =============================================================
 
-# Réservent : les administrateurs des lits (leur établissement) ;
-# l'administrateur général partout.
+# Réservent : les administrateurs des lits (leur établissement). L'administrateur
+# général consulte les réservations sans en faire.
 CanReserveBeds = role_permission(
-    *DOMAIN_ROLES[Domain.BEDS],
+    *DOMAIN_VIEW_ROLES[Domain.BEDS],
     message="Réservation de lits réservée aux administrateurs des lits.",
+    supervision_read_only=True,
 )
 
 
 def can_reserve_at(user, facility):
-    """Réserver un lit : l'administrateur général, ou l'hôpital lui-même."""
-    return is_admin(user) or (manages(user, Domain.BEDS) and in_scope(user, Domain.BEDS, facility))
+    """Réserver un lit : l'hôpital lui-même (jamais l'administrateur général)."""
+    return manages(user, Domain.BEDS) and in_scope(user, Domain.BEDS, facility)
 
 
 def can_fulfill(user, reservation):
-    """Admettre le patient : l'hôpital qui l'accueille (ou l'administrateur général)."""
-    return is_admin(user) or (
-        manages(user, Domain.BEDS) and in_scope(user, Domain.BEDS, reservation.capacity.facility)
-    )
+    """Admettre le patient : l'hôpital qui l'accueille."""
+    return manages(user, Domain.BEDS) and in_scope(user, Domain.BEDS, reservation.capacity.facility)
 
 
 def can_cancel(user, reservation):
