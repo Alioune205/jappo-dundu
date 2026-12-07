@@ -1,7 +1,7 @@
 /**
- * Contenu de l'onboarding : l'histoire d'un don en quatre photos réelles.
+ * Contenu de l'onboarding : l'histoire d'un don en quatre images.
  *
- * Photos : Unsplash (licence Unsplash, usage commercial libre) — crédits dans
+ * Images : Unsplash et une illustration — crédits et provenance dans
  * mobile/assets/onboarding/CREDITS.md. Chaque promesse du texte correspond à
  * une règle réelle du backend (sang/services.py, sang/eligibility.py).
  */
