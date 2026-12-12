@@ -3,11 +3,13 @@ import { Badge } from '@/components/ui/Badge'
 import { Input, Select } from '@/components/ui/Input'
 import { Skeleton, EmptyState } from '@/components/ui/Skeleton'
 import { ROLES, labelOf } from '@/lib/constants'
-import { formatDateTime } from '@/lib/format'
+import { formatDateTime, formatNumber } from '@/lib/format'
 import type { AdminUser } from '@/types/api'
 
 interface UsersTableProps {
   users: AdminUser[]
+  /** Nombre total de comptes correspondant aux filtres (le tableau n'en montre qu'une partie). */
+  total: number
   isLoading: boolean
   search: string
   onSearchChange: (value: string) => void
@@ -16,7 +18,15 @@ interface UsersTableProps {
 }
 
 /** Onglet « Comptes » : recherche, filtre par rôle et tableau. */
-export const UsersTable: React.FC<UsersTableProps> = ({ users, isLoading, search, onSearchChange, role, onRoleChange }) => (
+export const UsersTable: React.FC<UsersTableProps> = ({
+  users,
+  total,
+  isLoading,
+  search,
+  onSearchChange,
+  role,
+  onRoleChange,
+}) => (
   <div className="space-y-3">
     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:w-2/3">
       <Input
@@ -81,6 +91,12 @@ export const UsersTable: React.FC<UsersTableProps> = ({ users, isLoading, search
             </tbody>
           </table>
         </div>
+        {total > users.length && (
+          <p className="border-t border-line px-4 py-2 text-xs text-muted">
+            <span className="num">{formatNumber(users.length)}</span> comptes affichés sur{' '}
+            <span className="num">{formatNumber(total)}</span> : affinez avec la recherche ou le rôle.
+          </p>
+        )}
       </div>
     )}
   </div>

@@ -5,6 +5,7 @@ import { Link } from 'react-router'
 import { useAuth } from '@/context/AuthContext'
 import { canView, isSupervisor } from '@/lib/access'
 import { api, type QueryParams } from '@/lib/api'
+import { fetchAllPages } from '@/lib/pagination'
 import { QK } from '@/lib/queryKeys'
 import { formatNumber, formatPercent, formatRelative } from '@/lib/format'
 import { useOnlineStatus } from '@/lib/useOnlineStatus'
@@ -215,10 +216,10 @@ export const JappoAIAssistant: React.FC<JappoAIAssistantProps> = ({ isOpen, onCl
   const networkAnswer = async (question: string) => {
     const cached = <T,>(key: readonly unknown[]) => queryClient.getQueryData<T>(key)
     const list = async <T,>(key: readonly unknown[], path: string, params?: QueryParams) =>
-      cached<T[]>(key) ?? (await api.get<{ results: T[] }>(path, params).then((r) => r?.results ?? []).catch(() => []))
+      cached<T[]>(key) ?? (await fetchAllPages<T>(path, params).catch(() => [] as T[]))
     const ctx: NetworkContext = {
       facilities: await list<FacilitySummary>(QK.facilitiesMap, '/api/facilities/'),
-      capacities: seeBeds ? await list<BedCapacity>([...QK.bedCapacities, 'network'], '/api/lits/capacities/', { page_size: 200 }) : [],
+      capacities: seeBeds ? await list<BedCapacity>([...QK.bedCapacities, 'network'], '/api/lits/capacities/') : [],
       bloodRequests: seeBlood ? await list<BloodRequest>([...QK.bloodRequests, 'open'], '/api/sang/requests/', { status: 'open' }) : [],
     }
     return answerNetworkQuestion(question, ctx)

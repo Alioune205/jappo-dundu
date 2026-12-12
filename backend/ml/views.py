@@ -22,7 +22,7 @@ from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
 from core.openapi import json_object
-from security.permissions import ManagesBlood, ViewsBlood
+from security.permissions import ManagesBlood
 from security.roles import Domain, Role, user_has_role
 from users.models import HealthFacility
 from users.permissions import in_scope, is_admin, regional_scope, user_facility
@@ -184,11 +184,13 @@ class PredictOnDemandView(APIView):
     secondes) ne bloque plus le serveur. Suivi : GET status_url, ou
     l'événement temps réel ``prediction_update``.
 
-    Calcul sans écriture de données métier : ouvert aussi à l'administrateur
-    général (supervision).
+    Le calcul remplace les prévisions de la région et les diffuse aux banques
+    de sang : c'est une opération métier, réservée aux administrateurs du sang
+    (pour leur région). L'administrateur général, en lecture seule, consulte
+    les prévisions et celles du calcul planifié (``predict_shortages``).
     """
 
-    permission_classes = [ViewsBlood]
+    permission_classes = [ManagesBlood]
     throttle_scope = 'ml_predict'
 
     def get_throttles(self):
@@ -210,15 +212,14 @@ class PredictOnDemandView(APIView):
         except ModelNotAvailableError as exc:
             raise ServiceUnavailable(str(exc)) from None
 
+        # Prédictions de sa propre région seulement.
         region = serializer.validated_data.get('region')
-        if not is_admin(request.user):
-            # Hors administrateur général : prédictions de sa propre région seulement.
-            own = _own_facility(request.user)
-            if own is None:
-                raise PermissionDenied("Votre compte n'est rattaché à aucun établissement.")
-            if region and region != own.region:
-                raise PermissionDenied("Vous ne pouvez lancer des prédictions que pour votre région.")
-            region = own.region
+        own = _own_facility(request.user)
+        if own is None:
+            raise PermissionDenied("Votre compte n'est rattaché à aucun établissement.")
+        if region and region != own.region:
+            raise PermissionDenied("Vous ne pouvez lancer des prédictions que pour votre région.")
+        region = own.region
 
         job = jobs.submit_prediction(
             request.user,
@@ -355,14 +356,18 @@ def _resolve_center_and_region(user, center_name=None, region=None):
 
 
 def _broadcast_stock_update(record):
-    """Diffuse la mise à jour aux tableaux de bord connectés via WebSocket."""
+    """Diffuse la mise à jour aux tableaux de bord connectés via WebSocket.
+
+    Le nom de l'événement est porté par ``event``, comme pour tous les
+    événements métier (frontend : ``RealtimeEvent.mlStockUpdated``).
+    """
     try:
         from realtime.broadcast import broadcast_alert, broadcast_dashboard
 
         broadcast_dashboard(
             'kpi',
             {
-                'type': 'blood_stock_update',
+                'event': 'ml_stock_updated',
                 'center_name': record.center_name,
                 'region': record.region,
                 'blood_group': record.blood_group,

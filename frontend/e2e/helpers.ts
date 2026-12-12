@@ -5,7 +5,9 @@ export async function loginAs(page: Page, accountLabel = 'Administrateur génér
   await page.goto('/login')
   await page.getByRole('button', { name: new RegExp(accountLabel) }).click()
   await page.getByRole('button', { name: 'Se connecter' }).click()
-  await expect(page.getByRole('navigation', { name: 'Navigation principale' })).toBeVisible()
+  // Marge pour un serveur lent ou des mots de passe encore hachés en PBKDF2
+  // (environ 2 s chacun, convertis en Argon2 à la première connexion).
+  await expect(page.getByRole('navigation', { name: 'Navigation principale' })).toBeVisible({ timeout: 20_000 })
 }
 
 /** Lien du menu latéral (les tuiles du tableau de bord sont aussi des liens). */

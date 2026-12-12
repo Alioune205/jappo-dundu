@@ -10,6 +10,7 @@
  */
 import type { QueryClient } from '@tanstack/react-query'
 import { api } from '@/lib/api'
+import { fetchAllPages } from '@/lib/pagination'
 import { QK } from '@/lib/queryKeys'
 import { formatNumber, formatPercent } from '@/lib/format'
 import type {
@@ -150,7 +151,7 @@ export async function gatherContext(
       const hit =
         cached<BloodRequest[]>([...QK.bloodRequests, 'open']) ??
         ({
-          data: (await api.get<{ results: BloodRequest[] }>('/api/sang/requests/', { status: 'open' }))?.results ?? [],
+          data: await fetchAllPages<BloodRequest>('/api/sang/requests/', { status: 'open' }),
           at: Date.now(),
         } as const)
       ctx.bloodRequests = hit.data

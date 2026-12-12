@@ -2,6 +2,7 @@ import React, { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Boxes } from 'lucide-react'
 import { api } from '@/lib/api'
+import { fetchAllPages } from '@/lib/pagination'
 import { useAuth } from '@/context/AuthContext'
 import { canManage } from '@/lib/access'
 import { Select } from '@/components/ui/Input'
@@ -21,8 +22,7 @@ export const StockInventoryPanel: React.FC = () => {
   const { data: lines = [] } = useQuery<BloodStock[]>({
     queryKey: [...QK.bloodInventory, facilityId, component],
     queryFn: async () =>
-      (await api.get<{ results: BloodStock[] }>('/api/sang/stocks/', { facility: facilityId, component })).results ||
-      [],
+      await fetchAllPages<BloodStock>('/api/sang/stocks/', { facility: facilityId, component }),
     enabled: facilityId !== undefined,
   })
 

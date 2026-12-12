@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { ArrowRight, BedDouble, BookmarkCheck, Clock, Gauge, MapPin, TriangleAlert } from 'lucide-react'
 import { Link } from 'react-router'
 import { api } from '@/lib/api'
+import { fetchAllPages } from '@/lib/pagination'
 import { Badge } from '@/components/ui/Badge'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { MetricTile } from '@/components/dash/MetricTile'
@@ -43,8 +44,7 @@ export const BedManagerDashboard: React.FC<{ facility: FacilitySummary }> = ({ f
   const { data: capacities = [], isPending } = useQuery<BedCapacity[]>({
     queryKey: [...QK.bedCapacities, 'facility', facility.id],
     queryFn: async () => {
-      const res = await api.get<{ results: BedCapacity[] }>('/api/lits/capacities/', { facility: facility.id })
-      return res.results || []
+      return fetchAllPages<BedCapacity>('/api/lits/capacities/', { facility: facility.id })
     },
   })
 
@@ -61,11 +61,10 @@ export const BedManagerDashboard: React.FC<{ facility: FacilitySummary }> = ({ f
   const { data: reservations = [] } = useQuery<BedReservation[]>({
     queryKey: [...QK.bedReservations, 'active', facility.id],
     queryFn: async () => {
-      const res = await api.get<{ results: BedReservation[] }>('/api/lits/reservations/', {
+      return fetchAllPages<BedReservation>('/api/lits/reservations/', {
         status: 'active',
         facility: facility.id,
       })
-      return res.results || []
     },
     // Une réservation expire sans événement : relecture régulière.
     refetchInterval: 60_000,

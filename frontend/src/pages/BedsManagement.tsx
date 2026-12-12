@@ -1,7 +1,7 @@
 import React, { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { RefreshCw } from 'lucide-react'
-import { api } from '@/lib/api'
+import { fetchAllPages } from '@/lib/pagination'
 import { useRealtimeRefresh } from '@/lib/useRealtimeRefresh'
 import { BED_EVENTS } from '@/lib/realtimeEvents'
 import { Button } from '@/components/ui/Button'
@@ -59,12 +59,12 @@ export const BedsManagement: React.FC = () => {
     refetch,
   } = useQuery<BedCapacity[]>({
     queryKey: [...QK.bedCapacities, 'all'],
-    queryFn: async () => (await api.get<{ results: BedCapacity[] }>('/api/lits/capacities/')).results || [],
+    queryFn: async () => await fetchAllPages<BedCapacity>('/api/lits/capacities/'),
   })
   const { data: reservations = [] } = useQuery<BedReservation[]>({
     queryKey: [...QK.bedReservations, 'active'],
     queryFn: async () =>
-      (await api.get<{ results: BedReservation[] }>('/api/lits/reservations/', { status: 'active' })).results || [],
+      await fetchAllPages<BedReservation>('/api/lits/reservations/', { status: 'active' }),
     enabled: canListReservations,
     // Les expirations ne poussent pas d'événement si personne n'agit : relecture régulière.
     refetchInterval: 60_000,

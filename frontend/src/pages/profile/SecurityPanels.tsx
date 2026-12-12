@@ -2,6 +2,7 @@ import React, { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { KeyRound, ShieldAlert } from 'lucide-react'
 import { api } from '@/lib/api'
+import { fetchAllPages } from '@/lib/pagination'
 import { useAuth } from '@/context/AuthContext'
 import { canManage } from '@/lib/access'
 import { Alert } from '@/components/ui/Alert'
@@ -176,7 +177,7 @@ export const EmergencyAccessPanel: React.FC = () => {
   const [reason, setReason] = useState('')
   const { data: facilities = [] } = useQuery<FacilitySummary[]>({
     queryKey: ['facility-options-all'],
-    queryFn: async () => (await api.get<{ results: FacilitySummary[] }>('/api/facilities/')).results || [],
+    queryFn: async () => await fetchAllPages<FacilitySummary>('/api/facilities/'),
     enabled: domains.length > 0,
   })
   const { data: accesses = [] } = useQuery<EmergencyAccessRow[]>({

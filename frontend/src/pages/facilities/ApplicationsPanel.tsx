@@ -2,6 +2,7 @@ import React, { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Inbox } from 'lucide-react'
 import { api } from '@/lib/api'
+import { fetchAllPages } from '@/lib/pagination'
 import { Button } from '@/components/ui/Button'
 import { formatDateTime, formatPhone } from '@/lib/format'
 
@@ -29,7 +30,7 @@ export const ApplicationsPanel: React.FC = () => {
   const { data: applications = [] } = useQuery<Application[]>({
     queryKey: KEY,
     queryFn: async () =>
-      (await api.get<{ results: Application[] }>('/api/facilities/applications/', { status: 'pending' })).results || [],
+      await fetchAllPages<Application>('/api/facilities/applications/', { status: 'pending' }),
   })
   if (applications.length === 0) return null
   return (

@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '@/lib/api'
+import { fetchAllPages } from '@/lib/pagination'
 import { Alert } from '@/components/ui/Alert'
 import { Button } from '@/components/ui/Button'
 import { Input, Select } from '@/components/ui/Input'
@@ -44,7 +45,7 @@ const UserForm: React.FC<{ onDone: () => void }> = ({ onDone }) => {
   // Liste complète des établissements, indépendante des filtres de l'onglet.
   const { data: facilities = [] } = useQuery<Facility[]>({
     queryKey: QK.facilityOptions,
-    queryFn: async () => (await api.get<{ results: Facility[] }>('/api/facilities/')).results || [],
+    queryFn: async () => await fetchAllPages<Facility>('/api/facilities/'),
   })
 
   const create = useMutation({

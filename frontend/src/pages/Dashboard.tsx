@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router'
 import { Download } from 'lucide-react'
 import { api } from '@/lib/api'
+import { fetchAllPages } from '@/lib/pagination'
 import { useAuth } from '@/context/AuthContext'
 import { canView } from '@/lib/access'
 import { PageHeader } from '@/components/ui/PageHeader'
@@ -96,8 +97,7 @@ const NetworkDashboard: React.FC = () => {
   const bloodQuery = useQuery({
     queryKey: [...QK.bloodRequests, 'open'],
     queryFn: async () => {
-      const res = await api.get<{ results: BloodRequest[] }>('/api/sang/requests/', { status: 'open' })
-      return res.results || []
+      return fetchAllPages<BloodRequest>('/api/sang/requests/', { status: 'open' })
     },
     enabled: seeBlood,
   })
@@ -130,7 +130,8 @@ const NetworkDashboard: React.FC = () => {
   useRealtimeRefresh([
     { events: BLOOD_REQUEST_EVENTS, queryKeys: [QK.bloodRequests] },
     { events: BED_EVENTS, queryKeys: [QK.bedsSummary, QK.bedCapacities] },
-    { events: [RealtimeEvent.predictionUpdate], queryKeys: [QK.predictionsSummary] },
+    { events: [RealtimeEvent.predictionUpdate], queryKeys: [QK.predictionsSummary, QK.mlPredictionsList] },
+    { events: [RealtimeEvent.mlStockUpdated], queryKeys: [QK.bloodStocks] },
   ])
 
   // ------------------------------------------------------------- Lits

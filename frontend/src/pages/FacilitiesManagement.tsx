@@ -2,12 +2,13 @@ import React, { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Plus, RefreshCw } from 'lucide-react'
 import { api } from '@/lib/api'
+import { fetchAllPages } from '@/lib/pagination'
 import { useAuth } from '@/context/AuthContext'
 import { useDebouncedValue } from '@/lib/useDebouncedValue'
 import { Button } from '@/components/ui/Button'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { Tabs } from '@/components/ui/Tabs'
-import type { AdminUser, Facility } from '@/types/api'
+import type { AdminUser, Facility, Paginated } from '@/types/api'
 import { FacilitiesTable } from './facilities/FacilitiesTable'
 import { UsersTable } from './facilities/UsersTable'
 import { AuditLogPanel } from './facilities/AuditLogPanel'
@@ -19,6 +20,9 @@ import { QK } from '@/lib/queryKeys'
 import { FULL_FEATURES } from '@/lib/features'
 
 type Tab = 'facilities' | 'users'
+
+/** Comptes affichés à la fois dans l'onglet « Comptes ». */
+const USERS_PAGE_SIZE = 100
 
 /** Page « Structures et comptes » (administration). */
 export const FacilitiesManagement: React.FC = () => {
@@ -35,24 +39,24 @@ export const FacilitiesManagement: React.FC = () => {
 
   const facilitiesQuery = useQuery<Facility[]>({
     queryKey: [...QK.adminFacilities, facilityRegion, facilityType],
-    queryFn: async () =>
-      (
-        await api.get<{ results: Facility[] }>('/api/facilities/', {
-          region: facilityRegion || undefined,
-          facility_type: facilityType || undefined,
-        })
-      ).results || [],
+    queryFn: () =>
+      fetchAllPages<Facility>('/api/facilities/', {
+        region: facilityRegion || undefined,
+        facility_type: facilityType || undefined,
+      }),
   })
 
-  const usersQuery = useQuery<AdminUser[]>({
+  // Les comptes (donneurs compris) se comptent par milliers : pas de
+  // chargement complet. Les USERS_PAGE_SIZE premiers, et le total réel pour
+  // inviter à affiner la recherche.
+  const usersQuery = useQuery<Paginated<AdminUser>>({
     queryKey: [...QK.adminUsers, userRole, debouncedSearch],
-    queryFn: async () =>
-      (
-        await api.get<{ results: AdminUser[] }>('/api/users/', {
-          role: userRole || undefined,
-          search: debouncedSearch || undefined,
-        })
-      ).results || [],
+    queryFn: () =>
+      api.get<Paginated<AdminUser>>('/api/users/', {
+        role: userRole || undefined,
+        search: debouncedSearch || undefined,
+        page_size: USERS_PAGE_SIZE,
+      }),
   })
 
   const activeQuery = activeTab === 'facilities' ? facilitiesQuery : usersQuery
@@ -86,7 +90,7 @@ export const FacilitiesManagement: React.FC = () => {
       <Tabs
         tabs={[
           { id: 'facilities', label: 'Établissements', count: facilitiesQuery.data?.length ?? 0 },
-          { id: 'users', label: 'Comptes', count: usersQuery.data?.length ?? 0 },
+          { id: 'users', label: 'Comptes', count: usersQuery.data?.count ?? 0 },
         ]}
         activeTab={activeTab}
         onChange={setActiveTab}
@@ -103,7 +107,8 @@ export const FacilitiesManagement: React.FC = () => {
         />
       ) : (
         <UsersTable
-          users={usersQuery.data ?? []}
+          users={usersQuery.data?.results ?? []}
+          total={usersQuery.data?.count ?? 0}
           isLoading={usersQuery.isLoading}
           search={userSearch}
           onSearchChange={setUserSearch}

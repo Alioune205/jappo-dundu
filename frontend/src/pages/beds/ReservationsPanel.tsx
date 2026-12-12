@@ -2,6 +2,7 @@ import React from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { BedDouble, Clock } from 'lucide-react'
 import { api } from '@/lib/api'
+import { fetchAllPages } from '@/lib/pagination'
 import { useAuth } from '@/context/AuthContext'
 import { useNow } from '@/lib/useNow'
 import { Button } from '@/components/ui/Button'
@@ -19,7 +20,7 @@ export const ReservationsPanel: React.FC = () => {
   const { data: reservations = [], isLoading } = useQuery<BedReservation[]>({
     queryKey: [...QK.bedReservations, 'active'],
     queryFn: async () =>
-      (await api.get<{ results: BedReservation[] }>('/api/lits/reservations/', { status: 'active' })).results || [],
+      await fetchAllPages<BedReservation>('/api/lits/reservations/', { status: 'active' }),
     // Les expirations ne poussent pas d'événement si personne n'agit : relecture régulière.
     refetchInterval: 60_000,
   })

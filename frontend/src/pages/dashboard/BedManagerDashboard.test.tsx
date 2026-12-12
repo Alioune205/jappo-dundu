@@ -44,7 +44,7 @@ describe('Tableau de bord de l’administrateur des lits', () => {
   it('montre son établissement et signale en premier le service vital saturé', async () => {
     renderWithProviders(<Dashboard />)
     expect(await screen.findByRole('heading', { level: 1, name: 'Hôpital Principal' })).toBeInTheDocument()
-    expect(api.get).toHaveBeenCalledWith('/api/lits/capacities/', { facility: 7 })
+    expect(api.get).toHaveBeenCalledWith('/api/lits/capacities/', { facility: 7, page_size: 500 }, undefined)
     const urgent = await screen.findByRole('region', { name: 'À traiter maintenant' })
     expect(await within(urgent).findByText('Service vital saturé')).toBeInTheDocument()
     expect(within(urgent).getByText('Réanimation')).toBeInTheDocument()
@@ -52,7 +52,7 @@ describe('Tableau de bord de l’administrateur des lits', () => {
     // Un seul autre point derrière : le patient attendu (lit réservé).
     expect(within(urgent).getByText('1 autre point')).toBeInTheDocument()
     expect(screen.getByText('Patients attendus')).toBeInTheDocument()
-    expect(api.get).toHaveBeenCalledWith('/api/lits/reservations/', { status: 'active', facility: 7 })
+    expect(api.get).toHaveBeenCalledWith('/api/lits/reservations/', { status: 'active', facility: 7, page_size: 500 }, undefined)
     expect(api.get).not.toHaveBeenCalledWith(expect.stringContaining('ambulances'), expect.anything())
   })
 

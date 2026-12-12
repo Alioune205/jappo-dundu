@@ -9,7 +9,7 @@
  * - transforme toute erreur en `ApiError` avec un message lisible en français
  *   et le détail par champ renvoyé par DRF.
  */
-import type { Paginated, TokenPair } from '@/types/api'
+import type { TokenPair } from '@/types/api'
 
 import { session } from './session'
 
@@ -187,22 +187,4 @@ export const api = {
   patch: <T>(path: string, body: unknown) => apiRequest<T>(path, { method: 'PATCH', body }),
   put: <T>(path: string, body: unknown) => apiRequest<T>(path, { method: 'PUT', body }),
   delete: <T = void>(path: string) => apiRequest<T>(path, { method: 'DELETE' }),
-}
-
-/**
- * Parcourt toutes les pages d'une liste paginée (cartes, agrégats).
- * Plafonné à `maxPages` pour ne jamais charger une table entière par erreur.
- */
-export async function fetchAllPages<T>(
-  path: string,
-  params: QueryParams = {},
-  { maxPages = 20, signal }: { maxPages?: number; signal?: AbortSignal } = {},
-): Promise<T[]> {
-  const items: T[] = []
-  for (let page = 1; page <= maxPages; page += 1) {
-    const data = await api.get<Paginated<T>>(path, { ...params, page }, signal)
-    items.push(...data.results)
-    if (!data.next) break
-  }
-  return items
 }

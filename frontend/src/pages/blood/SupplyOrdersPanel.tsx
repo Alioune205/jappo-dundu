@@ -2,6 +2,7 @@ import React, { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Truck } from 'lucide-react'
 import { api } from '@/lib/api'
+import { fetchAllPages } from '@/lib/pagination'
 import { useAuth } from '@/context/AuthContext'
 import { canManage } from '@/lib/access'
 import { Badge } from '@/components/ui/Badge'
@@ -24,7 +25,7 @@ export const SupplyOrdersPanel: React.FC = () => {
   const { data: orders = [] } = useQuery<SupplyOrder[]>({
     queryKey: [...QK.bloodOrders, side],
     queryFn: async () =>
-      (await api.get<{ results: SupplyOrder[] }>('/api/sang/orders/', { role: side, open: 'true' })).results || [],
+      await fetchAllPages<SupplyOrder>('/api/sang/orders/', { role: side, open: 'true' }),
   })
 
   return (

@@ -11,6 +11,8 @@ export const RealtimeEvent = {
   bloodRequestClosed: 'blood_request_closed',
   bloodResponseUpdated: 'blood_response_updated',
   bloodStockUpdated: 'blood_stock_updated',
+  /** Relevé de stock de l'historique ML (ml/views.py), lu par les tableaux de bord. */
+  mlStockUpdated: 'ml_stock_updated',
   bloodOrderCreated: 'blood_order_created',
   bloodOrderUpdated: 'blood_order_updated',
   predictionUpdate: 'prediction_update',

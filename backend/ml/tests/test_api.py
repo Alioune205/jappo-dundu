@@ -22,7 +22,10 @@ from rest_framework.throttling import SimpleRateThrottle
 from ml.models import MLModelMetadata, PredictionResult
 from ml.services import jobs
 
-from .helpers import TEST_SERIES, TrainedModelTestCase
+from .helpers import TrainedModelTestCase
+
+# Séries de la région de Dakar dans l'historique de test (CNTS Dakar, 8 groupes).
+DAKAR_SERIES = 8
 
 User = get_user_model()
 
@@ -49,6 +52,13 @@ class MLAPITestCase(TrainedModelTestCase):
         cls.hospital.groups.add(Group.objects.get(name='hospital_staff'))
         cls.donor = User.objects.create_user('donor')
         cls.donor.groups.add(Group.objects.get(name='donor'))
+        # Lancer un calcul remplace les prévisions : opération de l'administrateur
+        # du sang, pour sa région (Dakar pour un centre de transfusion de Dakar).
+        from security.roles import Role
+        from users.tests.factories import make_facility, make_user
+
+        cts = make_facility('Centre de transfusion (tests de prédiction)', facility_type='blood_bank')
+        cls.operator = make_user('sang_prevision', Role.BLOOD_MANAGER, facility=cts)
 
     def setUp(self):
         cache.clear()
@@ -80,16 +90,32 @@ class PermissionTests(MLAPITestCase):
         for url in ENDPOINTS:
             self.assertEqual(self.client.get(url).status_code, 200, url)
 
+    def test_general_admin_cannot_launch_a_prediction(self):
+        # Supervision en lecture seule : le calcul supprime et recrée les
+        # prévisions, puis alerte les banques de sang.
+        PredictionResult.objects.create(
+            center_name='CNTS Dakar', region='dakar', blood_group='O+',
+            prediction_date=timezone.localdate() + timedelta(days=1), predicted_units=10,
+        )
+        response = self.predict(days_ahead=7)
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(PredictionResult.objects.count(), 1)
+
 
 class PredictEndpointTests(MLAPITestCase):
+
+    def setUp(self):
+        super().setUp()
+        self.client.force_authenticate(self.operator)
 
     def test_predict_then_list(self):
         response = self.predict(days_ahead=7)
         self.assertEqual(response.status_code, 202)
         self.assertEqual(response.data['status'], 'succeeded')
-        self.assertEqual(response.data['predictions_count'], TEST_SERIES * 7)
+        # Région de l'opérateur seulement (Dakar), jamais tout le pays.
+        self.assertEqual(response.data['predictions_count'], DAKAR_SERIES * 7)
         self.assertEqual(response.data['model_version'], 'test-1')
-        self.assertEqual(sum(response.data['risk_summary'].values()), TEST_SERIES * 7)
+        self.assertEqual(sum(response.data['risk_summary'].values()), DAKAR_SERIES * 7)
 
         listing = self.client.get('/api/ml/predictions/?region=dakar')
         self.assertEqual(listing.data['count'], 8 * 7)
@@ -101,6 +127,9 @@ class PredictEndpointTests(MLAPITestCase):
         self.assertEqual(self.predict(days_ahead=0).status_code, 400)
         self.assertEqual(self.predict(days_ahead=31).status_code, 400)
         self.assertEqual(self.predict(region='atlantis').status_code, 400)
+
+    def test_other_region_is_refused(self):
+        self.assertEqual(self.predict(region='thies').status_code, 403)
 
     def test_service_unavailable_without_model(self):
         MLModelMetadata.objects.update(is_active=False)
@@ -118,12 +147,16 @@ class PredictEndpointTests(MLAPITestCase):
 class PredictionJobTests(MLAPITestCase):
     """Suivi des prédictions exécutées en arrière-plan."""
 
+    def setUp(self):
+        super().setUp()
+        self.client.force_authenticate(self.operator)
+
     def test_job_status_is_readable_by_its_author(self):
         job = self.predict(days_ahead=2).data
         response = self.client.get(f"/api/ml/predict/{job['job_id']}/")
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.data['status'], 'succeeded')
-        self.assertEqual(response.data['predictions_count'], TEST_SERIES * 2)
+        self.assertEqual(response.data['predictions_count'], DAKAR_SERIES * 2)
         self.assertTrue(job['status_url'].endswith(f"/api/ml/predict/{job['job_id']}/"))
 
     def test_job_is_hidden_from_other_users(self):
@@ -231,6 +264,15 @@ class ListingTests(MLAPITestCase):
         self.assertEqual(response.data['count'], 8 * 8)  # 8 groupes × 8 jours
         for query in ('days=abc', 'days=0', 'days=366'):
             self.assertEqual(self.client.get(f'/api/ml/stocks/?{query}').status_code, 400)
+
+    def test_page_size_is_adjustable(self):
+        # 50 par page par défaut ; ?page_size= jusqu'à 500 pour lire une liste en entier.
+        url = '/api/ml/stocks/?days=7&region=thies'
+        self.assertEqual(len(self.client.get(url).data['results']), 50)
+        self.assertEqual(len(self.client.get(f'{url}&page_size=10').data['results']), 10)
+        full = self.client.get(f'{url}&page_size=1000').data
+        self.assertEqual(len(full['results']), 8 * 8)
+        self.assertIsNone(full['next'])
 
     def as_cnts_operator(self):
         """Saisie des stocks par l'administrateur du sang du CNTS : l'administrateur

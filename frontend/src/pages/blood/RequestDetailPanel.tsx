@@ -2,6 +2,7 @@ import React, { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { BellRing, Phone } from 'lucide-react'
 import { api } from '@/lib/api'
+import { fetchAllPages } from '@/lib/pagination'
 import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
 import { Skeleton } from '@/components/ui/Skeleton'
@@ -44,7 +45,7 @@ export const RequestDetailPanel: React.FC<RequestDetailPanelProps> = ({ request,
   const { data: responses = [], isLoading: isLoadingResponses } = useQuery<DonorResponse[]>({
     queryKey: [...QK.requestResponses, request.id],
     queryFn: async () =>
-      (await api.get<{ results: DonorResponse[] }>(`/api/sang/requests/${request.id}/responses/`)).results || [],
+      await fetchAllPages<DonorResponse>(`/api/sang/requests/${request.id}/responses/`),
   })
 
   const confirmDonation = useMutation({

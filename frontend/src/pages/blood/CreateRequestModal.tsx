@@ -2,6 +2,7 @@ import React, { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useAuth } from '@/context/AuthContext'
 import { api } from '@/lib/api'
+import { fetchAllPages } from '@/lib/pagination'
 import { Alert } from '@/components/ui/Alert'
 import { Button } from '@/components/ui/Button'
 import { Input, Select, Textarea } from '@/components/ui/Input'
@@ -55,7 +56,7 @@ const CreateRequestForm: React.FC<{ onDone: () => void }> = ({ onDone }) => {
   const { data: sites = [] } = useQuery<FacilitySummary[]>({
     queryKey: QK.facilitiesBloodSites,
     queryFn: async () =>
-      ((await api.get<{ results: FacilitySummary[] }>('/api/facilities/')).results || []).filter((f) =>
+      (await fetchAllPages<FacilitySummary>('/api/facilities/')).filter((f) =>
         BLOOD_SITE_TYPES.has(f.facility_type)
       ),
     enabled: isAdmin,

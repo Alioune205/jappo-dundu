@@ -2,7 +2,7 @@ import React, { useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Droplet, Droplets, HeartHandshake, MapPin, Plus, TrendingDown } from 'lucide-react'
 import { Link } from 'react-router'
-import { api } from '@/lib/api'
+import { fetchAllPages } from '@/lib/pagination'
 import { Badge } from '@/components/ui/Badge'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { MetricTile } from '@/components/dash/MetricTile'
@@ -36,7 +36,7 @@ export const BloodManagerDashboard: React.FC<{ facility: FacilitySummary }> = ({
   const { data: requests = [], isPending: requestsPending } = useQuery<BloodRequest[]>({
     queryKey: [...QK.bloodRequests, 'open'],
     queryFn: async () =>
-      (await api.get<{ results: BloodRequest[] }>('/api/sang/requests/', { status: 'open' })).results || [],
+      await fetchAllPages<BloodRequest>('/api/sang/requests/', { status: 'open' }),
   })
 
   // 2. Réserves de la région et pénuries prévues
@@ -45,6 +45,7 @@ export const BloodManagerDashboard: React.FC<{ facility: FacilitySummary }> = ({
   useRealtimeRefresh([
     { events: BLOOD_REQUEST_EVENTS, queryKeys: [QK.bloodRequests] },
     { events: [RealtimeEvent.predictionUpdate], queryKeys: [QK.mlPredictionsList] },
+    { events: [RealtimeEvent.mlStockUpdated], queryKeys: [QK.bloodStocks] },
   ])
 
   const open = useMemo(
@@ -190,17 +191,21 @@ export const BloodManagerDashboard: React.FC<{ facility: FacilitySummary }> = ({
           icon={TrendingDown}
           accent="violet"
           to="/ml"
-          label="Groupes en pénurie"
+          label="Groupes critiques"
           value={stock.criticalGroups.length}
           unit={`/ ${BLOOD_GROUPS.length}`}
           status={{
             text: `Prévision à ${OUTLOOK_DAYS} jours`,
-            signal: stock.criticalGroups.length > 0 ? 'critical' : 'ok',
+            signal: stock.criticalGroups.length > 0 ? 'critical' : stock.warningGroups.length > 0 ? 'warning' : 'ok',
           }}
+          // Mêmes niveaux que les capsules du stock : critique, puis vigilance.
           hint={
-            stock.criticalGroups.length > 0
-              ? `Critique : ${stock.criticalGroups.map(groupLabel).join(', ')}`
-              : 'Aucune pénurie annoncée'
+            [
+              stock.criticalGroups.length > 0 && `Critique : ${stock.criticalGroups.map(groupLabel).join(', ')}`,
+              stock.warningGroups.length > 0 && `Vigilance : ${stock.warningGroups.map(groupLabel).join(', ')}`,
+            ]
+              .filter(Boolean)
+              .join(' · ') || 'Aucun groupe critique ni en vigilance'
           }
         />
       </div>

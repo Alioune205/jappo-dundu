@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { api } from '@/lib/api'
+import { fetchAllPages } from '@/lib/pagination'
 import { QK } from '@/lib/queryKeys'
 import { BLOOD_GROUPS } from '@/lib/constants'
 import { formatNumber, formatShortDate } from '@/lib/format'
@@ -36,9 +36,7 @@ export function useStockOutlook(region: RegionCode | string | undefined, now: nu
   const { data: stocks = [], isPending: stocksPending } = useQuery<BloodStockRecord[]>({
     queryKey: [...QK.bloodStocks, scope],
     queryFn: async () =>
-      (
-        await api.get<{ results: BloodStockRecord[] }>('/api/ml/stocks/', region ? { region, days: 1 } : { days: 1 })
-      ).results || [],
+      await fetchAllPages<BloodStockRecord>('/api/ml/stocks/', region ? { region, days: 1 } : { days: 1 }),
     enabled,
   })
 
@@ -48,12 +46,7 @@ export function useStockOutlook(region: RegionCode | string | undefined, now: nu
       const [critical, warning] = await Promise.all(
         (['CRITICAL', 'WARNING'] as const).map(
           async (risk_level) =>
-            (
-              await api.get<{ results: Prediction[] }>(
-                '/api/ml/predictions/',
-                region ? { region, risk_level } : { risk_level }
-              )
-            ).results || []
+            await fetchAllPages<Prediction>('/api/ml/predictions/', region ? { region, risk_level } : { risk_level })
         )
       )
       return [...critical, ...warning]
@@ -91,13 +84,14 @@ export function useStockOutlook(region: RegionCode | string | undefined, now: nu
 
   const hasStock = BLOOD_GROUPS.some((g) => outlook.get(g)?.units != null)
   const criticalGroups = BLOOD_GROUPS.filter((g) => outlook.get(g)?.risk === 'CRITICAL')
+  const warningGroups = BLOOD_GROUPS.filter((g) => outlook.get(g)?.risk === 'WARNING')
   // Échelle commune des capsules : la plus haute réserve, arrondie à la dizaine.
   const stockScale = Math.max(
     10,
     Math.ceil(Math.max(0, ...BLOOD_GROUPS.map((g) => outlook.get(g)?.units ?? 0)) / 10) * 10
   )
 
-  return { stocks, stocksPending, outlook, latestDate, simulated, hasStock, criticalGroups, stockScale }
+  return { stocks, stocksPending, outlook, latestDate, simulated, hasStock, criticalGroups, warningGroups, stockScale }
 }
 
 /** Une capsule par groupe : la hauteur dit la réserve, la couleur le risque prévu. */

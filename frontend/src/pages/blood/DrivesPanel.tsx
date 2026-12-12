@@ -2,6 +2,7 @@ import React, { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { CalendarDays, Trash2 } from 'lucide-react'
 import { api } from '@/lib/api'
+import { fetchAllPages } from '@/lib/pagination'
 import { useAuth } from '@/context/AuthContext'
 import { canManage } from '@/lib/access'
 import { Button } from '@/components/ui/Button'
@@ -36,7 +37,7 @@ export const DrivesPanel: React.FC = () => {
   const queryClient = useQueryClient()
   const { data: drives = [] } = useQuery<Drive[]>({
     queryKey: KEY,
-    queryFn: async () => (await api.get<{ results: Drive[] }>('/api/sang/drives/')).results || [],
+    queryFn: async () => await fetchAllPages<Drive>('/api/sang/drives/'),
   })
   const [form, setForm] = useState({
     title: '',

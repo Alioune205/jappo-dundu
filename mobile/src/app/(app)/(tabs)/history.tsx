@@ -154,7 +154,7 @@ export default function HistoryScreen() {
               icon="drop"
               title="Votre histoire commence ici"
               body="Vos dons enregistrés et vos participations aux journées de collecte s’inscriront sur cette frise d’honneur."
-              action={{ label: 'Voir les journées de don', onPress: () => router.navigate('/centers') }}
+              action={{ label: 'Trouver un centre de don', onPress: () => router.navigate('/centers') }}
             />
           )}
         </View>

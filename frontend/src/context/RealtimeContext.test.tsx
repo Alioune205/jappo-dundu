@@ -46,7 +46,9 @@ const Probe: React.FC = () => {
       <span data-testid="phase">{status}</span>
       <ul>
         {alerts.map((a) => (
-          <li key={a.id}>{a.title}</li>
+          <li key={a.id} data-message={a.message}>
+            {a.title}
+          </li>
         ))}
       </ul>
     </div>
@@ -105,6 +107,31 @@ describe('RealtimeProvider', () => {
     send(socketFor('/ws/dashboard/'), { type: 'kpi_update', data: { event: 'bed_capacity_saturated' } })
     expect(received).toHaveLength(2)
     expect(screen.getAllByRole('listitem')).toHaveLength(1)
+  })
+
+  it('distingue un stock critique d’une demande de sang', async () => {
+    render(
+      <RealtimeProvider>
+        <Probe />
+      </RealtimeProvider>
+    )
+    await flush()
+    const alerts = socketFor('/ws/alerts/')
+    send(alerts, {
+      type: 'blood_alert',
+      id: 'b1',
+      data: { event: 'critical_shortage', center_name: 'CNTS Dakar', blood_group: 'O-', units_available: 3 },
+    })
+    send(alerts, {
+      type: 'blood_alert',
+      id: 'b2',
+      data: { event: 'blood_request_created', blood_group: 'A+', units_remaining: 2, facility: { name: 'CHU de Fann' } },
+    })
+    expect(screen.getByText('Stock critique')).toHaveAttribute(
+      'data-message',
+      'O- — 3 poche(s) restante(s) à CNTS Dakar.'
+    )
+    expect(screen.getByText('Demande de sang')).toHaveAttribute('data-message', 'A+ — 2 poche(s) à CHU de Fann.')
   })
 
   it('affiche « hors ligne » quand le flux tombe, puis se reconnecte seul', async () => {

@@ -1,7 +1,9 @@
 import React, { useState } from 'react'
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Brain, Cpu, Gauge, Play, RefreshCw, Target, TriangleAlert } from 'lucide-react'
 import { api } from '@/lib/api'
+import { canManage } from '@/lib/access'
+import { useAuth } from '@/context/AuthContext'
 import { useRealtimeRefresh } from '@/lib/useRealtimeRefresh'
 import { RealtimeEvent } from '@/lib/realtimeEvents'
 import { Badge } from '@/components/ui/Badge'
@@ -14,16 +16,22 @@ import { SupervisionBadge } from '@/components/ui/SupervisionBadge'
 import { Skeleton, EmptyState } from '@/components/ui/Skeleton'
 import { BLOOD_GROUPS, REGIONS, RISK_LEVELS, toneOf } from '@/lib/constants'
 import { formatDate, formatNumber, formatPercent } from '@/lib/format'
-import type { Prediction, ModelInfo, PredictionJob } from '@/types/api'
+import type { Prediction, ModelInfo, Paginated, PredictionJob } from '@/types/api'
 import { QK } from '@/lib/queryKeys'
 import { RecommendationsPanel } from './ml/RecommendationsPanel'
 import { FULL_FEATURES } from '@/lib/features'
 
 /** Intervalle de suivi d'un calcul de prévision en arrière-plan (ms). */
 const JOB_POLL_MS = 1500
+/** Prévisions affichées par page du tableau. */
+const PAGE_SIZE = 50
 
 export const MLPredictions: React.FC = () => {
   const queryClient = useQueryClient()
+  // Lancer un calcul remplace les prévisions de la région : opération réservée
+  // aux administrateurs du sang (l'administrateur général consulte).
+  const { roles } = useAuth()
+  const operates = canManage(roles, 'blood')
 
   // Mises à jour poussées par le serveur (regroupées, voir useRealtimeRefresh).
   useRealtimeRefresh([
@@ -34,6 +42,12 @@ export const MLPredictions: React.FC = () => {
   const [filterRegion, setFilterRegion] = useState('')
   const [filterBloodGroup, setFilterBloodGroup] = useState('')
   const [filterRiskLevel, setFilterRiskLevel] = useState('')
+  const [page, setPage] = useState(1)
+  // Tout changement de filtre repart de la première page.
+  const filterChange = (setter: (value: string) => void) => (e: React.ChangeEvent<HTMLSelectElement>) => {
+    setter(e.target.value)
+    setPage(1)
+  }
 
   // Formulaire d'exécution du modèle
   const [runRegion, setRunRegion] = useState('')
@@ -49,23 +63,28 @@ export const MLPredictions: React.FC = () => {
   const model = modelInfoData?.model
   const syntheticShare = modelInfoData?.training_data?.synthetic_share ?? null
 
-  // 2. Liste des prédictions
+  // 2. Liste des prédictions, page par page (plusieurs centaines au niveau national).
   const {
-    data: predictions = [],
+    data: predictionPage,
     isLoading,
     isRefetching,
     refetch,
-  } = useQuery<Prediction[]>({
-    queryKey: [...QK.mlPredictionsList, filterRegion, filterBloodGroup, filterRiskLevel],
-    queryFn: async () => {
-      const res = await api.get<{ results: Prediction[] }>('/api/ml/predictions/', {
+  } = useQuery<Paginated<Prediction>>({
+    queryKey: [...QK.mlPredictionsList, filterRegion, filterBloodGroup, filterRiskLevel, page],
+    queryFn: () =>
+      api.get<Paginated<Prediction>>('/api/ml/predictions/', {
         region: filterRegion || undefined,
         blood_group: filterBloodGroup || undefined,
         risk_level: filterRiskLevel || undefined,
-      })
-      return res.results || []
-    },
+        page,
+        page_size: PAGE_SIZE,
+      }),
+    // Changement de page : l'ancienne reste affichée jusqu'à l'arrivée de la nouvelle.
+    placeholderData: keepPreviousData,
   })
+  const predictions = predictionPage?.results ?? []
+  const total = predictionPage?.count ?? 0
+  const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE))
 
   // Prédiction à la demande : le serveur répond tout de suite (202) et
   // calcule en arrière-plan ; on suit la tâche jusqu'à son terme.
@@ -97,6 +116,8 @@ export const MLPredictions: React.FC = () => {
           type: 'success',
           text: `${current.predictions_count ?? 0} prévisions générées (modèle v${current.model_version ?? '?'}).`,
         })
+        // Nouvelles prévisions : retour à la première page.
+        setPage(1)
         queryClient.invalidateQueries({ queryKey: QK.mlPredictionsList })
         queryClient.invalidateQueries({ queryKey: QK.predictionsSummary })
         setJobId(null)
@@ -193,81 +214,88 @@ export const MLPredictions: React.FC = () => {
         </section>
       )}
 
-      <section className="panel">
-        <div className="border-b border-line px-4 py-3">
-          <h3 className="flex items-center gap-2 text-sm font-semibold text-fg">
-            <Brain className="h-4 w-4 text-muted" aria-hidden="true" />
-            Lancer une prévision
-          </h3>
-          <p className="mt-0.5 text-xs text-muted">
-            Les nouvelles prévisions sont diffusées en temps réel aux banques de sang.
-          </p>
-        </div>
-
-        <div className="space-y-3 px-4 py-3">
-          {isComputing && (
-            <Alert tone="info">
-              Calcul en cours sur le serveur ({job?.status === 'running' ? 'exécution' : 'en file d’attente'}).
-              Vous pouvez continuer à travailler : les résultats s’afficheront ici.
-            </Alert>
-          )}
-          {runMsg && !isComputing && (
-            <Alert tone={runMsg.type} onClose={() => setRunMsg(null)}>
-              {runMsg.text}
-            </Alert>
-          )}
-
-          <div className="grid grid-cols-1 items-end gap-3 sm:grid-cols-4">
-            <Select label="Région" value={runRegion} onChange={(e) => setRunRegion(e.target.value)}>
-              <option value="">Toutes</option>
-              {REGIONS.map((r) => (
-                <option key={r.value} value={r.value}>
-                  {r.label}
-                </option>
-              ))}
-            </Select>
-            <Select label="Groupe sanguin" value={runBloodGroup} onChange={(e) => setRunBloodGroup(e.target.value)}>
-              <option value="">Tous</option>
-              {BLOOD_GROUPS.map((g) => (
-                <option key={g} value={g}>
-                  {g}
-                </option>
-              ))}
-            </Select>
-            <Input
-              label="Horizon (jours)"
-              type="number"
-              min={1}
-              max={30}
-              value={runDaysAhead}
-              onChange={(e) => setRunDaysAhead(parseInt(e.target.value, 10) || 7)}
-            />
-            <Button
-              variant="primary"
-              className="w-full"
-              isLoading={isComputing}
-              onClick={() => {
-                setRunMsg(null)
-                predictMutation.mutate()
-              }}
-              icon={<Play className="h-3.5 w-3.5" />}
-            >
-              Calculer
-            </Button>
+      {operates ? (
+        <section className="panel">
+          <div className="border-b border-line px-4 py-3">
+            <h3 className="flex items-center gap-2 text-sm font-semibold text-fg">
+              <Brain className="h-4 w-4 text-muted" aria-hidden="true" />
+              Lancer une prévision
+            </h3>
+            <p className="mt-0.5 text-xs text-muted">
+              Les nouvelles prévisions sont diffusées en temps réel aux banques de sang.
+            </p>
           </div>
-        </div>
-      </section>
+
+          <div className="space-y-3 px-4 py-3">
+            {isComputing && (
+              <Alert tone="info">
+                Calcul en cours sur le serveur ({job?.status === 'running' ? 'exécution' : 'en file d’attente'}).
+                Vous pouvez continuer à travailler : les résultats s’afficheront ici.
+              </Alert>
+            )}
+            {runMsg && !isComputing && (
+              <Alert tone={runMsg.type} onClose={() => setRunMsg(null)}>
+                {runMsg.text}
+              </Alert>
+            )}
+
+            <div className="grid grid-cols-1 items-end gap-3 sm:grid-cols-4">
+              <Select label="Région" value={runRegion} onChange={(e) => setRunRegion(e.target.value)}>
+                <option value="">Toutes</option>
+                {REGIONS.map((r) => (
+                  <option key={r.value} value={r.value}>
+                    {r.label}
+                  </option>
+                ))}
+              </Select>
+              <Select label="Groupe sanguin" value={runBloodGroup} onChange={(e) => setRunBloodGroup(e.target.value)}>
+                <option value="">Tous</option>
+                {BLOOD_GROUPS.map((g) => (
+                  <option key={g} value={g}>
+                    {g}
+                  </option>
+                ))}
+              </Select>
+              <Input
+                label="Horizon (jours)"
+                type="number"
+                min={1}
+                max={30}
+                value={runDaysAhead}
+                onChange={(e) => setRunDaysAhead(parseInt(e.target.value, 10) || 7)}
+              />
+              <Button
+                variant="primary"
+                className="w-full"
+                isLoading={isComputing}
+                onClick={() => {
+                  setRunMsg(null)
+                  predictMutation.mutate()
+                }}
+                icon={<Play className="h-3.5 w-3.5" />}
+              >
+                Calculer
+              </Button>
+            </div>
+          </div>
+        </section>
+      ) : (
+        <p className="text-xs text-muted">
+          Les prévisions sont recalculées chaque jour à 6 h. En supervision, vous les consultez ; le calcul à la
+          demande est réservé aux administrateurs du sang, pour leur région.
+        </p>
+      )}
 
       <section className="space-y-3">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
           <div>
             <h2 className="text-sm font-semibold text-fg">
-              Prévisions <span className="num ml-1 font-normal text-muted">{predictions.length}</span>
+              Prévisions <span className="num ml-1 font-normal text-muted">{formatNumber(total)}</span>
             </h2>
             <p className="mt-0.5 text-xs text-muted">Stock estimé, intervalle P10–P90 et jours de réserve.</p>
           </div>
           <div className="grid grid-cols-3 gap-2 lg:w-[28rem]">
-            <Select label="Risque" value={filterRiskLevel} onChange={(e) => setFilterRiskLevel(e.target.value)}>
+            <Select label="Risque" value={filterRiskLevel} onChange={filterChange(setFilterRiskLevel)}>
               <option value="">Tous</option>
               {RISK_LEVELS.map((rl) => (
                 <option key={rl.value} value={rl.value}>
@@ -275,7 +303,7 @@ export const MLPredictions: React.FC = () => {
                 </option>
               ))}
             </Select>
-            <Select label="Région" value={filterRegion} onChange={(e) => setFilterRegion(e.target.value)}>
+            <Select label="Région" value={filterRegion} onChange={filterChange(setFilterRegion)}>
               <option value="">Toutes</option>
               {REGIONS.map((r) => (
                 <option key={r.value} value={r.value}>
@@ -283,7 +311,7 @@ export const MLPredictions: React.FC = () => {
                 </option>
               ))}
             </Select>
-            <Select label="Groupe" value={filterBloodGroup} onChange={(e) => setFilterBloodGroup(e.target.value)}>
+            <Select label="Groupe" value={filterBloodGroup} onChange={filterChange(setFilterBloodGroup)}>
               <option value="">Tous</option>
               {BLOOD_GROUPS.map((g) => (
                 <option key={g} value={g}>
@@ -359,6 +387,31 @@ export const MLPredictions: React.FC = () => {
                 </tbody>
               </table>
             </div>
+            {pageCount > 1 && (
+              <nav
+                aria-label="Pages des prévisions"
+                className="flex items-center justify-between gap-3 border-t border-line px-4 py-2 text-xs text-muted"
+              >
+                <span>
+                  Lignes{' '}
+                  <span className="num">
+                    {formatNumber((page - 1) * PAGE_SIZE + 1)}–{formatNumber(Math.min(page * PAGE_SIZE, total))}
+                  </span>{' '}
+                  sur <span className="num">{formatNumber(total)}</span>
+                </span>
+                <div className="flex items-center gap-2">
+                  <Button variant="ghost" size="sm" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>
+                    Précédent
+                  </Button>
+                  <span className="num">
+                    {page} / {pageCount}
+                  </span>
+                  <Button variant="ghost" size="sm" disabled={page >= pageCount} onClick={() => setPage((p) => p + 1)}>
+                    Suivant
+                  </Button>
+                </div>
+              </nav>
+            )}
           </div>
         )}
       </section>

@@ -60,7 +60,8 @@ describe('Tableaux de bord par domaine', () => {
     // La tuile « Poches manquantes » est la carte d'encre mise en avant.
     const tile = screen.getByText('Poches manquantes').closest('.ink-card') as HTMLElement
     expect(within(tile).getByText('5')).toBeInTheDocument()
-    expect(api.get).toHaveBeenCalledWith('/api/ml/stocks/', { region: 'dakar', days: 1 })
+    // Toutes les pages : le total régional ne s'arrête pas aux 50 premières lignes.
+    expect(api.get).toHaveBeenCalledWith('/api/ml/stocks/', { region: 'dakar', days: 1, page_size: 500 }, undefined)
     expect(api.get).not.toHaveBeenCalledWith('/api/lits/capacities/summary/', expect.anything())
     // La demande la plus urgente est à traiter en premier ; la liste complète vit dans le module Sang.
     const urgent = screen.getByRole('region', { name: 'À traiter maintenant' })

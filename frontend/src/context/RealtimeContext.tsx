@@ -79,6 +79,15 @@ function toAlert(message: RealtimeMessage): Omit<RealtimeAlert, 'id' | 'timestam
           data,
         }
       }
+      // Stock saisi au seuil critique (ml/views.py) : ce n'est pas une demande.
+      if (data.event === 'critical_shortage') {
+        return {
+          type: 'blood',
+          title: 'Stock critique',
+          message: `${data.blood_group || 'Groupe inconnu'} — ${data.units_available ?? 0} poche(s) restante(s) à ${data.center_name || 'un centre'}.`,
+          data,
+        }
+      }
       return {
         type: 'blood',
         critical: data.urgency === 'critical' && data.event === 'blood_request_created',

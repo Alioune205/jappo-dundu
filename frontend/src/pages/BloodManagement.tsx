@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Plus, RefreshCw } from 'lucide-react'
-import { api } from '@/lib/api'
+import { fetchAllPages } from '@/lib/pagination'
 import { useRealtimeRefresh } from '@/lib/useRealtimeRefresh'
 import { BLOOD_REQUEST_EVENTS, RealtimeEvent } from '@/lib/realtimeEvents'
 import { Button } from '@/components/ui/Button'
@@ -59,13 +59,12 @@ export const BloodManagement: React.FC = () => {
   } = useQuery<BloodRequest[]>({
     queryKey: [...QK.bloodRequests, filters.status, filters.bloodGroup, filters.urgency, filters.region],
     queryFn: async () => {
-      const res = await api.get<{ results: BloodRequest[] }>('/api/sang/requests/', {
+      return fetchAllPages<BloodRequest>('/api/sang/requests/', {
         status: filters.status || undefined,
         blood_group: filters.bloodGroup || undefined,
         urgency: filters.urgency || undefined,
         region: filters.region || undefined,
       })
-      return res.results || []
     },
   })
 

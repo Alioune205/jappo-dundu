@@ -169,6 +169,17 @@ AUTH_PASSWORD_VALIDATORS = [
     },
 ]
 
+# Argon2 (recommandé par l'OWASP) : aussi robuste que le PBKDF2 par défaut de
+# Django 6.1 (1,5 million d'itérations, environ 2 s par connexion sur un
+# serveur modeste) pour une fraction du temps. Les mots de passe déjà hachés
+# en PBKDF2 restent valides et sont convertis à la connexion suivante.
+PASSWORD_HASHERS = [
+    'django.contrib.auth.hashers.Argon2PasswordHasher',
+    'django.contrib.auth.hashers.PBKDF2PasswordHasher',
+    'django.contrib.auth.hashers.PBKDF2SHA1PasswordHasher',
+    'django.contrib.auth.hashers.ScryptPasswordHasher',
+]
+
 
 # =============================================================
 # INTERNATIONALIZATION
@@ -290,7 +301,9 @@ REST_FRAMEWORK = {
     # Nombre de reverse proxies de confiance devant l'application : sans
     # cette valeur, un X-Forwarded-For forgé contourne le throttling.
     'NUM_PROXIES': config('NUM_PROXIES', default=0, cast=int),
-    'DEFAULT_PAGINATION_CLASS': 'rest_framework.pagination.PageNumberPagination',
+    # 50 par page ; le client peut demander jusqu'à 500 (?page_size=) pour
+    # les listes qu'il affiche en entier (voir core/pagination.py).
+    'DEFAULT_PAGINATION_CLASS': 'core.pagination.DefaultPagination',
     'PAGE_SIZE': 50,
     'DEFAULT_RENDERER_CLASSES': (
         'rest_framework.renderers.JSONRenderer',
