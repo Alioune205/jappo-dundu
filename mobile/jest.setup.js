@@ -18,3 +18,23 @@ jest.mock('expo-haptics', () => ({
   ImpactFeedbackStyle: { Light: 'light', Medium: 'medium' },
   NotificationFeedbackType: { Success: 'success', Error: 'error' },
 }))
+// Lecteur audio simulé : les tests déclenchent la fin d'un morceau avec
+// `player.finish()` et lisent les sources passées à `replace`.
+jest.mock('expo-audio', () => ({
+  setAudioModeAsync: jest.fn(() => Promise.resolve()),
+  createAudioPlayer: jest.fn(() => {
+    const listeners = new Set()
+    return {
+      replace: jest.fn(),
+      play: jest.fn(),
+      pause: jest.fn(),
+      seekTo: jest.fn(() => Promise.resolve()),
+      remove: jest.fn(),
+      addListener: jest.fn((_event, listener) => {
+        listeners.add(listener)
+        return { remove: () => listeners.delete(listener) }
+      }),
+      finish: () => listeners.forEach((listener) => listener({ didJustFinish: true })),
+    }
+  }),
+}))

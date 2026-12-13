@@ -9,6 +9,8 @@ import { deadline, timeAgo } from '@/lib/dates'
 import { formatDistance } from '@/lib/location'
 import { motion, radius, space, useTheme } from '@/theme'
 import type { NearbyRequest } from '@/types/api'
+import { alertVoice } from '@/features/voice/messages'
+import { VoiceButton } from '@/features/voice/VoiceButton'
 import { RESPONSE_LABEL, units, URGENCY } from './format'
 
 interface RequestCardProps {
@@ -70,6 +72,7 @@ export const RequestCard = memo(function RequestCard({ request, now, onPress }: 
               {place}
             </Text>
           </View>
+          {!settled && <VoiceButton id={`request-${request.id}`} sources={alertVoice(request)} size={36} />}
         </View>
 
         <View style={[styles.foot, { borderTopColor: colors.line }]}>

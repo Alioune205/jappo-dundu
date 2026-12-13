@@ -24,6 +24,8 @@ import {
   type DonationDrive,
 } from '@/features/donor/content'
 import { recoveryProgress } from '@/features/history/timeline'
+import { eligibilityVoice } from '@/features/voice/messages'
+import { VoiceButton } from '@/features/voice/VoiceButton'
 import { formatDate } from '@/lib/dates'
 import { useDeviceLocation } from '@/lib/location'
 import { useBloodDrives, useDonor, useHistory, useNearby } from '@/lib/queries'
@@ -131,6 +133,7 @@ function Home({ donor }: { donor: DonorProfile }) {
               </View>
             ) : null}
           </View>
+          <VoiceButton id="eligibility" sources={eligibilityVoice(donor)} />
         </Animated.View>
 
         {/* Bannière visuelle campagne nationale */}

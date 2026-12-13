@@ -16,6 +16,8 @@ import { deadline } from '@/lib/dates'
 import { formatDistance } from '@/lib/location'
 import { fonts, motion, radius, space, useTheme } from '@/theme'
 import type { NearbyRequest, Urgency } from '@/types/api'
+import { alertVoice } from '@/features/voice/messages'
+import { VoiceButton } from '@/features/voice/VoiceButton'
 import { units } from './format'
 
 /** Titre du bandeau selon la gravité. */
@@ -82,6 +84,9 @@ export function UrgentAlert({ request, canDonate, busy, onGo, onLater }: UrgentA
             <Text style={styles.bannerTitle} accessibilityRole="header">
               {title.toUpperCase()}
             </Text>
+            <View style={styles.voice}>
+              <VoiceButton id={`alert-${request.id}`} sources={alertVoice(request)} tone="onBrand" size={44} />
+            </View>
           </View>
 
           <View style={styles.body}>
@@ -180,6 +185,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   bannerTitle: { fontFamily: fonts.semibold, fontSize: 24, lineHeight: 30, letterSpacing: 1.2, color: '#FFFFFF' },
+  voice: { position: 'absolute', top: space.lg, right: space.lg },
   body: { padding: space.xl, gap: space.xl },
   facility: { alignItems: 'center', gap: space.xs },
   place: { flexDirection: 'row', alignItems: 'center', gap: space.xs },

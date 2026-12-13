@@ -54,6 +54,7 @@ Compte de démonstration (`seed_demo_data.py`) : `awa.ndiaye` / `Password123!`.
 | `npm run typecheck` | TypeScript strict |
 | `npm run lint` | ESLint (config Expo, règles React Compiler) |
 | `npx expo export --platform web` | version web statique (prévisualisation) |
+| `npm run audio:wolof` | prend en compte les enregistrements wolof de `assets/audio/wo/` |
 
 ## Parcours
 
@@ -91,6 +92,28 @@ Compte de démonstration (`seed_demo_data.py`) : `awa.ndiaye` / `Password123!`.
 - **Hors ligne** : profil, alertes et historique sont gardés dans AsyncStorage
   (7 jours au plus, effacés à la déconnexion ou au changement de compte). Sans
   réseau au démarrage, une session valide ouvre l'application sur ces données.
+
+## Messages vocaux en wolof
+
+Pour les donneurs qui ne lisent pas, un bouton 🔊 (« Écouter en wolof ») lit :
+
+- **une alerte** (bandeau rouge de l'alerte plein écran et chaque demande de
+  l'écran Alertes) : gravité, hôpital, groupe demandé, puis « appuyez sur le
+  bouton rouge » ;
+- **l'aptitude** (encadré « Vous pouvez donner » de l'accueil) : une phrase
+  selon la situation (apte, délai en cours, indisponible, âge, poids, plafond
+  annuel), la raison principale dans l'ordre du serveur.
+
+Les messages sont des enregistrements courts, intégrés à l'application : ils
+marchent hors ligne, sans clé d'API (les téléphones n'ont pas de voix wolof).
+Les 25 textes, leur nom de fichier et la marche à suivre sont dans
+`assets/audio/wo/TEXTES_A_ENREGISTRER.md` ; après avoir déposé les fichiers
+(MP3 ou M4A), `npm run audio:wolof` les référence dans
+`src/features/voice/clips.ts`. Un morceau absent est sauté (nom d'un hôpital) ;
+sans la gravité ou le groupe, le bouton ne s'affiche pas.
+
+Lecture : `expo-audio` (un seul lecteur, morceaux enchaînés, un message à la
+fois ; plugin configuré sans micro ni lecture en arrière-plan).
 
 ## Mot de passe oublié
 
