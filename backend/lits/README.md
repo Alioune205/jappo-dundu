@@ -14,14 +14,16 @@ et cliniques gèrent des lits.
 
 - Lecture : `admin`, `bed_manager` et `hospital_staff`, pour tous les
   établissements actifs (orienter un patient vers un hôpital qui a de la place).
-- Écriture : `admin`, ou personnel de l'établissement concerné (403 sinon).
+- Écriture : `bed_manager` et `hospital_staff`, dans leur établissement
+  seulement (403 sinon). L'administrateur général (`admin`) supervise en
+  lecture seule : il ne déclare, ne modifie ni ne réserve aucun lit (403).
 
 ## Routes
 
 | Route | Description |
 |---|---|
 | `GET /api/lits/capacities/` | Filtres : `region`, `category`, `facility`, `available=true/false` |
-| `POST /api/lits/capacities/` | `{"category", "total_beds", "occupied_beds", "facility_id" (admin)}` ; 409 si le service existe déjà |
+| `POST /api/lits/capacities/` | `{"category", "total_beds", "occupied_beds"}`, `facility_id` facultatif (par défaut l'établissement de l'utilisateur) ; 409 si le service existe déjà |
 | `PATCH /api/lits/capacities/<id>/` | `total_beds`, `occupied_beds` (le service ne change pas) |
 | `POST /api/lits/capacities/<id>/admit/` | Un lit occupé de plus ; 409 si le service est plein |
 | `POST /api/lits/capacities/<id>/discharge/` | Un lit libéré ; 409 si aucun lit n'est occupé |
@@ -51,10 +53,10 @@ recherche des lits libres, admissions « sans réservation »).
 | `POST /api/lits/reservations/<id>/cancel/` | Libère le lit (`{"reason"}` facultatif) |
 
 Règles :
-- **Qui réserve** : l'administrateur des lits pour son établissement,
-  l'administrateur général partout. Seul l'établissement qui accueille le
-  patient (ou l'administrateur général) enregistre son arrivée ; celui qui a
-  réservé peut toujours annuler.
+- **Qui réserve** : l'administrateur des lits (ou le personnel hospitalier)
+  pour son établissement seulement. Seul l'établissement qui accueille le
+  patient enregistre son arrivée ; celui qui a réservé peut toujours annuler.
+  L'administrateur général voit toutes les réservations sans en faire (403).
 - **Pas de nom de patient** : `reference` est un repère interne (« transfert
   bloc 2 »). Les citoyens ne réservent pas de lit : l'attribution reste une
   décision médicale.

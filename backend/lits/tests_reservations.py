@@ -3,8 +3,8 @@ Tests des réservations de lits.
 
 Établissements : deux hôpitaux à Dakar (A, B) et un à Thiès. Le service
 testé (A, réanimation) a 4 lits dont 2 occupés. La réservation est faite par
-l'hôpital lui-même (ou l'administrateur général) : elle n'est liée à aucune
-mission d'ambulance.
+l'hôpital lui-même, jamais par l'administrateur général (lecture seule) :
+elle n'est liée à aucune mission d'ambulance.
 """
 
 from datetime import timedelta
