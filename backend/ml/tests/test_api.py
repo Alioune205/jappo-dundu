@@ -282,6 +282,36 @@ class ListingTests(MLAPITestCase):
 
         cnts = make_facility('Centre National de Transfusion Sanguine (CNTS)', facility_type='blood_bank')
         self.client.force_authenticate(make_user('sang_cnts', Role.BLOOD_MANAGER, facility=cnts))
+        return cnts
+
+    def test_direct_entry_refused_when_stock_is_kept_in_the_blood_bank(self):
+        """Un centre qui tient son stock dans la banque de sang le saisit là : la
+        saisie directe serait recalée au prochain relevé de l'inventaire."""
+        from ml.models import BloodStockRecord
+        from sang.models import BloodStock
+
+        cnts = self.as_cnts_operator()
+        BloodStock.objects.create(facility=cnts, blood_group='O-', component='red_cells', units_available=12)
+        before = list(BloodStockRecord.objects.values_list('pk', 'units_available'))
+        payloads = {
+            '/api/ml/stocks/': {'blood_group': 'O-', 'units_available': 42},
+            '/api/ml/stocks/batch/': {'items': [{'blood_group': 'A+', 'units_available': 35}]},
+            '/api/ml/stocks/adjust/': {'blood_group': 'B-', 'adjustment_type': 'set', 'units': 20},
+        }
+        for url, payload in payloads.items():
+            response = self.client.post(url, payload, format='json')
+            self.assertEqual(response.status_code, 409, url)
+            self.assertIn('banque de sang', response.data['detail'])
+        self.assertEqual(list(BloodStockRecord.objects.values_list('pk', 'units_available')), before)
+
+    def test_direct_entry_kept_for_a_center_without_blood_bank_stock(self):
+        """Le plasma ne compte pas : seul le stock de globules rouges alimente l'historique."""
+        from sang.models import BloodStock
+
+        cnts = self.as_cnts_operator()
+        BloodStock.objects.create(facility=cnts, blood_group='O-', component='plasma', units_available=12)
+        response = self.client.post('/api/ml/stocks/', {'blood_group': 'O-', 'units_available': 42}, format='json')
+        self.assertIn(response.status_code, (200, 201))
 
     def test_general_admin_cannot_write_stocks(self):
         payload = {'center_name': 'Centre National de Transfusion Sanguine (CNTS)', 'region': 'dakar',

@@ -15,9 +15,9 @@ donneurs n'y ont pas accès.
 - GET  /api/ml/model-info/             modèle actif et métriques
 - GET  /api/ml/stocks/                 historique des stocks (?latest=true)
 - GET  /api/ml/stocks/current/         synthèse par groupe d'un centre
-- POST /api/ml/stocks/ | batch/ | adjust/   saisie directe dans l'historique
-  (centres qui ne tiennent pas leur stock dans la plateforme ; sinon le
-  stock réel de la banque de sang fait foi)
+- POST /api/ml/stocks/ | batch/ | adjust/   saisie directe dans l'historique,
+  pour les centres qui ne tiennent pas leur stock dans la plateforme (409
+  sinon : le stock réel de la banque de sang fait foi)
 
 Auteur : El Hadji Massogui Diop
 """
@@ -39,6 +39,7 @@ from rest_framework.views import APIView
 from core.openapi import json_object
 from security.permissions import ManagesBlood
 from security.roles import Domain, Role, user_has_role
+from users.exceptions import Conflict
 from users.models import HealthFacility
 from users.permissions import in_scope, is_admin, regional_scope, user_facility
 
@@ -56,6 +57,7 @@ from .serializers import (
     PredictionSummarySerializer,
 )
 from .services import jobs, registry
+from .services.inventory import TRACKED_COMPONENT
 from .services.registry import ModelNotAvailableError
 from .services.risk import RISK_LEVELS
 
@@ -369,6 +371,30 @@ def _resolve_center_and_region(user, center_name=None, region=None):
     return target.name, target.region
 
 
+INVENTORY_KEPT_MESSAGE = (
+    "Ce centre tient son stock dans la banque de sang : saisissez-le dans la page "
+    "Banque de sang (POST /api/sang/stocks/), qui met à jour l'historique des prévisions."
+)
+
+
+def _resolve_direct_entry(user, center_name=None, region=None):
+    """Centre et région d'une saisie directe dans l'historique ML.
+
+    Refusée (409) pour un centre qui tient son stock de globules rouges dans
+    la banque de sang (``sang.BloodStock``) : son historique découle de cet
+    inventaire (``services/inventory.py``), et une saisie directe serait
+    recalée sans avertissement au prochain relevé. Les centres qui ne tiennent
+    pas encore leur stock dans la plateforme gardent cette saisie.
+    """
+    center_name, region = _resolve_center_and_region(user, center_name, region)
+    kept_in_blood_bank = HealthFacility.objects.filter(
+        name__iexact=center_name, region=region, blood_stocks__component=TRACKED_COMPONENT
+    ).exists()
+    if kept_in_blood_bank:
+        raise Conflict(INVENTORY_KEPT_MESSAGE)
+    return center_name, region
+
+
 def _broadcast_stock_update(record):
     """Diffuse la mise à jour aux tableaux de bord connectés via WebSocket.
 
@@ -455,7 +481,7 @@ class BloodStockListCreateView(generics.ListCreateAPIView):
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
 
-        center_name, region = _resolve_center_and_region(
+        center_name, region = _resolve_direct_entry(
             request.user, data.get('center_name'), data.get('region')
         )
         date = data.get('date') or timezone.localdate()
@@ -507,7 +533,7 @@ class BloodStockBatchView(APIView):
     def post(self, request):
         serializer = BloodStockBatchSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        center_name, region = _resolve_center_and_region(
+        center_name, region = _resolve_direct_entry(
             request.user,
             serializer.validated_data.get('center_name'),
             serializer.validated_data.get('region'),
@@ -568,7 +594,7 @@ class BloodStockAdjustmentView(APIView):
         serializer = BloodStockAdjustmentSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
-        center_name, region = _resolve_center_and_region(
+        center_name, region = _resolve_direct_entry(
             request.user, data.get('center_name'), data.get('region')
         )
         date = data.get('date') or timezone.localdate()

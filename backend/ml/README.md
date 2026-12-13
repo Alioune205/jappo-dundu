@@ -158,10 +158,11 @@ Les prévisions et les stocks sont des données d'approvisionnement internes :
 
 Les trois routes de saisie directe alimentent seulement l'historique ML ; le
 site web ne les utilise pas. Elles servent aux centres qui ne tiennent pas
-encore leur stock dans la plateforme. Pour un centre dont le stock est tenu
-dans la banque de sang, le stock réel fait foi : le relevé du jour est recalé
-sur l'inventaire à la prochaine saisie de stock ou au prochain
-`predict_shortages`.
+encore leur stock dans la plateforme. Un centre qui tient son stock de
+globules rouges dans la banque de sang (`sang.BloodStock`) reçoit un **409** :
+son historique découle de cet inventaire, et une saisie directe serait recalée
+sans avertissement au prochain relevé. Il saisit son stock dans la page Banque
+de sang (`POST /api/sang/stocks/`).
 
 Pourquoi en arrière-plan : sous Daphne, les vues synchrones partagent un seul
 thread ; un calcul dans la requête gelait toute l'API (lits, sang). Les
