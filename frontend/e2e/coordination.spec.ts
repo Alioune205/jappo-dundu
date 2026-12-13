@@ -21,6 +21,9 @@ test('connexion et flux temps réel par ticket, sans JWT dans l’URL', async ({
 })
 
 test('lits : une admission apparaît en temps réel chez un autre poste', async ({ browser }) => {
+  // Deux connexions et deux postes à la suite : sur un poste chargé (serveur Vite
+  // qui compile à la volée), les 60 s par défaut ne suffisent pas toujours.
+  test.slow()
   // Poste A : l'administrateur des lits de l'hôpital admet un patient (cartes de service).
   // Poste B : l'administrateur général suit le réseau (tableau des lits libres).
   const operatorA = await browser.newPage()

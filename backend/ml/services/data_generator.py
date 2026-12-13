@@ -24,10 +24,12 @@ Auteur : El Hadji Massogui Diop
 """
 
 import logging
-from datetime import date, timedelta
+from datetime import timedelta
 
 import numpy as np
 import pandas as pd
+
+from django.utils import timezone
 
 from .senegal_calendar import event_flags
 
@@ -141,7 +143,8 @@ class BloodDataGenerator:
             pd.DataFrame aux colonnes ``OUTPUT_COLUMNS``.
         """
         rng = np.random.default_rng(self.seed)
-        end_date = end_date or date.today()
+        # Même « aujourd'hui » que le reste de l'application (Africa/Dakar).
+        end_date = end_date or timezone.localdate()
         start_date = start_date or end_date - timedelta(days=days)
         if start_date > end_date:
             raise ValueError("start_date doit précéder end_date.")

@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react'
-import { Pressable, StyleSheet, View, type TextInput, type TextInputInstance } from 'react-native'
+import { Pressable, StyleSheet, View, type TextInputInstance } from 'react-native'
 import { Link, useRouter } from 'expo-router'
 import * as Haptics from 'expo-haptics'
 import Animated from 'react-native-reanimated'

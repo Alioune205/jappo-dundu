@@ -73,7 +73,6 @@ from .models import (
     Component,
     Donation,
     Donor,
-    DonorBadge,
     DonorResponse,
 )
 from .serializers import (

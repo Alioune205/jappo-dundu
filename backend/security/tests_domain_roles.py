@@ -261,6 +261,19 @@ class DomainAlertsTests(TransactionTestCase):
         for communicator in (bed, blood):
             await communicator.disconnect()
 
+    async def test_stock_alerts_never_reach_donors(self):
+        # Prévisions ML et stock critique d'un centre : données internes des banques de sang.
+        donor = await sync_to_async(make_user)('donneur', Role.DONOR)
+        receivers = [await self.open(user) for user in (donor, self.bed_a, self.blood_a, self.admin)]
+        await sync_to_async(broadcast_alert)(
+            'blood_staff', {'event': 'critical_shortage', 'units_available': 3}, region='dakar'
+        )
+        received = [await self.received(communicator) for communicator in receivers]
+        # Donneur et administrateur des lits : rien ; personnel du sang et supervision : un blood_alert.
+        self.assertEqual(received, [[], [], ['blood_alert'], ['blood_alert']])
+        for communicator in receivers:
+            await communicator.disconnect()
+
     async def test_supervisor_still_receives_every_alert(self):
         # Lecture seule ne veut pas dire sourd : l'administrateur général reçoit tout.
         admin = await self.open(self.admin)

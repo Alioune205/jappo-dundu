@@ -10,6 +10,7 @@ Auteur : Pape Alioune Sene
 import hashlib
 import secrets
 
+from django.core.validators import URLValidator
 from django.db import models
 from users.models import HealthFacility
 
@@ -188,7 +189,11 @@ class Webhook(models.Model):
     """
 
     facility = models.ForeignKey(HealthFacility, on_delete=models.CASCADE, related_name='webhooks')
-    url = models.URLField(verbose_name="Adresse (HTTPS)")
+    # HTTPS seulement : le corps signé ne circule jamais en clair (bandit B310).
+    url = models.URLField(
+        verbose_name="Adresse (HTTPS)",
+        validators=[URLValidator(schemes=['https'], message="L'adresse doit commencer par https://.")],
+    )
     secret = models.CharField(max_length=64, verbose_name="Secret de signature")
     events = models.JSONField(default=list, blank=True, verbose_name="Événements")
     is_active = models.BooleanField(default=True)
@@ -199,3 +204,6 @@ class Webhook(models.Model):
     class Meta:
         verbose_name = "Webhook"
         verbose_name_plural = "Webhooks"
+
+    def __str__(self):
+        return f"Webhook de {self.facility}"

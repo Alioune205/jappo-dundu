@@ -4,11 +4,11 @@ title Diagramme de déploiement de Jappo Dundu (production Docker Compose)
 skinparam nodesep 30
 skinparam ranksep 50
 
-node "Poste de travail\n(hôpital, CNTS, SAMU)" as PC #E8F1FB {
+node "Poste de travail\n(hôpital, CNTS)" as PC #E8F1FB {
   artifact "Navigateur web\n(application React)" as NAV
 }
 node "Téléphone Android / iOS" as TEL #E8F1FB {
-  artifact "Application Expo\n(donneur, ambulancier)" as APP
+  artifact "Application Expo\n(donneur)" as APP
 }
 node "Serveur Linux (VPS) — Docker Engine + Compose" as VPS #FBF6EF {
   node "caddy\n(caddy:2-alpine)\nports 80 / 443" as CADDY #FDF1E1 {

@@ -17,7 +17,6 @@ import { formatGroup } from '@/components/ui/BloodGroup'
 import { Icon, type IconName } from '@/components/ui/Icon'
 import { Text } from '@/components/ui/Text'
 import { useAuth } from '@/context/AuthContext'
-import { URGENCY, sortRequests, units } from '@/features/alerts/format'
 import {
   DONOR_CONDITIONS,
   LIVES_PER_DONATION,
@@ -25,14 +24,13 @@ import {
   type DonationDrive,
 } from '@/features/donor/content'
 import { recoveryProgress } from '@/features/history/timeline'
-import { deadline, formatDate } from '@/lib/dates'
-import { formatDistance, useDeviceLocation } from '@/lib/location'
+import { formatDate } from '@/lib/dates'
+import { useDeviceLocation } from '@/lib/location'
 import { useBloodDrives, useDonor, useHistory, useNearby } from '@/lib/queries'
 import { fonts, motion, radius, space, useTheme } from '@/theme'
-import type { DonorProfile, NearbyRequest } from '@/types/api'
+import type { DonorProfile } from '@/types/api'
 
 const HERO_DONATION = require('../../../../assets/hero_donation.jpg')
-const IMPACT_MATERNITY = require('../../../../assets/impact_maternity.jpg')
 
 const enter = (step: number) => FadeInDown.duration(motion.slow).delay(step * motion.stagger).easing(motion.easeOut)
 
@@ -108,7 +106,7 @@ function Home({ donor }: { donor: DonorProfile }) {
               <Text style={[styles.groupText, { color: colors.brand }]}>{formatGroup(donor.blood_group)}</Text>
             </View>
           </View>
-          <Stat icon="calendar" value={lastDonation ? formatDate(lastDonation, { short: true }) : '—'} label={declaredOnly ? 'Don déclaré' : 'Dernier don'} alignEnd />
+          <Stat icon="calendar" value={lastDonation ? formatDate(lastDonation, { short: true }) : '—'} label={declaredOnly ? 'Dernier don (déclaré)' : 'Dernier don'} alignEnd />
         </Animated.View>
       </View>
 
@@ -501,24 +499,6 @@ function SectionTitle({ title, action, onAction }: { title: string; action?: str
   )
 }
 
-function EmptyCard({ text, action, onPress }: { text: string; action?: string; onPress?: () => void }) {
-  const { colors } = useTheme()
-  return (
-    <View style={[styles.empty, { backgroundColor: colors.surface, borderColor: colors.line }]}>
-      <Text variant="caption" tone="muted" style={styles.flex}>
-        {text}
-      </Text>
-      {action ? (
-        <Pressable onPress={onPress} accessibilityRole="button" hitSlop={8}>
-          <Text variant="label" tone="brand">
-            {action}
-          </Text>
-        </Pressable>
-      ) : null}
-    </View>
-  )
-}
-
 const styles = StyleSheet.create({
   content: { paddingBottom: space.xxl },
   flex: { flex: 1 },
@@ -624,7 +604,6 @@ const styles = StyleSheet.create({
   conditions: { borderRadius: 24, padding: space.xl, gap: space.sm },
   conditionRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   source: { marginTop: space.sm },
-  empty: { flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.lg, borderRadius: radius.lg, borderWidth: 1 },
   campaignCard: {
     borderRadius: radius.lg,
     overflow: 'hidden',

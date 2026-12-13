@@ -43,6 +43,8 @@ logger = logging.getLogger('jappo_dundu.realtime')
 ALERT_KINDS = {
     'general': 'alert_message',
     'blood': 'blood_alert',
+    # Stock des banques de sang : personnel du sang seulement, pas les donneurs.
+    'blood_staff': 'blood_staff_alert',
     'bed': 'bed_alert',
 }
 
@@ -54,7 +56,7 @@ DASHBOARD_KINDS = {
 
 
 def broadcast_alert(kind, data, *, region=None, hospital_id=None):
-    """Diffuse une alerte (kind : general, blood, bed)."""
+    """Diffuse une alerte (kind : general, blood, blood_staff, bed)."""
     groups = [global_group('alerts')]
     if region is not None:
         groups.append(region_group('alerts', region))

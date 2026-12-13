@@ -29,10 +29,6 @@ from rest_framework_simplejwt.tokens import AccessToken
 from .middleware import get_client_ip
 from .permissions import (
     IsAdmin,
-    IsAdminOrHospitalStaff,
-    IsDonor,
-    IsHospitalStaff,
-    IsOwnerOrAdmin,
     ManagesBeds,
     role_permission,
 )
@@ -115,19 +111,12 @@ class PermissionsTests(RoleFixturesMixin, TestCase):
     def test_each_role_permission(self):
         cases = [
             (IsAdmin, self.admin, self.hospital),
-            (IsHospitalStaff, self.hospital, self.donor),
-            (IsDonor, self.donor, self.bed_manager),
             (ManagesBeds, self.bed_manager, self.donor),
         ]
         for permission, allowed, denied in cases:
             with self.subTest(permission=permission.__name__):
                 self.assertTrue(self.check(permission, allowed))
                 self.assertFalse(self.check(permission, denied))
-
-    def test_admin_or_hospital_staff(self):
-        self.assertTrue(self.check(IsAdminOrHospitalStaff, self.admin))
-        self.assertTrue(self.check(IsAdminOrHospitalStaff, self.hospital))
-        self.assertFalse(self.check(IsAdminOrHospitalStaff, self.donor))
 
     def test_role_permission_factory(self):
         permission = role_permission(Role.ADMIN, Role.BED_MANAGER)
@@ -138,21 +127,6 @@ class PermissionsTests(RoleFixturesMixin, TestCase):
             role_permission()
         with self.assertRaises(ValueError):
             role_permission('pirate')
-
-    def test_owner_or_admin(self):
-        permission = IsOwnerOrAdmin()
-        request = APIRequestFactory().get('/')
-        owned = mock.Mock(user=self.donor)
-        request.user = self.donor
-        self.assertTrue(permission.has_object_permission(request, None, owned))
-        request.user = self.bed_manager
-        self.assertFalse(permission.has_object_permission(request, None, owned))
-        request.user = self.admin
-        self.assertTrue(permission.has_object_permission(request, None, owned))
-        orphan = mock.Mock(user=None, owner=None)
-        request.user = self.bed_manager
-        self.assertFalse(permission.has_object_permission(request, None, orphan))
-
 
 class SetupRolesCommandTests(TestCase):
 

@@ -22,7 +22,7 @@ import { ageOn, timeAgo } from '@/lib/dates'
 import { openSettings, useDeviceLocation } from '@/lib/location'
 import { usePushPermission } from '@/lib/push'
 import { useDonor, useUpdateDonor } from '@/lib/queries'
-import { fonts, motion, radius, space, useTheme, type ThemeMode } from '@/theme'
+import { fonts, motion, radius, space, useTheme } from '@/theme'
 
 /** « +221778889900 » → « +221 77 888 99 00 » (numéros sénégalais) ; autres formats inchangés. */
 function formatPhone(phone: string | null) {

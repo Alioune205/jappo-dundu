@@ -245,9 +245,27 @@ class EmergencyAccessView(APIView):
 
 
 class TwoFactorView(APIView):
-    """Double authentification du compte connecté.
+    """Double authentification du compte connecté : état.
 
     GET  /api/auth/2fa/            état
+    Les étapes (setup, confirm, disable) : ``TwoFactorStepView``.
+    """
+
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(
+        operation_id='auth_2fa_status',
+        summary="État de la double authentification",
+        responses=inline_serializer('TwoFactorState', fields={'enabled': serializers.BooleanField()}),
+    )
+    def get(self, request):
+        two_factor = TwoFactor.objects.filter(user=request.user).first()
+        return Response({'enabled': bool(two_factor and two_factor.enabled)})
+
+
+class TwoFactorStepView(APIView):
+    """Double authentification du compte connecté : étapes.
+
     POST /api/auth/2fa/setup/      nouveau secret + URI otpauth (à scanner)
     POST /api/auth/2fa/confirm/    {"code"} : active
     POST /api/auth/2fa/disable/    {"code", "password"} : désactive
@@ -256,14 +274,7 @@ class TwoFactorView(APIView):
     permission_classes = [IsAuthenticated]
 
     @extend_schema(
-        summary="État de la double authentification",
-        responses=inline_serializer('TwoFactorState', fields={'enabled': serializers.BooleanField()}),
-    )
-    def get(self, request, step=None):
-        two_factor = TwoFactor.objects.filter(user=request.user).first()
-        return Response({'enabled': bool(two_factor and two_factor.enabled)})
-
-    @extend_schema(
+        operation_id='auth_2fa_step',
         summary="Activer ou désactiver la double authentification (TOTP)",
         request=inline_serializer(
             'TwoFactorStep',
@@ -274,7 +285,7 @@ class TwoFactorView(APIView):
         ),
         responses=json_object("setup : secret et URI otpauth ; confirm et disable : état enabled."),
     )
-    def post(self, request, step=None):
+    def post(self, request, step):
         user = request.user
         if step == 'setup':
             secret = otp.new_secret()

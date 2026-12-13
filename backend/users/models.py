@@ -212,3 +212,6 @@ class FacilityApplication(models.Model):
         verbose_name = "Demande d'adhésion"
         verbose_name_plural = "Demandes d'adhésion"
         ordering = ['-created_at']
+
+    def __str__(self):
+        return f"{self.name} ({self.get_status_display()})"

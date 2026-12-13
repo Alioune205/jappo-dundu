@@ -99,8 +99,12 @@ class BloodShortageTrainer:
             )
         return df
 
-    def train(self, df=None):
-        """Entraîne et évalue le modèle ; retourne les métriques de test."""
+    def train(self, df=None, final=True):
+        """Entraîne et évalue le modèle ; retourne les métriques de test.
+
+        ``final=False`` s'arrête après l'évaluation : rien n'est ré-entraîné
+        ni enregistrable (commande ``evaluate_model``).
+        """
         if df is None:
             df = self.load_data_from_db()
 
@@ -146,7 +150,7 @@ class BloodShortageTrainer:
         # Modèle final : tout l'historique, pour exploiter les données récentes.
         # La marge conformelle, mesurée avec des modèles entraînés sur moins de
         # données, est conservée : elle est légèrement prudente.
-        self.models = self._fit(rows)
+        self.models = self._fit(rows) if final else None
         self.data_end_date = end.date()
         self.metrics.update({
             'training_samples': int(len(rows)),
@@ -196,6 +200,7 @@ class BloodShortageTrainer:
 
     def _evaluate(self, models, test_rows, interval_adjustment):
         critical_days, warning_days = risk.thresholds()
+        prudence = risk.prudence()
         actual = test_rows['target_units'].to_numpy()
         persistence = test_rows['units_available'].to_numpy()
         demand = test_rows['daily_demand'].to_numpy()
@@ -211,10 +216,14 @@ class BloodShortageTrainer:
         mae = mean_absolute_error(actual, point)
         baseline_mae = mean_absolute_error(actual, persistence)
         actual_risk = risk.classify(actual, demand, critical_days, warning_days)
-        predicted_risk = risk.classify(point, demand, critical_days, warning_days)
+        # Même règle qu'en production : niveau fixé sur la prévision prudente.
+        predicted_risk = risk.classify(
+            risk.decision_units(point, lower, prudence), demand, critical_days, warning_days
+        )
         baseline_risk = risk.classify(persistence, demand, critical_days, warning_days)
         actual_critical = actual_risk == risk.CRITICAL
         predicted_critical = predicted_risk == risk.CRITICAL
+        baseline_critical = baseline_risk == risk.CRITICAL
 
         by_horizon = {}
         for label, (low, high) in HORIZON_BUCKETS.items():
@@ -250,7 +259,9 @@ class BloodShortageTrainer:
                 baseline_risk[actual_critical] != risk.NORMAL
             ),
             'critical_precision': _share(actual_risk[predicted_critical] != risk.NORMAL),
+            'baseline_critical_precision': _share(actual_risk[baseline_critical] != risk.NORMAL),
             'thresholds_days': {'critical': critical_days, 'warning': warning_days},
+            'risk_prudence': prudence,
             'by_horizon': by_horizon,
         }
 

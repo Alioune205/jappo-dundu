@@ -5,12 +5,18 @@ Usage :
     python manage.py generate_training_data
     python manage.py generate_training_data --days 365 --seed 7
     python manage.py generate_training_data --clear
+    python manage.py generate_training_data --end-date 2026-12-01   # jeu figé
+
+Le calendrier (Ramadan, Tabaski, hivernage...) dépend des dates : à graine
+égale, seul un historique arrêté à la même date redonne les mêmes données.
 
 ``--clear`` ne supprime que les données simulées : les données importées
 ou saisies ne sont jamais touchées.
 
 Auteur : El Hadji Massogui Diop
 """
+
+from datetime import date
 
 from django.core.management.base import BaseCommand, CommandError
 
@@ -35,6 +41,12 @@ class Command(BaseCommand):
             help="Graine aléatoire pour la reproductibilité (défaut : 42).",
         )
         parser.add_argument(
+            '--end-date',
+            type=date.fromisoformat,
+            default=None,
+            help="Dernier jour simulé, AAAA-MM-JJ (défaut : aujourd'hui).",
+        )
+        parser.add_argument(
             '--clear',
             action='store_true',
             help="Supprimer d'abord les données simulées existantes.",
@@ -54,7 +66,7 @@ class Command(BaseCommand):
             ))
 
         generator = BloodDataGenerator(seed=options['seed'])
-        df = generator.generate(days=days)
+        df = generator.generate(end_date=options['end_date'], days=days)
         self.stdout.write(
             f"  Simulation : {len(df)} lignes, "
             f"{df['center_name'].nunique()} centres, "

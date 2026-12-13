@@ -64,7 +64,7 @@ Le stock réel (page Banque de sang, commandes, SIH) fait foi. Chaque mouvement 
 
 ## 👥 Équipe & Répartition des Tâches (Dispatching)
 
-> Ce projet est réalisé par 4 étudiants de l'ISEPD (Filière Analyse de Performance Digitale).
+> Ce projet est réalisé par 4 étudiants de l'ISEP Amadou Trawaré (ISEPAT), filière Analyse de Performance Digitale.
 > **La règle d'or (API First) :** Le Backend définit le format des réponses (JSON). Le Web et le Mobile peuvent avancer avec de fausses données (mocks) en attendant que l'API soit terminée.
 
 ### 👑 & 📱 Pape Alioune Sene — Chef d'équipe & Mobile
@@ -90,7 +90,6 @@ Guides d'intégration de l'API : `backend/users/README.md`, `backend/sang/README
 - [x] Mettre en place le projet React (dans `/frontend`) et le routing.
 - [x] Créer les composants UI partagés (tableaux, boutons, formulaires avec Tailwind).
 - [x] Développer les modules web de gestion.
-- [x] Intégrer les cartes géographiques interactives (Leaflet) — retirées avec le module Ambulances.
 - [x] Développer le tableau de bord décisionnel (KPI, graphiques) et connecter les WebSockets.
 
 ### 🤖 El Hadji Massogui Diop — ML, DevOps & Sécurité

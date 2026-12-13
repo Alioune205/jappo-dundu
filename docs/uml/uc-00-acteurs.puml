@@ -11,9 +11,7 @@ actor "Administrateur général\n(super administrateur)" as ADM
 actor "Administrateur de domaine\n(responsable de structure)" as DOM
 actor "Gestionnaire\ndes lits" as GL
 actor "Gestionnaire du sang\n(hôpital ou CNTS)" as GS
-actor "Régulateur\nSAMU" as RS
 actor "Donneur /\ncitoyen" as DON
-actor "Ambulancier" as AMB
 actor "Système d'information\nhospitalier (SIH)" as SIH <<système>>
 
 U <|-- W
@@ -22,9 +20,7 @@ W <|-- ADM
 W <|-- DOM
 DOM <|-- GL
 DOM <|-- GS
-DOM <|-- RS
 M <|-- DON
-M <|-- AMB
 
 note bottom of SIH
   Acteur machine : authentifié

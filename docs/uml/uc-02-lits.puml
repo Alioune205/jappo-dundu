@@ -11,8 +11,7 @@ rectangle "Jappo Lits" {
   usecase "Ajuster et confirmer les\ncapacités d'un service" as UC4
   usecase "Réserver un lit\npour un patient entrant" as UC5
   usecase "Rechercher des lits libres\nà proximité" as UC6
-  usecase "Suivre les ambulances\nen route vers l'hôpital" as UC7
-  usecase "Accepter ou refuser\nune pré-alerte SAMU" as UC8
+  usecase "Recevoir les alertes de\nsaturation des services" as UC7
   usecase "Diffuser la mise à jour\nen temps réel" as RT
 }
 GL --> UC1
@@ -26,6 +25,5 @@ UC1 ..> AUTH : <<include>>
 UC2 ..> RT : <<include>>
 UC3 ..> RT : <<include>>
 UC4 ..> RT : <<include>>
-UC8 ..> UC7 : <<extend>>
 UC6 ..> UC5 : <<extend>>
 @enduml

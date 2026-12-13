@@ -7,6 +7,7 @@ du réseau. 503 si aucun fournisseur n'est configuré ou joignable : le site
 web répond alors avec son assistant local.
 """
 
+from drf_spectacular.utils import extend_schema, inline_serializer
 from rest_framework import serializers, status
 from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
@@ -34,6 +35,20 @@ class AskAssistantView(APIView):
     throttle_scope = 'assistant'
     throttle_classes = [ScopedRateThrottle]
 
+    @extend_schema(
+        summary="Poser une question à Jappo IA (administrateur général)",
+        request=QuestionSerializer,
+        responses={
+            200: inline_serializer(
+                'AssistantAnswer',
+                fields={
+                    'answer': serializers.CharField(),
+                    'provider': serializers.CharField(help_text="Fournisseur qui a répondu."),
+                },
+            ),
+            503: inline_serializer('AssistantUnavailable', fields={'detail': serializers.CharField()}),
+        },
+    )
     def post(self, request):
         serializer = QuestionSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)

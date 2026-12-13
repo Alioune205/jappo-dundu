@@ -7,7 +7,7 @@
  *
  * Responsable du domaine : Pape Alioune Sene (application mobile)
  */
-import { useEffect, useRef } from 'react'
+import { useEffect, useSyncExternalStore } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type {
   DonorInput,
@@ -23,7 +23,7 @@ import type {
 } from '@/types/api'
 import { toDonationDrive, type ApiBloodDrive } from '@/features/donor/content'
 import { api, ApiError } from './api'
-import { distanceKm, preciseCoords, type Coords } from './location'
+import { currentOrigin, moveOrigin, preciseCoords, subscribeOrigin, type Coords } from './location'
 
 export const QK = {
   donor: ['donor'] as const,
@@ -39,7 +39,7 @@ export const isMissingDonor = (error: unknown) => error instanceof ApiError && e
 
 /** Rafraîchissement de secours quand le flux temps réel est coupé. */
 const POLL_MS = 60_000
-/** Déplacement à partir duquel la liste est recalculée. */
+/** Déplacement à partir duquel les distances sont recalculées. */
 const MOVE_KM = 0.3
 
 export function useDonor() {
@@ -88,24 +88,31 @@ export function useUpdateDonor() {
 }
 
 /**
+ * Origine des distances, la même pour tous les écrans (voir `moveOrigin`) :
+ * position du téléphone si connue, sinon `null`. Quand elle change, les
+ * demandes proches sont rechargées une seule fois, quel que soit l'écran
+ * qui a reçu la nouvelle position.
+ */
+export function useSharedOrigin(coords: Coords | null) {
+  const client = useQueryClient()
+  useEffect(() => {
+    if (coords && moveOrigin(coords, MOVE_KM)) client.invalidateQueries({ queryKey: QK.nearby })
+  }, [coords, client])
+  return useSyncExternalStore(subscribeOrigin, currentOrigin, currentOrigin)
+}
+
+/**
  * Demandes compatibles autour du donneur, les plus proches d'abord.
- * Position du téléphone si connue, sinon celle du profil (côté serveur).
+ * Position commune du téléphone si connue, sinon celle du profil (côté serveur).
  */
 export function useNearby(coords: Coords | null, { enabled, live }: { enabled: boolean; live: boolean }) {
-  const coordsRef = useRef<Coords | null>(coords)
-  const query = useQuery({
+  useSharedOrigin(coords)
+  return useQuery({
     queryKey: QK.nearby,
-    queryFn: () => api.get<NearbyRequest[]>('/api/sang/requests/nearby/', { ...coordsRef.current }),
+    queryFn: () => api.get<NearbyRequest[]>('/api/sang/requests/nearby/', { ...currentOrigin() }),
     enabled,
     refetchInterval: live ? false : POLL_MS,
   })
-  const { refetch } = query
-  useEffect(() => {
-    const previous = coordsRef.current
-    coordsRef.current = coords
-    if (enabled && coords && (!previous || distanceKm(previous, coords) > MOVE_KM)) refetch()
-  }, [coords, enabled, refetch])
-  return query
 }
 
 /** Collectes à venir publiées par les centres (l'accueil les présente). */
@@ -187,7 +194,10 @@ const CENTERS_RADIUS_KM = 150
 /** Établissements autour d'un point, les plus proches d'abord (écran Centres). */
 export function useNearbyCenters(origin: Coords | null, facilityType: FacilityType | null) {
   return useQuery({
-    queryKey: [...QK.centers, facilityType ?? 'all', origin ? `${origin.latitude.toFixed(2)},${origin.longitude.toFixed(2)}` : 'none'],
+    // Même précision que la position envoyée (roundCoords, 3 décimales) : une clé plus
+    // grossière resservirait des distances calculées depuis une autre origine (profil
+    // puis GPS), et l'écran Centres ne donnerait pas les mêmes distances que l'accueil.
+    queryKey: [...QK.centers, facilityType ?? 'all', origin ? `${origin.latitude.toFixed(3)},${origin.longitude.toFixed(3)}` : 'none'],
     queryFn: () =>
       api.get<NearbyFacility[]>('/api/facilities/nearest/', {
         ...origin,

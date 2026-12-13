@@ -13,6 +13,8 @@ ENV/
 db.sqlite3
 *.db
 jappo_db
+# Base des tests de bout en bout (profil SQLite, npm run test:e2e:local)
+jappo_e2e.sqlite3*
 
 # Scripts de test manuels (numéros de téléphone réels)
 test_sms.py

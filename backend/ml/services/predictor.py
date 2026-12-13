@@ -104,7 +104,9 @@ class BloodShortagePredictor:
             persistence_horizon=bundle.get('persistence_horizon', 0),
         )
         demand = rows['daily_demand'].to_numpy()
-        levels = risk.classify(point, demand, critical_days, warning_days)
+        # Niveau et jours de stock sur la prévision prudente (voir risk.decision_units).
+        decision = risk.decision_units(point, lower, risk.prudence())
+        levels = risk.classify(decision, demand, critical_days, warning_days)
         confidence = risk.confidence(
             point, lower, upper, demand, levels, critical_days, warning_days
         )
@@ -118,14 +120,14 @@ class BloodShortagePredictor:
                 'predicted_units': round(float(p), 1),
                 'lower_bound': round(float(lo), 1),
                 'upper_bound': round(float(hi), 1),
-                'days_of_supply': round(float(p / d), 1),
+                'days_of_supply': round(float(u / d), 1),
                 'risk_level': str(level),
                 'confidence_score': round(float(c), 3),
                 'model_version': run.model_version,
             }
-            for center, region_code, group, target_date, p, lo, hi, d, level, c in zip(
+            for center, region_code, group, target_date, p, lo, hi, u, d, level, c in zip(
                 rows['center_name'], rows['region'], rows['blood_group'],
-                rows['target_date'], point, lower, upper, demand, levels, confidence,
+                rows['target_date'], point, lower, upper, decision, demand, levels, confidence,
                 strict=True,
             )
         ]

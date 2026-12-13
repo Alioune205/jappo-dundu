@@ -119,6 +119,9 @@ client et utilisable pour retrouver une erreur dans les journaux.
 - `python manage.py check --deploy` ne signale plus que `security.W021`
   (préchargement HSTS). Il est laissé désactivé volontairement, car
   l'inscription d'un domaine sur la liste des navigateurs est quasi irréversible.
+  Une fois le HTTPS confirmé sur le domaine et ses sous-domaines, passer
+  `SECURE_HSTS_PRELOAD=True` dans `.env`, puis inscrire le domaine sur
+  hstspreload.org.
   Si `EMAIL_HOST` est vide, il signale aussi `mail.E001` : aucun e-mail n'est
   alors envoyé (ni écrit dans les journaux, qui contiendraient les codes de
   réinitialisation). Renseigner les variables `EMAIL_*`, et `SMS_BACKEND=orange`

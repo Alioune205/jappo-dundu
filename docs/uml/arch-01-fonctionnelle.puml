@@ -10,8 +10,8 @@ skinparam rectangle {
 }
 
 rectangle "1. Présentation (clients)" as P #E8F1FB {
-  component "Application web\nReact 19 + TypeScript\n(hôpitaux, CNTS, SAMU, admin)" as WEB #FFFFFF
-  component "Application mobile\nExpo / React Native\n(donneurs, ambulanciers)" as MOB #FFFFFF
+  component "Application web\nReact 19 + TypeScript\n(hôpitaux, CNTS, admin)" as WEB #FFFFFF
+  component "Application mobile\nExpo / React Native\n(donneurs)" as MOB #FFFFFF
   component "Logiciel hospitalier (SIH)\nappel machine à machine" as SIH #FFFFFF
 }
 
@@ -22,7 +22,7 @@ rectangle "2. Exposition" as X #FDF1E1 {
 rectangle "3. Application (Django 6, serveur ASGI Daphne)" as A #EAF5EC {
   component "API REST\nDjango REST Framework\n(sérialiseurs, validation)" as API #FFFFFF
   component "Sécurité\nJWT, rôles + périmètre,\nlimitation de débit, audit" as SEC #FFFFFF
-  component "Services métier\nsang · lits · ambulances\ngéolocalisation" as SRV #FFFFFF
+  component "Services métier\nsang · lits\ngéolocalisation" as SRV #FFFFFF
   component "Prévision des pénuries\nscikit-learn\n(HistGradientBoosting)" as ML #FFFFFF
   component "Temps réel\nDjango Channels\n(WebSocket)" as CH #FFFFFF
 }
@@ -49,7 +49,7 @@ SRV --> DB : SQL et requêtes spatiales
 ML --> DB : historique et prédictions
 SRV --> CH : événement après validation
 CH <--> R : publication / abonnement
-SRV --> PUSH : alertes donneurs, missions
+SRV --> PUSH : alertes donneurs
 SRV --> SMS : repli sans Internet
 WEB <.. CH : mise à jour en direct
 MOB <.. CH : mise à jour en direct

@@ -3,10 +3,10 @@ Permissions DRF basées sur les rôles pour Jappo Dundu.
 
 Usage dans une vue d'un autre module :
 
-    from security.permissions import IsAdminOrHospitalStaff
+    from security.permissions import ManagesBlood
 
     class MaVue(APIView):
-        permission_classes = [IsAdminOrHospitalStaff]
+        permission_classes = [ManagesBlood]
 
 Pour une combinaison de rôles non prévue ci-dessous :
 
@@ -48,19 +48,6 @@ class HasAnyRole(BasePermission):
         return user_has_role(request.user, *self.allowed_roles)
 
 
-class SupervisionReadOnly(BasePermission):
-    """Refuse en 403 les opérations métier de l'administrateur général (lecture permise).
-
-    À combiner avec la permission de rôle d'une vue métier ouverte en lecture
-    à l'administrateur général.
-    """
-
-    message = SUPERVISION_MESSAGE
-
-    def has_permission(self, request, view):
-        return not supervision_blocks(request)
-
-
 class NotSupervisor(BasePermission):
     """Refuse en 403 à l'administrateur général, quelle que soit la méthode.
 
@@ -99,46 +86,6 @@ class IsAdmin(HasAnyRole):
     message = "Accès réservé aux administrateurs."
 
 
-class IsHospitalStaff(HasAnyRole):
-    """Accès réservé au personnel hospitalier."""
-
-    allowed_roles = frozenset({Role.HOSPITAL_STAFF})
-    message = "Accès réservé au personnel hospitalier."
-
-
-class IsDonor(HasAnyRole):
-    """Accès réservé aux donneurs de sang inscrits."""
-
-    allowed_roles = frozenset({Role.DONOR})
-    message = "Accès réservé aux donneurs."
-
-
-class IsAdminOrHospitalStaff(HasAnyRole):
-    """Accès autorisé pour les admins et le personnel hospitalier."""
-
-    allowed_roles = frozenset({Role.ADMIN, Role.HOSPITAL_STAFF})
-    message = "Accès réservé aux administrateurs ou au personnel hospitalier."
-
-
-class IsOwnerOrAdmin(BasePermission):
-    """Accès autorisé au propriétaire de l'objet ou à un administrateur.
-
-    L'objet doit exposer un attribut ``user`` ou ``owner`` pointant vers
-    l'utilisateur propriétaire.
-    """
-
-    message = "Vous ne pouvez accéder qu'à vos propres données."
-
-    def has_permission(self, request, view):
-        return bool(request.user and request.user.is_authenticated)
-
-    def has_object_permission(self, request, view, obj):
-        if user_has_role(request.user, Role.ADMIN):
-            return True
-        owner = getattr(obj, 'user', None) or getattr(obj, 'owner', None)
-        return owner is not None and owner == request.user
-
-
 class ManagesBeds(HasAnyRole):
     """Domaine des lits : opéré par ses administrateurs, consulté par l'administrateur général."""
 
@@ -152,11 +99,4 @@ class ManagesBlood(HasAnyRole):
 
     allowed_roles = DOMAIN_VIEW_ROLES[Domain.BLOOD]
     supervision_read_only = True
-    message = "Accès réservé aux administrateurs du sang."
-
-
-class ViewsBlood(HasAnyRole):
-    """Consultation et calculs du domaine du sang (ex. prédiction à la demande, sans écriture)."""
-
-    allowed_roles = DOMAIN_VIEW_ROLES[Domain.BLOOD]
     message = "Accès réservé aux administrateurs du sang."

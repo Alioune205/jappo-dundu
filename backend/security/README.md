@@ -76,7 +76,7 @@ class DemandeSangViewSet(viewsets.ModelViewSet):
 
 Sans objet rattaché à un établissement : `ManagesBeds`, `ManagesBlood`
 (rôles du domaine, `security.roles.DOMAIN_ROLES`). Autres classes :
-`IsAdmin`, `IsDonor`, `IsOwnerOrAdmin`, et
+`IsAdmin`, `NotSupervisor` (opérateurs seulement, même en lecture), et
 `role_permission(...)` pour toute autre combinaison. Dans du code métier :
 `security.roles.manages(user, Domain.BEDS)` ou `user_has_role(user, Role.DONOR)`.
 

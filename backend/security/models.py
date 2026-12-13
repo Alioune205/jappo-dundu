@@ -63,6 +63,9 @@ class EmergencyAccess(models.Model):
     def is_active(self):
         return self.revoked_at is None and self.expires_at > timezone.now()
 
+    def __str__(self):
+        return f"Accès d'urgence de {self.user} à {self.facility} ({self.domain})"
+
 
 class TwoFactor(models.Model):
     """Double authentification d'un compte (application d'authentification, TOTP)."""
@@ -79,3 +82,6 @@ class TwoFactor(models.Model):
     @property
     def enabled(self):
         return self.confirmed_at is not None
+
+    def __str__(self):
+        return f"Double authentification de {self.user}"

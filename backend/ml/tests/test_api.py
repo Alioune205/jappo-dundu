@@ -372,7 +372,9 @@ class ListingTests(MLAPITestCase):
         )
         self.assertEqual(response_add.status_code, 200)
         self.assertEqual(response_add.data['record']['units_available'], 23)
-        self.assertEqual(response_add.data['record']['units_donated'], 8)
+        # Le relevé simulé du jour peut déjà compter des dons : on compare à l'avant.
+        donated_before = response_use.data['record']['units_donated']
+        self.assertEqual(response_add.data['record']['units_donated'], donated_before + 8)
 
     def test_stock_current_summary(self):
         response = self.client.get('/api/ml/stocks/current/?center=CNTS')

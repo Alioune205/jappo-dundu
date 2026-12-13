@@ -49,6 +49,9 @@ HOSPITAL_SCOPE_ROLES = DOMAIN_VIEW_ROLES[Domain.BEDS] | DOMAIN_VIEW_ROLES[Domain
 BED_ALERT_ROLES = DOMAIN_VIEW_ROLES[Domain.BEDS]
 # Alertes sang : donneurs (application mobile) et administrateurs du sang.
 BLOOD_ALERT_ROLES = DOMAIN_VIEW_ROLES[Domain.BLOOD] | {Role.DONOR}
+# Alertes de stock (prévisions ML, stock critique d'un centre) : données
+# internes des banques de sang, jamais transmises aux donneurs.
+BLOOD_STAFF_ALERT_ROLES = DOMAIN_VIEW_ROLES[Domain.BLOOD]
 # Alertes lits : hors administrateur général, elles ne sont remises que dans
 # la région de l'établissement du destinataire.
 REGIONAL_EVENTS = frozenset({'bed_alert'})
@@ -346,16 +349,20 @@ class AlertConsumer(BaseRealtimeConsumer):
     event_types = {
         'alert_message': 'alert',
         'blood_alert': 'blood_alert',
+        # Même type côté client : seul le public change.
+        'blood_staff_alert': 'blood_alert',
         'bed_alert': 'bed_alert',
     }
 
     restricted_events = {
         'bed_alert': BED_ALERT_ROLES,
         'blood_alert': BLOOD_ALERT_ROLES,
+        'blood_staff_alert': BLOOD_STAFF_ALERT_ROLES,
     }
 
     alert_message = BaseRealtimeConsumer.forward_event
     blood_alert = BaseRealtimeConsumer.forward_event
+    blood_staff_alert = BaseRealtimeConsumer.forward_event
     bed_alert = BaseRealtimeConsumer.forward_event
 
 

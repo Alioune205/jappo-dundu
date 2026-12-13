@@ -12,7 +12,15 @@ from .authentication import (
     JappoDunduTokenVerifyView,
     LogoutView,
 )
-from .views import AuditLogView, EmergencyAccessView, NetworkKpisView, SystemStatusView, TwoFactorView, health_check
+from .views import (
+    AuditLogView,
+    EmergencyAccessView,
+    NetworkKpisView,
+    SystemStatusView,
+    TwoFactorStepView,
+    TwoFactorView,
+    health_check,
+)
 
 app_name = 'security'
 
@@ -44,5 +52,5 @@ auth_urlpatterns = [
     ),
     path('logout/', LogoutView.as_view(), name='logout'),
     path('2fa/', TwoFactorView.as_view(), name='two-factor'),
-    path('2fa/<str:step>/', TwoFactorView.as_view(), name='two-factor-step'),
+    path('2fa/<str:step>/', TwoFactorStepView.as_view(), name='two-factor-step'),
 ]

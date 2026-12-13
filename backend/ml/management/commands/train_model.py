@@ -62,37 +62,42 @@ class Command(BaseCommand):
         except ValueError as exc:
             raise CommandError(str(exc)) from exc
 
-        self.stdout.write(self._report(metrics))
+        self.stdout.write(format_report(metrics))
         self.stdout.write(self.style.SUCCESS(
             f"  Modèle v{metadata.version} entraîné et activé "
             f"({metadata.model_file_path})."
         ))
 
-    @staticmethod
-    def _report(metrics):
-        def pct(value):
-            return 'n/a' if value is None else f"{100 * value:.1f} %"
 
-        lines = [
-            '',
-            f"  Période de test : à partir du {metrics['test_period_start']} "
-            f"({metrics['test_samples']} exemples)",
-            f"  MAE              : {metrics['mae']} poches "
-            f"(baseline persistance : {metrics['baseline_mae']})",
-            f"  Gain vs baseline : {pct(metrics['skill_vs_baseline'])}",
-            f"  RMSE / R²        : {metrics['rmse']} / {metrics['r2_score']}",
-            f"  Couverture P10-P90 (cible 80 %) : {pct(metrics['interval_coverage'])} "
-            f"(avant calibration : {pct(metrics['interval_coverage_uncalibrated'])})",
-            f"  Exactitude du niveau de risque : {pct(metrics['risk_accuracy'])} "
-            f"(baseline : {pct(metrics['baseline_risk_accuracy'])})",
-            f"  Pénuries détectées (rappel)    : {pct(metrics['critical_recall'])} "
-            f"(baseline : {pct(metrics['baseline_critical_recall'])})",
-            f"  Alertes critiques fondées      : {pct(metrics['critical_precision'])}",
-            '  Par horizon : MAE (baseline) | exactitude du risque (baseline)',
-        ]
-        lines += [
-            f"    {bucket:>5} j : {values['mae']} ({values['baseline_mae']}) | "
-            f"{pct(values['risk_accuracy'])} ({pct(values['baseline_risk_accuracy'])})"
-            for bucket, values in metrics['by_horizon'].items()
-        ]
-        return '\n'.join(lines) + '\n'
+def format_report(metrics):
+    """Métriques de test lisibles (train_model, evaluate_model)."""
+
+    def pct(value):
+        return 'n/a' if value is None else f"{100 * value:.1f} %"
+
+    lines = [
+        '',
+        f"  Période de test : à partir du {metrics['test_period_start']} "
+        f"({metrics['test_samples']} exemples)",
+        f"  MAE              : {metrics['mae']} poches "
+        f"(baseline persistance : {metrics['baseline_mae']})",
+        f"  Gain vs baseline : {pct(metrics['skill_vs_baseline'])}",
+        f"  RMSE / R²        : {metrics['rmse']} / {metrics['r2_score']}",
+        f"  Couverture P10-P90 (cible 80 %) : {pct(metrics['interval_coverage'])} "
+        f"(avant calibration : {pct(metrics['interval_coverage_uncalibrated'])})",
+        f"  Niveau de risque fixé sur la prévision prudente : "
+        f"{metrics.get('risk_prudence', 0)} (0 = centrale, 1 = P10)",
+        f"  Exactitude du niveau de risque : {pct(metrics['risk_accuracy'])} "
+        f"(baseline : {pct(metrics['baseline_risk_accuracy'])})",
+        f"  Pénuries détectées (rappel)    : {pct(metrics['critical_recall'])} "
+        f"(baseline : {pct(metrics['baseline_critical_recall'])})",
+        f"  Alertes critiques fondées      : {pct(metrics['critical_precision'])} "
+        f"(baseline : {pct(metrics.get('baseline_critical_precision'))})",
+        '  Par horizon : MAE (baseline) | exactitude du risque (baseline)',
+    ]
+    lines += [
+        f"    {bucket:>5} j : {values['mae']} ({values['baseline_mae']}) | "
+        f"{pct(values['risk_accuracy'])} ({pct(values['baseline_risk_accuracy'])})"
+        for bucket, values in metrics['by_horizon'].items()
+    ]
+    return '\n'.join(lines) + '\n'

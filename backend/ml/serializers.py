@@ -186,16 +186,3 @@ class BloodStockAdjustmentSerializer(serializers.Serializer):
     units = serializers.IntegerField(min_value=1)
     notes = serializers.CharField(max_length=255, required=False, allow_blank=True, default='')
 
-
-class BloodStockCurrentSummarySerializer(serializers.Serializer):
-    """Synthèse temps réel du stock par groupe pour un centre."""
-
-    center_name = serializers.CharField()
-    region = serializers.CharField()
-    region_display = serializers.CharField()
-    as_of_date = serializers.DateField()
-    total_units_available = serializers.IntegerField()
-    critical_groups = serializers.ListField(child=serializers.CharField())
-    warning_groups = serializers.ListField(child=serializers.CharField())
-    stocks = serializers.ListField(child=serializers.DictField())
-

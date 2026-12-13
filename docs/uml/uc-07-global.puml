@@ -9,9 +9,7 @@ skinparam ranksep 90
 actor "Administrateur\ngénéral" as ADM
 actor "Gestionnaire\ndes lits" as GL
 actor "Gestionnaire\ndu sang" as GS
-actor "Régulateur\nSAMU" as RS
 actor "Donneur /\ncitoyen" as DON
-actor "Ambulancier" as AMB
 actor "SIH" as SIH <<système>>
 
 rectangle "Jappo Dundu" {
@@ -26,10 +24,7 @@ rectangle "Jappo Dundu" {
   usecase "Confirmer un don" as B4
   usecase "Alerter les donneurs\ncompatibles proches" as B2
   usecase "Répondre à une alerte" as B3
-  usecase "Créer et réguler une mission" as A1
-  usecase "Affecter une ambulance" as A2
-  usecase "Déclencher une alerte SOS" as A4
-  usecase "Faire progresser la mission" as A3
+  usecase "Trouver un centre de don" as B7
 }
 
 ADM --> S1
@@ -42,19 +37,14 @@ GS --> B5
 GS --> B1
 GS --> B4
 GS --> B6
-RS --> A1
-RS --> A2
-RS --> L3
 
 B3 <-- DON
-A4 <-- DON
-A3 <-- AMB
+B7 <-- DON
 L1 <-- SIH
 B5 <-- SIH
 
 B1 ..> B2 : <<include>>
 B3 ..> B2 : <<extend>>
-A4 ..> A1 : <<include>>
 
 legend bottom
   Chaque cas d'un acteur humain inclut « S'authentifier » (jeton JWT ; code de double

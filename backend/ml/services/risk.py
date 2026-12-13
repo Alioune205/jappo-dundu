@@ -6,6 +6,11 @@ journalière des 30 derniers jours), comme le font les services de
 transfusion, et non en nombre absolu de poches : 10 poches, c'est une
 pénurie pour O+ à Dakar mais un stock confortable pour AB- à Kédougou.
 
+Le stock retenu pour fixer le niveau est une prévision prudente : une part
+``ML_RISK_PRUDENCE`` du chemin entre la prévision centrale et la borne basse
+P10 (voir ``decision_units``). Rater une pénurie coûte plus cher qu'une
+vigilance de trop.
+
 Auteur : El Hadji Massogui Diop
 """
 
@@ -32,6 +37,25 @@ def thresholds():
             "Il faut 0 < ML_SHORTAGE_CRITICAL_DAYS < ML_SHORTAGE_WARNING_DAYS."
         )
     return critical, warning
+
+
+def prudence():
+    """Part du chemin vers P10 retenue pour le niveau de risque (0 à 1)."""
+    value = float(settings.ML_RISK_PRUDENCE)
+    if not 0 <= value <= 1:
+        raise ValueError("ML_RISK_PRUDENCE doit être compris entre 0 et 1.")
+    return value
+
+
+def decision_units(point, lower, prudence_share):
+    """Stock retenu pour le niveau de risque : la prévision prudente.
+
+    0 : prévision centrale ; 1 : borne basse P10. Sur l'évaluation de
+    référence (``evaluate_model``), 0,25 fait passer les pénuries détectées
+    de 86 % à 94 % et garde 94 % d'alertes critiques fondées.
+    """
+    point = np.asarray(point, dtype=float)
+    return point - prudence_share * (point - np.asarray(lower, dtype=float))
 
 
 def classify(units, daily_demand, critical_days, warning_days):

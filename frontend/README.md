@@ -6,11 +6,10 @@ Application Web SPA (Single Page Application) haute performance dédiée aux ét
 
 ## 🛠️ Stack Technique
 
-- **Framework & Runtime** : [React 19](https://react.dev/) + [TypeScript 5.9](https://www.typescriptlang.org/) (mode strict)
-- **Bundler & Build Tool** : [Vite 6](https://vite.dev/) avec chunking automatique et lazy loading dynamique des routes
+- **Framework & Runtime** : [React 19](https://react.dev/) + [TypeScript 6](https://www.typescriptlang.org/) (mode strict)
+- **Bundler & Build Tool** : [Vite 8](https://vite.dev/) avec chunking automatique et lazy loading dynamique des routes
 - **Styles & Design System** : [Tailwind CSS v4](https://tailwindcss.com/) avec thème dark mode ultra-contrasté (`ink-950` à `ink-100`, accents `brand-500` bordeaux médical, surfaces en verre frosted glassmorphism)
-- **Cartographie Spatiale** : [Leaflet 1.9](https://leafletjs.com/) + [React-Leaflet 5](https://react-leaflet.js.org/) avec fond de carte CartoDB Dark Matter et marqueurs SVG animés
-- **Visualisations & Graphiques** : [Recharts 2.15](https://recharts.org/) pour les jauges de capacité hospitalière et prédictions de pénuries
+- **Visualisations & Graphiques** : [Recharts 3](https://recharts.org/) pour les jauges de capacité hospitalière et prédictions de pénuries
 - **Gestion d'État Serveur & Requêtes** : [@tanstack/react-query v5](https://tanstack.com/query/latest) avec invalidation de cache ciblée
 - **Temps Réel & WebSockets** : Django Channels (`/ws/alerts/` et `/ws/dashboard/`) avec reconnexion automatique exponentielle et synchronisation d'état
 - **Icônes** : [Lucide React](https://lucide.dev/)
@@ -89,17 +88,18 @@ rafraîchissements, mode dégradé), barrières d'erreur, et pages complètes
 (tableau de bord, lits, sang) avec l'API simulée.
 
 ### Tests de bout en bout (Playwright)
-Sur la vraie pile : Django/Daphne + PostgreSQL/PostGIS + Redis + Vite.
-Prérequis : conteneurs `db` et `redis` démarrés (`backend/docker-compose.yml`) et
-l'environnement Python du backend installé (`backend/venv`).
+Deux profils, avec l'environnement Python du backend installé (`backend/venv`) :
 
 ```bash
 npx playwright install chromium        # une fois (ou PLAYWRIGHT_CHANNEL=msedge / chrome)
-npm run test:e2e
+npm run test:e2e:local                 # SQLite + temps réel en mémoire : sans Docker
+npm run test:e2e                       # pile de production : PostgreSQL/PostGIS + Redis
 ```
-Playwright démarre lui-même un backend sur le port 8010 (`backend/scripts/e2e_server.py`)
-et Vite sur le port 3100. La base `jappo_e2e` est **recréée à chaque campagne** à partir
-des données de démonstration : la base de développement n'est jamais touchée.
+`test:e2e` demande les conteneurs `db` et `redis` démarrés (`backend/docker-compose.yml`).
+Playwright démarre lui-même un backend sur le port 8012 (`backend/scripts/e2e_server.py`,
+autre port : `E2E_BACKEND_PORT`) et Vite sur le port 3100. La base de test (`jappo_e2e`,
+ou le fichier `backend/jappo_e2e.sqlite3` en local) est **recréée à chaque campagne** à
+partir des données de démonstration : la base de développement n'est jamais touchée.
 
 Scénarios couverts (`e2e/coordination.spec.ts`) : connexion et flux temps réel par ticket
 (aucun JWT dans l'URL), admission dans un service visible en temps réel chez un second
@@ -129,7 +129,7 @@ Les fichiers statiques minifiés et découpés en chunks optimisés sont génér
    - Le JWT ne figure jamais dans l'URL : chaque (re)connexion échange le jeton d'accès contre un ticket à usage unique valable 30 s (`POST /api/realtime/ticket/`, puis `?ticket=…`).
    - Reconnexion automatique avec attente exponentielle (1 s → 30 s), arrêt définitif sur refus d'autorisation.
    - Flux coupé : l'en-tête l'indique (« Flux interrompu depuis HH:MM ») et les données affichées sont relues toutes les 30 s par l'API REST.
-   - Les événements reçus sont regroupés par fenêtre d'une seconde avant tout rechargement ; les positions GPS sont appliquées au cache sans requête.
+   - Les événements reçus sont regroupés par fenêtre d'une seconde avant tout rechargement.
 
 3. **Protection des Données Personnelles** :
    - Formatage conforme des coordonnées de donneurs et masquage selon les privilèges du rôle connecté (`hospital_staff` vs `admin`).

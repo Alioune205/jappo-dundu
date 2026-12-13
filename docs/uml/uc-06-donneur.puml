@@ -14,7 +14,6 @@ rectangle "Application mobile : espace donneur" {
   usecase "Présenter sa carte donneur\n(QR code)" as UC5
   usecase "Consulter l'historique\nde ses dons" as UC6
   usecase "Trouver les centres\nde don proches" as UC7
-  usecase "Déclencher une alerte SOS" as UC8
   usecase "Partager sa position" as GEO
 }
 DON --> REG
@@ -24,11 +23,9 @@ DON --> UC4
 DON --> UC5
 DON --> UC6
 DON --> UC7
-DON --> UC8
 UC1 ..> AUTH : <<include>>
 RESET ..> AUTH : <<extend>>
 UC3 ..> UC2 : <<extend>>
 UC2 ..> GEO : <<include>>
-UC8 ..> GEO : <<include>>
 UC7 ..> GEO : <<include>>
 @enduml

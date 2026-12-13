@@ -33,7 +33,7 @@ from rest_framework.response import Response
 from geo.serializers import NearbyQuerySerializer, parse_nearby_query
 from ml.constants import REGION_CODES, REGION_LABELS
 from security.permissions import role_permission
-from security.roles import DOMAIN_ROLES, DOMAIN_VIEW_ROLES, Domain, manages
+from security.roles import DOMAIN_VIEW_ROLES, Domain, manages
 from users.filters import boolean_param, capabilities_param, choice_param, int_param
 from users.serializers import HealthFacilitySummarySerializer
 from users.permissions import facility_for_write, facility_permission, in_scope, is_admin, scope_to_facility

@@ -1,6 +1,8 @@
 /**
  * Tests de bout en bout (Playwright) sur la vraie pile : Django/Daphne +
  * PostGIS + Redis + interface Vite. Voir README.md, « Tests de bout en bout ».
+ * `npm run test:e2e:local` : même scénarios sur SQLite, temps réel en mémoire,
+ * sans Docker.
  *
  * Le backend tourne sur une base dédiée, recréée à chaque campagne
  * (backend/scripts/e2e_server.py) : la base de développement n'est jamais touchée.
@@ -10,7 +12,10 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { defineConfig, devices } from '@playwright/test'
 
-const BACKEND_PORT = process.env.E2E_BACKEND_PORT ?? '8010'
+// 8010 est souvent pris par un autre projet local : port dédié.
+const BACKEND_PORT = process.env.E2E_BACKEND_PORT ?? '8012'
+// Profil local : choisi par E2E_DB=sqlite ou par le script npm « test:e2e:local ».
+const E2E_DB = process.env.E2E_DB ?? (process.env.npm_lifecycle_event === 'test:e2e:local' ? 'sqlite' : '')
 const FRONTEND_PORT = process.env.E2E_FRONTEND_PORT ?? '3100'
 
 const backendDir = fileURLToPath(new URL('../backend', import.meta.url))
@@ -50,7 +55,7 @@ export default defineConfig({
       command: `${python} scripts/e2e_server.py`,
       cwd: backendDir,
       url: `http://127.0.0.1:${BACKEND_PORT}/api/health/`,
-      env: { E2E_BACKEND_PORT: BACKEND_PORT },
+      env: { E2E_BACKEND_PORT: BACKEND_PORT, E2E_DB },
       timeout: 180_000,
       reuseExistingServer: !process.env.CI,
       stdout: 'pipe',

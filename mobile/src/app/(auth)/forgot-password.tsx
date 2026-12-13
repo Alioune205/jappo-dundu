@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { Pressable, StyleSheet, View, type TextInput, type TextInputInstance } from 'react-native'
+import { Pressable, StyleSheet, View, type TextInputInstance } from 'react-native'
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import * as Haptics from 'expo-haptics'
 import Animated, { FadeInRight, FadeOutLeft } from 'react-native-reanimated'

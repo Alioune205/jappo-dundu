@@ -4,7 +4,9 @@ Diffusion temps réel des résultats de prédiction.
 Après chaque exécution enregistrée :
 - le tableau de bord reçoit un ``prediction_update`` (synthèse des risques) ;
 - chaque région avec au moins une pénurie prévue reçoit un ``blood_alert``
-  listant, par centre et groupe sanguin, la première date critique.
+  listant, par centre et groupe sanguin, la première date critique. Ces
+  niveaux de stock sont internes : l'alerte part en ``blood_staff`` et
+  n'atteint que le personnel du sang, jamais les donneurs.
 
 Auteur : El Hadji Massogui Diop
 """
@@ -53,7 +55,7 @@ def notify_prediction_run(run):
 
     for region, items in critical_items_by_region(run.predictions).items():
         broadcast_alert(
-            'blood',
+            'blood_staff',
             {
                 'source': 'ml_prediction',
                 'severity': 'critical',

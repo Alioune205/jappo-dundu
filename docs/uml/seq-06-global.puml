@@ -11,7 +11,7 @@ end box
 box "Application (Django)" #F6EEE4
 participant "API REST\n(DRF, JWT)" as API
 participant "Contrôle d'accès\n(rôle + périmètre)" as SEC
-participant "Services métier\n(sang, lits, ambulances, ML)" as SRV
+participant "Services métier\n(sang, lits, ML)" as SRV
 participant "Channels" as CH
 end box
 box "Données" #EFE3D3

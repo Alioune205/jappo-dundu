@@ -22,7 +22,7 @@ from security.roles import Role
 from users.tests.factories import make_facility, make_user
 
 from .. import gamification, services
-from ..models import Badge, Donation, DonorBadge
+from ..models import Badge
 from .helpers import make_donor, make_request
 
 
@@ -240,7 +240,7 @@ class GamificationAPITests(TestCase):
         self.assertEqual(self.donor.earned_badges.count(), 0)
 
         # Confirmer le don
-        donation = services.confirm_donation(
+        services.confirm_donation(
             blood_req, donor_response.id, recorded_by=self.staff
         )
 

@@ -7,7 +7,7 @@ from django.test import TestCase, override_settings
 
 from lits.models import BedCapacity
 from security.roles import Role
-from sih.interop import dispatch_webhook, sign
+from sih.interop import _post, dispatch_webhook, sign
 from sih.models import HospitalApiKey, HospitalSyncLog, Webhook
 from users.tests.factories import api_client, make_facility, make_user
 
@@ -48,6 +48,17 @@ class InteropTests(TestCase):
         self.assertEqual(json.loads(body)['data'], {'order': 4})
         self.assertEqual(signature, sign('s3cret', body))
         self.assertEqual(Webhook.objects.get().last_status, 200)
+
+    def test_webhook_requires_https(self):
+        from django.core.exceptions import ValidationError
+
+        hook = Webhook(facility=self.hospital, url='http://sih.example/hook', secret='s3cret')
+        with self.assertRaises(ValidationError):
+            hook.full_clean()
+        # Enregistrée hors formulaire, une adresse non HTTPS n'est jamais appelée.
+        with mock.patch('urllib.request.urlopen') as urlopen:
+            self.assertEqual(_post('file:///etc/passwd', b'{}', 'x'), 0)
+        urlopen.assert_not_called()
 
     def test_sync_monitoring_flags_silent_facilities(self):
         key = HospitalApiKey.objects.create(facility=self.hospital, name='OpenMRS', key_prefix='jd_sih_ab', key_hash='x')

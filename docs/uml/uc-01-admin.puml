@@ -7,7 +7,7 @@ rectangle "Jappo Dundu : supervision nationale" {
   usecase "S'authentifier" as AUTH
   usecase "Saisir le code de double\nauthentification" as OTP
   usecase "Superviser le réseau national\nen temps réel" as UC1
-  usecase "Consulter la carte opérationnelle\n(structures, ambulances, missions)" as UC2
+  usecase "Consulter le rapport\nhebdomadaire du réseau" as UC2
   usecase "Gérer les établissements\n(créer, modifier, désactiver)" as UC3
   usecase "Gérer les comptes du personnel\net leurs rôles" as UC4
   usecase "Rattacher un compte\nà un établissement" as UC4b

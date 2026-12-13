@@ -23,7 +23,7 @@ from sang.stocks import set_stock
 from realtime.broadcast import broadcast_dashboard
 from users.exceptions import Conflict
 
-from .models import HospitalApiKey, HospitalSyncLog
+from .models import HospitalSyncLog
 
 logger = logging.getLogger('jappo_dundu.sih')
 

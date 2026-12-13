@@ -30,9 +30,12 @@ des 1 à 30 prochains jours. Chaque prévision comprend :
   les quantiles 10 % et 90 %.
 - **Persistance à très court terme** : jusqu'à 3 jours
   (`PERSISTENCE_HORIZON`), la prévision centrale est le stock actuel, car un
-  stock bouge peu en 1 à 3 jours et cette règle classe mieux le niveau de
-  risque que le modèle (84,3 % contre 82,2 %). L'intervalle reste celui des
-  modèles quantiles. Au-delà de 3 jours, le modèle est utilisé.
+  stock bouge peu en 1 à 3 jours et le modèle n'y fait pas mieux. L'intervalle
+  reste celui des modèles quantiles. Au-delà de 3 jours, le modèle est utilisé.
+- **Niveau de risque prudent** : le niveau (normal, vigilance, critique) est
+  fixé sur une prévision prudente, un quart du chemin entre la prévision
+  centrale et P10 (`ML_RISK_PRUDENCE = 0.25`, réglable de 0 à 1). Rater une
+  pénurie coûte plus cher qu'une vigilance de trop.
 - **Calibration conformelle** de l'intervalle (régression quantile
   conformalisée, CQR) : sur une période intermédiaire jamais vue à
   l'entraînement, on mesure la marge qui garantit que 80 % des valeurs réelles
@@ -42,34 +45,44 @@ des 1 à 30 prochains jours. Chaque prévision comprend :
   Le modèle est comparé à la baseline « le stock ne change pas » (persistance),
   puis ré-entraîné sur tout l'historique.
 
-## Performances (données simulées, 128 séries sur 2 ans, test à partir du 03/07/2026)
+## Performances de référence
+
+`python manage.py evaluate_model` refait l'évaluation à l'identique, sans rien
+écrire en base : simulation arrêtée au 1er décembre 2026, graine 42, 730 jours,
+152 séries (19 centres × 8 groupes), test à partir du 09/07/2026
+(119 317 exemples). `--end-date`, `--days`, `--seed` et `--from-db` changent
+les données évaluées.
 
 | Mesure | Modèle | Baseline persistance |
 |---|---|---|
-| Erreur absolue moyenne (poches) | **2,71** | 3,85 (−29,5 %) |
+| Erreur absolue moyenne (poches) | **2,75** | 3,75 (−26,7 %) |
 | … à 1–3 jours (persistance utilisée) | 1,29 | 1,29 |
-| … à 4–7 jours | **2,03** | 2,27 |
-| … à 15–30 jours | **3,28** | 5,11 |
-| Pénuries réelles signalées (rappel) | **85,8 %** | 84,9 % |
-| Alertes critiques fondées (précision) | 97,4 % | — |
-| Couverture de l'intervalle P10–P90 (cible 80 %) | **80,7 %** (74,4 % avant calibration) | — |
-| Niveau de risque exact | **65,5 %** | 64,8 % |
-| … à 1–3 jours | 84,3 % | 84,3 % |
-| … à 4–7 jours | 71,5 % | **72,8 %** |
-| … à 15–30 jours | **59,9 %** | 58,1 % |
+| … à 4–7 jours | **2,04** | 2,26 |
+| … à 8–14 jours | **2,64** | 3,24 |
+| … à 15–30 jours | **3,33** | 4,95 |
+| R² | 0,93 | — |
+| Couverture de l'intervalle P10–P90 (cible 80 %) | **80,7 %** (75,2 % avant calibration) | — |
+| Pénuries réelles signalées (rappel) | **94,0 %** | 86,0 % |
+| Alertes critiques fondées (précision) | **94,0 %** | 87,9 % |
+| Niveau de risque exact | 57,7 % | **61,1 %** |
+| … à 1–3 jours | 72,2 % | **83,2 %** |
+| … à 4–7 jours | 62,8 % | **70,9 %** |
+| … à 8–14 jours | 58,8 % | **62,7 %** |
+| … à 15–30 jours | 52,6 % | 52,7 % |
 
 Lecture : le modèle prévoit mieux le stock dès 4 jours, avec un gain qui
-grandit avec l'horizon, et détecte un peu plus de pénuries. Pour deviner la
-classe de risque exacte, il n'apporte presque rien jusqu'à une semaine : un
-stock varie peu sur quelques jours. D'où la persistance jusqu'à 3 jours, qui
-rend le système au moins aussi bon que la baseline à court terme. Ces chiffres
-portent sur des données simulées : il faut les recalculer sur l'historique
-réel du CNTS dès qu'il est disponible.
+grandit avec l'horizon. La règle prudente détecte 94 % des pénuries (86 % pour
+la persistance), avec plus d'alertes fondées. La contrepartie : des cas
+limites passent en vigilance, d'où une exactitude plus faible sur les trois
+niveaux. Avec la prévision centrale seule (`ML_RISK_PRUDENCE=0`), le rappel
+tombe à 86,2 % pour 96,7 % de précision. Ces chiffres portent sur des données
+simulées : il faut les recalculer sur l'historique réel du CNTS dès qu'il est
+disponible (`evaluate_model --from-db`).
 
 ## Données
 
 Faute d'historique réel, `generate_training_data` simule deux ans de stocks
-pour les 14 régions. Ses hypothèses sont documentées dans
+pour les 19 centres du catalogue (14 régions). Ses hypothèses sont documentées dans
 `services/data_generator.py` :
 - comptabilité cohérente : stock(j) = stock(j−1) + dons − utilisations − péremptions ;
 - hivernage, vacances scolaires et paludisme ;

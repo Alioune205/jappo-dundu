@@ -193,7 +193,8 @@ function Summary({ donor, donations }: { donor: DonorProfile; donations: number 
     : `Prochain don possible le ${formatDate(donor.next_eligible_date, { short: true })}`
   const detail = ready
     ? donor.last_donation_date
-      ? `Dernier don effectué le ${formatDate(donor.last_donation_date)}.`
+      ? // Même libellé que l'accueil et la carte : « déclaré » tant qu'aucun don n'est enregistré par un centre.
+        `Dernier don${donations ? '' : ' (déclaré)'} le ${formatDate(donor.last_donation_date)}.`
       : 'Aucun délai actif : vous êtes apte pour un premier don.'
     : `Dans ${days} jour${days! > 1 ? 's' : ''} : temps nécessaire pour reconstituer vos réserves sanguines.`
 

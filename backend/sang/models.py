@@ -680,3 +680,6 @@ class DonorCampaign(models.Model):
         verbose_name = "Campagne d'appel aux donneurs"
         verbose_name_plural = "Campagnes d'appel aux donneurs"
         ordering = ['-created_at']
+
+    def __str__(self):
+        return f"Campagne {self.blood_group} : {self.get_region_display()}"

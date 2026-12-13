@@ -347,6 +347,9 @@ SPECTACULAR_SETTINGS = {
         'BloodSupplyOrderStatusEnum': 'sang.models.BloodSupplyOrder.Status',
         'BadgeCategoryEnum': 'sang.models.Badge.Category',
         'BloodComponentEnum': 'sang.models.Component',
+        'AccountRoleEnum': 'users.serializers.ROLE_CHOICES',
+        # Auteur d'un échange avec Jappo IA (assistant/views.py), distinct du rôle des comptes.
+        'AssistantTurnRoleEnum': [('user', 'user'), ('assistant', 'assistant')],
         'BloodGroupEnum': 'ml.constants.BLOOD_GROUPS',
         'SyncStatusEnum': 'sih.models.HospitalSyncLog.Status',
         'FacilityApplicationStatusEnum': 'users.models.FacilityApplication.Status',
@@ -478,6 +481,9 @@ ML_MODEL_DIR = BASE_DIR / config('ML_MODEL_DIR', default='ml/trained_models')
 # Valeurs par défaut à valider avec le CNTS.
 ML_SHORTAGE_CRITICAL_DAYS = config('ML_SHORTAGE_CRITICAL_DAYS', default=2.0, cast=float)
 ML_SHORTAGE_WARNING_DAYS = config('ML_SHORTAGE_WARNING_DAYS', default=5.0, cast=float)
+# Niveau de risque fixé sur une prévision prudente : part du chemin entre la
+# prévision centrale (0) et la borne basse P10 (1). Voir ml/services/risk.py.
+ML_RISK_PRUDENCE = config('ML_RISK_PRUDENCE', default=0.25, cast=float)
 
 # Prédictions à la demande exécutées hors de la requête HTTP (ml/services/jobs.py).
 # False : exécution dans la requête (tests ; la réponse garde la même forme).

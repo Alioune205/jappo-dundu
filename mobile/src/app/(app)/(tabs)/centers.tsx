@@ -6,7 +6,7 @@ import { Icon, type IconName } from '@/components/ui/Icon'
 import { Text } from '@/components/ui/Text'
 import { callFacility, openDirections } from '@/features/alerts/format'
 import { formatDistance, useDeviceLocation, type Coords } from '@/lib/location'
-import { useDonor, useNearbyCenters } from '@/lib/queries'
+import { useDonor, useNearbyCenters, useSharedOrigin } from '@/lib/queries'
 import { fonts, motion, radius, space, useTheme } from '@/theme'
 import type { FacilityType, NearbyFacility } from '@/types/api'
 
@@ -42,8 +42,11 @@ export default function CentersScreen() {
   const location = useDeviceLocation()
   const [filter, setFilter] = useState<FacilityType | null>(null)
 
+  const device = useSharedOrigin(location.coords)
   const profileCoords = donor?.latitude != null && donor.longitude != null ? { latitude: donor.latitude, longitude: donor.longitude } : null
-  const origin = location.coords ?? profileCoords ?? (location.status === 'checking' ? null : DAKAR)
+  // Même origine que l'accueil et les alertes : position commune du téléphone,
+  // sinon celle du profil (celle que le serveur prend pour les demandes proches).
+  const origin = device ?? profileCoords ?? (location.status === 'checking' ? null : DAKAR)
   const usingFallback = origin === DAKAR
   const centers = useNearbyCenters(origin, filter)
   const list = centers.data ?? []

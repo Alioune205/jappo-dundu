@@ -9,7 +9,7 @@ participant "Interface web\n(React)" as WEB
 participant "API Django REST\n(Jappo Lits)" as API
 database "PostgreSQL" as DB
 participant "Channels\n+ Redis" as WS
-participant "Tableaux de bord\n(SAMU, admin)" as DASH
+participant "Tableaux de bord\n(gestionnaires, admin)" as DASH
 
 GL -> WEB : Clique « + » sur le service Réanimation
 WEB -> API : POST /api/lits/capacities/{id}/admit/

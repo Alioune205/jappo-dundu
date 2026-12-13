@@ -54,6 +54,34 @@ export function formatDistance(km: number | null | undefined) {
   return `${km < 10 ? km.toFixed(1).replace('.', ',') : Math.round(km)} km`
 }
 
+/**
+ * Origine commune des distances : l'accueil, les alertes et l'écran Centres
+ * mesurent tous depuis la même position. Elle ne change qu'après un vrai
+ * déplacement, pour ne pas recharger les listes à chaque sursaut du GPS.
+ * Sans elle, chaque écran gardait sa propre position et un même centre
+ * s'affichait à 3,8 km sur l'accueil et à 3,9 km dans Centres.
+ * En mémoire seulement : rien n'est écrit sur le téléphone.
+ */
+let sharedOrigin: Coords | null = null
+const originListeners = new Set<() => void>()
+
+export const currentOrigin = () => sharedOrigin
+
+export function subscribeOrigin(listener: () => void) {
+  originListeners.add(listener)
+  return () => {
+    originListeners.delete(listener)
+  }
+}
+
+/** Retient la nouvelle position si le téléphone a bougé de plus de `moveKm` ; vrai si l'origine a changé. */
+export function moveOrigin(coords: Coords, moveKm: number) {
+  if (sharedOrigin && distanceKm(sharedOrigin, coords) <= moveKm) return false
+  sharedOrigin = roundCoords(coords)
+  originListeners.forEach((listener) => listener())
+  return true
+}
+
 /** Refus définitif : seuls les réglages du téléphone peuvent le lever. */
 export function openSettings() {
   if (Platform.OS !== 'web') Linking.openSettings().catch(() => undefined)

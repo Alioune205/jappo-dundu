@@ -9,9 +9,8 @@ Auteur : Pape Alioune Sene
 
 import logging
 from django.db import transaction
-from django.utils import timezone
 
-from .models import Badge, Donation, DonorBadge
+from .models import Badge, DonorBadge
 
 logger = logging.getLogger('jappo_dundu.sang')
 

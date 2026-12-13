@@ -20,10 +20,16 @@ Responsable du domaine : **Pape Alioune Sene** (application mobile).
 
 ```bash
 cd mobile
-npm install
+npm ci                      # versions exactes du package-lock.json
 cp .env.example .env        # puis renseigner EXPO_PUBLIC_API_URL
 npx expo start              # QR code → Expo Go, ou touche « a » / « i » / « w »
 ```
+
+Le fichier `.npmrc` active `legacy-peer-deps` : sans lui, npm 11 refuse
+`npm ci`. Deux bibliothèques (react-native-worklets, react-native-drawer-layout)
+déclarent des dépendances « pairs » que le projet n'utilise pas. Après une mise
+à jour d'Expo, `npx expo install --check` doit répondre « Dependencies are up
+to date ».
 
 `EXPO_PUBLIC_API_URL` est l'adresse du backend **vue depuis le téléphone** :
 l'IP locale du PC (`http://192.168.1.20:8000`), `http://10.0.2.2:8000` depuis

@@ -15,7 +15,7 @@ import Animated, { FadeInDown } from 'react-native-reanimated'
 import { Button } from '@/components/ui/Button'
 import { Icon } from '@/components/ui/Icon'
 import { Text } from '@/components/ui/Text'
-import { CNTS, orderedBadges, projectDonations, TINT, type BadgeView } from '@/features/badges/badges'
+import { orderedBadges, projectDonations, TINT, type BadgeView } from '@/features/badges/badges'
 import { formatDate } from '@/lib/dates'
 import { useDonor, useGamification, useHistory } from '@/lib/queries'
 import { fonts, motion, radius, space, useTheme } from '@/theme'
@@ -411,7 +411,7 @@ function BadgeDetailModal({
   onClose: () => void
 }) {
   const { colors } = useTheme()
-  const { badge, icon, condition, status, progress } = view
+  const { badge, icon, condition, status } = view
   const unlocked = badge.unlocked
   const tint = TINT[badge.category]
   const tintColor = colors[tint]

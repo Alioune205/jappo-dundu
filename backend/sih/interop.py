@@ -132,6 +132,11 @@ def sign(secret, body):
 
 
 def _post(url, body, signature):
+    # Garde-fou si une adresse non HTTPS a été enregistrée hors formulaire
+    # (file://, http://...) : rien n'est envoyé.
+    if not url.lower().startswith('https://'):
+        logger.warning("Webhook %s ignoré : adresse non HTTPS.", url)
+        return 0
     request = urllib.request.Request(
         url,
         data=body,
@@ -139,7 +144,7 @@ def _post(url, body, signature):
         headers={'Content-Type': 'application/json', 'X-JappoDundu-Signature': f'sha256={signature}'},
     )
     try:
-        with urllib.request.urlopen(request, timeout=5) as response:
+        with urllib.request.urlopen(request, timeout=5) as response:  # nosec B310 : https:// vérifié ci-dessus
             return response.status
     except (urllib.error.URLError, TimeoutError, OSError) as exc:
         logger.warning("Webhook %s en échec : %s", url, exc)

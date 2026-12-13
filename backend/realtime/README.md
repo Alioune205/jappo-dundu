@@ -37,8 +37,10 @@ Périmètre (paramètres de l'URL) :
 Filtrage par rôle : les alertes `bed_alert` ne sont transmises qu'aux
 administrateurs des lits, et seulement si l'événement concerne la région de
 leur établissement (`admin` : toutes les régions) ; un donneur ne reçoit que
-les alertes sang et les alertes générales. Le filtre est appliqué côté serveur :
-le message n'atteint jamais l'appareil.
+les alertes sang et les alertes générales. Les alertes de stock (prévisions ML,
+stock critique d'un centre) sont diffusées en `blood_staff` : elles arrivent en
+`blood_alert` chez le personnel du sang et jamais chez les donneurs. Le filtre
+est appliqué côté serveur : le message n'atteint jamais l'appareil.
 
 Révocation : quand un administrateur change le rôle ou l'établissement d'un
 compte, ou le désactive, ses connexions ouvertes sont fermées avec le code

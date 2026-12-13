@@ -22,7 +22,6 @@ Jappo Dundu est une plateforme qui regroupe plusieurs services :
 
 - **Jappo Sang :** gestion des donneurs, des besoins et des stocks sanguins.
 - **Jappo Lits :** gestion des disponibilités et capacités hospitalières.
-- **Jappo Ambulances :** gestion des ambulances, de leur disponibilité et des interventions.
 
 Le projet possède déjà des dashboards fonctionnels.
 
@@ -198,22 +197,6 @@ Selon les données réellement disponibles :
 - Comparaisons entre établissements.
 
 Les informations doivent être compréhensibles rapidement, même dans un contexte opérationnel exigeant.
-
-## D. Dashboard Jappo Ambulances
-
-Le design doit faciliter le suivi des ressources ambulancières.
-
-Selon les données réellement disponibles :
-- Ambulances disponibles.
-- Ambulances en intervention.
-- Ambulances indisponibles.
-- Interventions récentes.
-- Demandes en attente.
-- Répartition géographique.
-- Évolution de l'activité.
-- Informations de suivi opérationnel.
-
-Les éléments critiques doivent être immédiatement identifiables.
 
 IMPORTANT : ne crée jamais de faux indicateurs. Si une donnée n'existe pas dans le backend, ne l'invente pas. Signale son absence et propose un emplacement uniquement si cela est pertinent.
 

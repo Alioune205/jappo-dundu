@@ -160,7 +160,10 @@ class PredictionResult(models.Model):
         null=True,
         blank=True,
         verbose_name="Jours de stock",
-        help_text="Stock prévu divisé par la consommation quotidienne moyenne.",
+        help_text=(
+            "Stock retenu pour le niveau de risque (prévision prudente) divisé "
+            "par la consommation quotidienne moyenne."
+        ),
     )
     risk_level = models.CharField(
         max_length=10,

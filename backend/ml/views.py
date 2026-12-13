@@ -27,13 +27,12 @@ from security.roles import Domain, Role, user_has_role
 from users.models import HealthFacility
 from users.permissions import in_scope, is_admin, regional_scope, user_facility
 
-from .constants import BLOOD_GROUPS, BLOOD_GROUP_CODES, REGIONS, REGION_CODES, REGION_LABELS
+from .constants import BLOOD_GROUPS, BLOOD_GROUP_CODES, REGION_CODES, REGION_LABELS
 from .actions import recommendations
 from .models import BloodStockRecord, MLModelMetadata, PredictionResult
 from .serializers import (
     BloodStockAdjustmentSerializer,
     BloodStockBatchSerializer,
-    BloodStockCurrentSummarySerializer,
     BloodStockRecordSerializer,
     BloodStockRecordWriteSerializer,
     MLModelMetadataSerializer,
@@ -376,8 +375,9 @@ def _broadcast_stock_update(record):
             },
         )
         if record.units_available <= 5:
+            # Stock interne d'un centre : personnel du sang seulement.
             broadcast_alert(
-                'blood',
+                'blood_staff',
                 {
                     'event': 'critical_shortage',
                     'center_name': record.center_name,
@@ -465,9 +465,6 @@ class BloodStockListCreateView(generics.ListCreateAPIView):
             output,
             status=status.HTTP_201_CREATED if created else status.HTTP_200_OK,
         )
-
-
-BloodStockListView = BloodStockListCreateView
 
 
 class BloodStockBatchView(APIView):

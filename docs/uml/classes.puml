@@ -150,56 +150,6 @@ package "Jappo Lits" #F1F6FC {
   }
 }
 
-package "Jappo Ambulances" #F0F8F4 {
-  class Ambulance {
-    plate_number : str
-    ambulance_type : str
-    status : str
-    latitude, longitude : float
-    location_updated_at : datetime
-  }
-  class Mission {
-    priority : str
-    status : str
-    description : str
-    pickup_address : str
-    pickup_latitude, pickup_longitude : float
-    source : str
-    destination_status : str
-    triage : json
-    eta_at : datetime
-    --
-    can_transition_to(statut) : bool
-    is_active() : bool
-    is_final() : bool
-  }
-  class Incident {
-    description : str
-    victims : int
-    region : str
-  }
-  class EmergencyProfile {
-    share_with_samu : bool
-    allergies : str
-    conditions : str
-    contacts : json
-  }
-  class LocationLink {
-    token : str
-    phone_number : str
-    expires_at : datetime
-    used_at : datetime
-  }
-  class ShiftCheck {
-    oxygen_ok : bool
-    equipment_ok : bool
-    fuel : str
-    crew_count : int
-    --
-    issues() : list
-  }
-}
-
 package "Prévision (apprentissage automatique)" #F7F2FB {
   class BloodStockRecord {
     center_name : str
@@ -321,17 +271,6 @@ DonorCampaign "0..*" -- "0..*" Donor : destinataires
 ' --- Lits
 HealthFacility "1" *-- "0..*" BedCapacity : services
 BedCapacity "1" *-- "0..*" BedReservation
-BedReservation "0..*" --> "0..1" Mission : pour
-
-' --- Ambulances
-HealthFacility "1" -- "0..*" Ambulance : flotte
-Ambulance "0..1" -- "0..1" User : conducteur
-Mission "0..*" --> "0..1" Ambulance : affectée à
-Mission "0..*" --> "0..1" HealthFacility : destination
-Mission "0..*" --> "0..1" Incident : fait partie de
-User "1" -- "0..1" EmergencyProfile : fiche d'urgence
-Mission "1" *-- "0..*" LocationLink
-Ambulance "1" *-- "0..*" ShiftCheck
 
 ' --- Sécurité, temps réel, intégration
 User "1" -- "0..1" TwoFactor

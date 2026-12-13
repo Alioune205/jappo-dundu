@@ -11,7 +11,6 @@ from .views import (
     BloodStockBatchView,
     BloodStockCurrentSummaryView,
     BloodStockListCreateView,
-    BloodStockListView,
     ModelInfoView,
     PredictionByRegionView,
     RecommendationsView,
