@@ -7,19 +7,29 @@ Donneur (application mobile) :
 - GET  /api/sang/donors/me/responses/           historique des réponses
 - GET  /api/sang/requests/nearby/               demandes compatibles proches
 - POST /api/sang/requests/<id>/respond/         accepter / décliner / se désister
+- POST /api/sang/requests/<id>/on-my-way/       donneur engagé en route
+- GET  /api/sang/donors/me/gamification/        points, niveau, badges
+- GET  /api/sang/drives/                        collectes mobiles à venir
 
-Établissement (personnel hospitalier ; l'administrateur général consulte
-en lecture seule, ses écritures sont refusées en 403) :
-- /api/sang/requests/                           demandes de son établissement
+Établissement (administrateurs du sang, dans leur périmètre : leur
+établissement, ou toute leur région pour un CNTS/CTS ; l'administrateur
+général consulte en lecture seule, ses écritures sont refusées en 403) :
+- /api/sang/requests/                           demandes du périmètre
 - POST /api/sang/requests/<id>/cancel/
+- POST /api/sang/requests/<id>/alert-next-wave/ relance la vague suivante de donneurs
 - GET  /api/sang/requests/<id>/matches/         donneurs compatibles proches (anonymes)
 - GET  /api/sang/requests/<id>/responses/
+- POST /api/sang/requests/<id>/responses/<rid>/arrived/   donneur accueilli
 - POST /api/sang/requests/<id>/responses/<rid>/confirm/   don effectué
 - POST /api/sang/requests/<id>/responses/<rid>/no-show/   donneur absent
-- GET  /api/sang/donors/lookup/?phone_number=   retrouver un donneur
+- GET  /api/sang/donors/lookup/?card_code= | ?phone_number=   retrouver un donneur
 - /api/sang/donations/                          dons enregistrés
+- /api/sang/stocks/                             inventaire, poches proches, péremptions
+- /api/sang/orders/                             commandes de poches entre établissements
+- /api/sang/drives/ (écriture)                  collectes mobiles de son centre
+- POST /api/sang/campaigns/                     appel préventif aux donneurs de sa région
 
-Référentiel : GET /api/sang/compatibility/
+Référentiel : GET /api/sang/compatibility/, GET /api/sang/badges/
 
 Auteur : Ibrahima Khalilou Diallo
 """
@@ -303,7 +313,7 @@ class BloodRequestViewSet(
     """Demandes de sang.
 
     GET   /api/sang/requests/  ?status=open &blood_group=O- &urgency=critical
-                               &region=dakar &facility=3 (admin)
+                               &region=dakar &facility=3 (dans son périmètre)
     POST  /api/sang/requests/  {"blood_group", "units_needed", "urgency",
                                 "notes", "needed_by", "search_radius_km",
                                 "facility_id" (CNTS : un établissement de sa région)}
@@ -552,9 +562,9 @@ class DonationViewSet(
 ):
     """Dons enregistrés par l'établissement.
 
-    GET  /api/sang/donations/ ?donor=12 &facility=3 (admin)
+    GET  /api/sang/donations/ ?donor=12 &facility=3 (administrateur général)
     POST /api/sang/donations/ {"donor_id", "donated_on" (défaut : aujourd'hui),
-                               "facility_id" (admin uniquement)}
+                               "facility_id" (CNTS : un établissement de sa région)}
     """
 
     serializer_class = DonationSerializer
@@ -602,7 +612,7 @@ class BloodStockViewSet(mixins.ListModelMixin, mixins.CreateModelMixin, viewsets
 
     GET  /api/sang/stocks/ ?facility=3 &component=red_cells
     POST /api/sang/stocks/ {"blood_group", "component", "units_available",
-                            "units_expiring_soon", "facility_id" (admin, CNTS régional)}
+                            "units_expiring_soon", "facility_id" (CNTS : un établissement de sa région)}
          Inventaire : crée ou remplace la ligne.
     GET  /api/sang/stocks/nearby/ ?blood_group=O- &component=red_cells &units=2
          &radius_km=100 &facility=3   (poches compatibles autour de l'établissement)
@@ -674,7 +684,8 @@ class BloodSupplyOrderViewSet(
 
     GET  /api/sang/orders/ ?role=received|sent &open=true
     POST /api/sang/orders/ {"supplier_id", "blood_group", "component", "units",
-                            "urgency", "blood_request_id", "note", "requester_id" (admin)}
+                            "urgency", "blood_request_id", "note",
+                            "requester_id" (CNTS : un établissement de sa région)}
     POST /api/sang/orders/<id>/accept/   {"note"}   fournisseur
     POST /api/sang/orders/<id>/refuse/   {"note"}   fournisseur (motif obligatoire)
     POST /api/sang/orders/<id>/dispatch/ {"note"}   fournisseur : le stock baisse
