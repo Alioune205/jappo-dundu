@@ -1,8 +1,23 @@
 """
 API REST de l'application ML de Jappo Dundu.
 
-Toutes les routes sont réservées aux administrateurs et au personnel
-hospitalier (données d'approvisionnement sensibles).
+Données d'approvisionnement internes, réservées aux administrateurs du sang
+(``blood_manager``, ``hospital_staff``) dans leur périmètre (CNTS/CTS : sa
+région ; sinon son établissement) et à l'administrateur général en lecture
+seule (tout le pays ; ni calcul à la demande ni saisie de stock, 403). Les
+donneurs n'y ont pas accès.
+
+- GET  /api/ml/predictions/            prévisions à venir (filtres)
+- GET  /api/ml/predictions/summary/    risques par région
+- GET  /api/ml/recommendations/        actions proposées (14 prochains jours)
+- POST /api/ml/predict/                calcul à la demande, pour sa région (202)
+- GET  /api/ml/predict/<job_id>/       état du calcul
+- GET  /api/ml/model-info/             modèle actif et métriques
+- GET  /api/ml/stocks/                 historique des stocks (?latest=true)
+- GET  /api/ml/stocks/current/         synthèse par groupe d'un centre
+- POST /api/ml/stocks/ | batch/ | adjust/   saisie directe dans l'historique
+  (centres qui ne tiennent pas leur stock dans la plateforme ; sinon le
+  stock réel de la banque de sang fait foi)
 
 Auteur : El Hadji Massogui Diop
 """

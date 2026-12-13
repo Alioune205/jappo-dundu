@@ -90,8 +90,17 @@ pour les 19 centres du catalogue (14 régions). Ses hypothèses sont documentée
 - campagnes d'appel au don quand le stock est bas ;
 - péremption des poches.
 
-Chaque ligne indique sa source (`synthetic`, `import`, `manual`). Pour importer
-l'historique réel, utilisez un CSV UTF-8 (export Excel accepté) :
+Chaque ligne indique sa source : `synthetic` (simulation), `import` (fichier),
+`manual` (saisie directe), `sih` (logiciel hospitalier) ou `inventory`
+(stock réel de la banque de sang).
+
+**Le stock réel fait foi.** Chaque saisie ou expédition de globules rouges
+dans la banque de sang (`sang.BloodStock`) écrit le relevé du jour, et
+`predict_shortages` relève tout l'inventaire avant de prédire
+(`services/inventory.py`). Un relevé simulé du même jour est remplacé ; pour
+les autres sources, seul le stock disponible est recalé sur l'inventaire.
+
+Pour importer l'historique réel, utilisez un CSV UTF-8 (export Excel accepté) :
 
 ```
 center_name;region;blood_group;date;units_available;units_donated;units_used;units_expired
@@ -112,21 +121,47 @@ python manage.py generate_training_data [--days 730] [--clear]   # --clear ne su
 python manage.py import_stock_data stocks.csv [--dry-run]
 python manage.py train_model [--source import] [--model-version 1.0.0]
 python manage.py predict_shortages [--days-ahead 7] [--region dakar]
+python manage.py evaluate_model [--end-date 2026-12-01] [--seed 42] [--from-db]
 ```
 
 `train_model` affiche les métriques et active le nouveau modèle ; l'ancien reste
-dans le registre (admin Django) et peut être réactivé.
+dans le registre (admin Django) et peut être réactivé. `predict_shortages` est
+à planifier chaque jour (par exemple à 6 h), après la mise à jour des stocks.
 
-## API (rôles `admin` et `hospital_staff`)
+## Accès
+
+Les prévisions et les stocks sont des données d'approvisionnement internes :
+- **administrateur du sang** (`blood_manager`, ou `hospital_staff`, rôle
+  historique) : rattaché à un centre de transfusion (CNTS, CTS), il voit
+  **toute sa région** ; sinon, son établissement seulement. Il lance les
+  calculs à la demande, pour sa région uniquement ;
+- **administrateur général** (`admin`) : tout le pays, en lecture seule. Il
+  consulte les prévisions (celles du calcul planifié comprises) mais ne lance
+  pas de calcul et ne saisit pas de stock (403) ;
+- **donneurs** : aucun accès, ni aux prévisions ni aux alertes de stock.
+
+## API
 
 | Route | Description |
 |---|---|
-| `GET /api/ml/predictions/` | Prédictions à venir. Filtres : `region`, `blood_group`, `risk_level`, `center`, `include_past=true` (400 si une valeur est invalide) |
+| `GET /api/ml/predictions/` | Prédictions à venir du périmètre. Filtres : `region`, `blood_group`, `risk_level`, `center`, `include_past=true` (400 si une valeur est invalide) |
 | `GET /api/ml/predictions/summary/` | Nombre de risques par région, la plus critique en premier |
-| `POST /api/ml/predict/` | `{"region", "blood_group", "days_ahead"}` (tous facultatifs) ; limité à 30 appels par heure ; 503 si aucun modèle n'est actif. Répond **202** avec `job_id` et `status_url` : le calcul (plusieurs secondes) tourne en arrière-plan |
-| `GET /api/ml/predict/<job_id>/` | État de la tâche : `pending`, `running`, `succeeded` (avec `predictions_count`, `risk_summary`, `model_version`) ou `failed` (avec `message`). Visible par son auteur et les administrateurs ; conservé 1 h |
+| `GET /api/ml/recommendations/` | Actions proposées pour les risques des 14 prochains jours : raison (consommation et dons sur 30 jours), appel préventif aux donneurs (`POST /api/sang/campaigns/`), collecte, transfert depuis la région la mieux pourvue (`ml/actions.py`) |
+| `POST /api/ml/predict/` | Administrateur du sang : `{"region", "blood_group", "days_ahead"}` (tous facultatifs ; la région est toujours la sienne, 403 pour une autre) ; limité à 30 appels par heure ; 503 si aucun modèle n'est actif. Répond **202** avec `job_id` et `status_url` : le calcul (plusieurs secondes) tourne en arrière-plan |
+| `GET /api/ml/predict/<job_id>/` | État de la tâche : `pending`, `running`, `succeeded` (avec `predictions_count`, `risk_summary`, `model_version`) ou `failed` (avec `message`). Visible par son auteur et l'administrateur général ; conservé 1 h |
 | `GET /api/ml/model-info/` | Modèle actif et métriques détaillées |
-| `GET /api/ml/stocks/` | Historique des stocks (`days` de 1 à 365, `region`, `blood_group`, `center`) |
+| `GET /api/ml/stocks/` | Historique des stocks du périmètre (`days` de 1 à 365, `region`, `blood_group`, `center`) ; `latest=true` : dernier relevé de chaque centre et groupe sur la période (les centres ne relèvent pas tous le même jour) |
+| `GET /api/ml/stocks/current/` | Synthèse instantanée par groupe pour un centre (`center`) : total, groupes critiques et en vigilance |
+| `POST /api/ml/stocks/` | Saisie directe d'un relevé (source `manual`) : `blood_group`, `units_available`, `units_donated`, `units_used`, `units_expired`, `date`, `center_name` (son établissement, ou un établissement de sa région pour un CNTS) |
+| `POST /api/ml/stocks/batch/` | Même saisie pour plusieurs groupes à une date (`items`) |
+| `POST /api/ml/stocks/adjust/` | Ajustement du relevé du jour : `adjustment_type` (`add_donated`, `use`, `expire`, `set`), `units` |
+
+Les trois routes de saisie directe alimentent seulement l'historique ML ; le
+site web ne les utilise pas. Elles servent aux centres qui ne tiennent pas
+encore leur stock dans la plateforme. Pour un centre dont le stock est tenu
+dans la banque de sang, le stock réel fait foi : le relevé du jour est recalé
+sur l'inventaire à la prochaine saisie de stock ou au prochain
+`predict_shortages`.
 
 Pourquoi en arrière-plan : sous Daphne, les vues synchrones partagent un seul
 thread ; un calcul dans la requête gelait toute l'API (lits, sang). Les
@@ -135,4 +170,7 @@ réutilisée. `ML_PREDICT_ASYNC=False` exécute le calcul dans la requête (test
 
 Chaque prédiction enregistrée remplace la précédente pour le même périmètre, puis :
 - le tableau de bord reçoit un `prediction_update` ;
-- chaque région menacée reçoit un `blood_alert` (voir `realtime/README.md`).
+- chaque région menacée reçoit une alerte listant, par centre et groupe, la
+  première date critique. Elle part sur le canal interne `blood_staff` (reçue
+  comme `blood_alert`) et n'atteint que le personnel du sang et
+  l'administrateur général, jamais les donneurs (voir `realtime/README.md`).
