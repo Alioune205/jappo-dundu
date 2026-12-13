@@ -1,6 +1,6 @@
 # Jappo Dundu 🩸🏥
 
-> **Sujet du projet de fin d'études :** Conception et développement d’une plateforme intégrée de coordination des ressources sanitaires : disponibilité des lits hospitaliers, dons de sang et services ambulanciers.
+> **Sujet du projet de fin d'études :** Conception et développement d’une plateforme intégrée de coordination des ressources sanitaires : disponibilité des lits hospitaliers, dons de sang et prévision des pénuries.
 
 **Jappo Dundu** (« Soigner ensemble » en wolof) est une plateforme numérique intégrée de gestion des urgences médicales au Sénégal.
 Ce projet de fin d'études vise à interconnecter les établissements de santé, les centres de transfusion sanguine et les citoyens donneurs de sang pour réduire les délais de prise en charge et optimiser les ressources.
