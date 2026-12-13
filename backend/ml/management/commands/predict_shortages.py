@@ -15,6 +15,7 @@ Auteur : El Hadji Massogui Diop
 from django.core.management.base import BaseCommand, CommandError
 
 from ml.constants import BLOOD_GROUP_CODES, REGION_CODES
+from ml.services.inventory import snapshot_inventory
 from ml.services.predictor import MAX_DAYS_AHEAD, BloodShortagePredictor
 from ml.services.registry import ModelNotAvailableError
 
@@ -36,6 +37,12 @@ class Command(BaseCommand):
         days_ahead = options['days_ahead']
         if not 1 <= days_ahead <= MAX_DAYS_AHEAD:
             raise CommandError(f"--days-ahead doit être compris entre 1 et {MAX_DAYS_AHEAD}.")
+
+        # Relevé du jour tiré du stock réel : les prévisions partent des
+        # chiffres de la banque de sang, même un jour sans mouvement.
+        snapshots = snapshot_inventory()
+        if snapshots:
+            self.stdout.write(f"  {snapshots} relevé(s) du jour tiré(s) de l'inventaire réel.")
 
         try:
             run = BloodShortagePredictor().predict_and_save(

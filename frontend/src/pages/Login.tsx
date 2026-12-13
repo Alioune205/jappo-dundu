@@ -24,6 +24,7 @@ const DEMO_STYLE: Record<string, { icon: React.ElementType; text: string; soft: 
   admin: { icon: ShieldCheck, text: 'text-fg', soft: 'bg-raised' },
   'dr.diop': { icon: BedDouble, text: 'text-accent-blue', soft: 'bg-accent-blue/10' },
   'cnts.dakar': { icon: Droplets, text: 'text-accent-red', soft: 'bg-accent-red/10' },
+  'banque.principal': { icon: Droplets, text: 'text-accent-red', soft: 'bg-accent-red/10' },
 }
 
 const MODULES = [

@@ -11,7 +11,7 @@ import logging
 from datetime import timedelta
 
 from django.db import transaction
-from django.db.models import Count, Q
+from django.db.models import Count, OuterRef, Q, Subquery
 from django.urls import reverse
 from django.utils import timezone
 from drf_spectacular.utils import OpenApiParameter, extend_schema, inline_serializer
@@ -395,6 +395,9 @@ class BloodStockListCreateView(generics.ListCreateAPIView):
     """Historique récent des stocks et saisie unitaire d'un stock.
 
     GET /api/ml/stocks/ ?region=dakar &blood_group=O+ &center=CNTS &days=30
+        &latest=true : dernier relevé de chaque centre et groupe sur la période
+        (les centres ne relèvent pas tous le même jour : un total fait sur la
+        seule date la plus récente oublierait les autres).
     POST /api/ml/stocks/ { "blood_group": "O+", "units_available": 25, ... }
     """
 
@@ -408,10 +411,17 @@ class BloodStockListCreateView(generics.ListCreateAPIView):
     def get_queryset(self):
         params = self.request.query_params
         days = _int_param(params, 'days', 30, 1, MAX_STOCK_HISTORY_DAYS)
-        queryset = BloodStockRecord.objects.filter(
-            stock_scope(self.request.user),
-            date__gte=timezone.localdate() - timedelta(days=days),
-        )
+        since = timezone.localdate() - timedelta(days=days)
+        queryset = BloodStockRecord.objects.filter(stock_scope(self.request.user), date__gte=since)
+        if params.get('latest', '').lower() == 'true':
+            newest = (
+                BloodStockRecord.objects.filter(
+                    center_name=OuterRef('center_name'), blood_group=OuterRef('blood_group'), date__gte=since
+                )
+                .order_by('-date')
+                .values('date')[:1]
+            )
+            queryset = queryset.filter(date=Subquery(newest))
 
         region = _choice_param(params, 'region', REGION_CODES)
         if region:

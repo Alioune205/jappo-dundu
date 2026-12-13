@@ -30,6 +30,8 @@ class BloodStockRecord(models.Model):
         IMPORT = 'import', 'Import de fichier'
         MANUAL = 'manual', 'Saisie manuelle'
         SIH = 'sih', "Système d'Information Hospitalier (SIH)"
+        # Relevé tiré du stock réel de la banque de sang (ml/services/inventory.py).
+        INVENTORY = 'inventory', 'Inventaire de la banque de sang'
 
     center_name = models.CharField(
         max_length=200,

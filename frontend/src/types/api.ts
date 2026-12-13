@@ -342,6 +342,9 @@ export interface Prediction {
   model_version: string
 }
 
+/** Origine d'un relevé de l'historique de stock (backend : ml.BloodStockRecord.Source). */
+export type StockSource = 'synthetic' | 'import' | 'manual' | 'sih' | 'inventory'
+
 export interface BloodStockRecord {
   id: number
   center_name: string
@@ -354,7 +357,7 @@ export interface BloodStockRecord {
   units_donated: number
   units_used: number
   units_expired: number
-  source: 'synthetic' | 'import' | 'manual'
+  source: StockSource
 }
 
 export interface PredictionSummaryRow {
@@ -385,7 +388,7 @@ export interface ModelInfo {
   model: ModelMetadata
   /** Répartition de l'historique de stock par origine (simulation, import, saisie). */
   training_data?: {
-    records_by_source: Partial<Record<'synthetic' | 'import' | 'manual', number>>
+    records_by_source: Partial<Record<StockSource, number>>
     /** Part simulée (0 à 1) ; null sans historique. */
     synthetic_share: number | null
   }
@@ -423,7 +426,7 @@ export interface StockRecord {
   units_donated: number | null
   units_used: number | null
   units_expired: number | null
-  source: 'synthetic' | 'import' | 'manual'
+  source: StockSource
 }
 
 // ---------------------------------------------------------------- Supervision

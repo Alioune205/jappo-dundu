@@ -1,5 +1,5 @@
 /**
- * Comptes de démonstration (créés par backend/seed_demo_data.py).
+ * Comptes de démonstration (créés par `python manage.py setup_demo`, backend/users/demo.py).
  *
  * Ils ne sont compilés dans le bundle qu'en développement, ou si
  * VITE_SHOW_DEMO_ACCOUNTS=true est fixé au build (instance de démonstration).
@@ -21,6 +21,7 @@ export const DEMO_ACCOUNTS: DemoAccounts | null = SHOW_DEMO_ACCOUNTS
         { username: 'admin', label: 'Administrateur général' },
         { username: 'dr.diop', label: 'Admin. des lits' },
         { username: 'cnts.dakar', label: 'Admin. du sang (CNTS)' },
+        { username: 'banque.principal', label: 'Sang (hôpital)' },
       ],
     }
   : null

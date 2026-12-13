@@ -96,6 +96,18 @@ def _notify_stock(stock):
     transaction.on_commit(lambda: broadcast_dashboard('dashboard', payload, hospital_id=stock.facility_id))
 
 
+def _record_history(stock):
+    """Relevé du jour dans l'historique ML (tableaux de bord, prévisions).
+
+    Le stock réel fait foi : sans ce relevé, les tableaux de bord
+    afficheraient l'historique simulé alors que la banque de sang a bougé.
+    """
+    from ml.services.inventory import TRACKED_COMPONENT, record_inventory
+
+    if stock.component == TRACKED_COMPONENT:
+        record_inventory(stock.facility, stock.blood_group)
+
+
 # =============================================================
 # STOCK
 # =============================================================
@@ -115,6 +127,7 @@ def set_stock(facility, *, blood_group, component, units_available, units_expiri
     stock.units_expiring_soon = units_expiring_soon
     stock.updated_by = updated_by
     stock.save()
+    _record_history(stock)
     _notify_stock(stock)
     return stock
 
@@ -257,6 +270,7 @@ def dispatch_order(order, *, note='', updated_by=None):
     order.dispatched_at = now
     order.answer_note = note or order.answer_note
     order.save()
+    _record_history(stock)
     _notify_stock(stock)
     _notify_order(order, ORDER_UPDATED)
     return order

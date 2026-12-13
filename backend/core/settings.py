@@ -148,6 +148,18 @@ DATABASES = {
     }
 }
 
+# SQLite : un nom relatif (DB_NAME=jappo_db) désigne un fichier du dossier
+# backend/, quel que soit le dossier d'où la commande est lancée (sinon une
+# commande lancée ailleurs crée silencieusement une autre base, vide).
+_DB_NAME = str(DATABASES['default']['NAME'])
+if (
+    DB_ENGINE.endswith('sqlite3')
+    and _DB_NAME != ':memory:'
+    and not _DB_NAME.startswith('file:')
+    and not Path(_DB_NAME).is_absolute()
+):
+    DATABASES['default']['NAME'] = str(BASE_DIR / _DB_NAME)
+
 
 # =============================================================
 # PASSWORD VALIDATION

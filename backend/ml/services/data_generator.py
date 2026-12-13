@@ -34,10 +34,18 @@ from .senegal_calendar import event_flags
 logger = logging.getLogger('jappo_dundu.ml')
 
 # (centre, région, taille)
+# Dakar (phase pilote) : noms EXACTS des établissements de la plateforme
+# (users/demo.py). L'historique et les prévisions sont rattachés à un
+# établissement par son nom, comme pour les relevés du SIH : un administrateur
+# du sang de l'un de ces hôpitaux voit ainsi les séries de sa banque de sang.
+# Autres régions : centres régionaux de transfusion du réseau du CNTS.
 CENTER_CATALOG = (
-    ('CNTS Dakar', 'dakar', 'large'),
+    ('Centre National de Transfusion Sanguine (CNTS)', 'dakar', 'large'),
     ('Hôpital Principal de Dakar', 'dakar', 'large'),
-    ('Hôpital Aristide Le Dantec', 'dakar', 'large'),
+    ('Centre Hospitalier Universitaire de Fann', 'dakar', 'large'),
+    ('Hôpital Dalal Jamm', 'dakar', 'medium'),
+    ('Hôpital Général Idrissa Pouye', 'dakar', 'medium'),
+    ('Centre Hospitalier National de Pikine', 'dakar', 'medium'),
     ('CTS Thiès', 'thies', 'medium'),
     ('CTS Saint-Louis', 'saint_louis', 'medium'),
     ('CTS Kaolack', 'kaolack', 'medium'),

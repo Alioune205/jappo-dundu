@@ -31,8 +31,36 @@ Ce projet de fin d'études vise à interconnecter les établissements de santé,
 > 📖 **Documentation complète des profils et autorisations** : Consultez la matrice détaillée [ROLES_ET_ACCES.md](ROLES_ET_ACCES.md) pour les fiches des profils, la matrice CRUD complète et les identifiants de démonstration.
 
 Détail des règles techniques de sécurité : `backend/security/README.md`.
-Comptes de démonstration (`python seed_demo_data.py`, mot de passe `Password123!`) :
-`admin`, `dr.diop` (lits), `cnts.dakar` (sang), `awa.ndiaye` (donneur).
+### Démonstration en une commande
+
+```bash
+cd backend
+python manage.py setup_demo            # environ 5 minutes (historique et modèle ML compris)
+python manage.py setup_demo --skip-ml  # relance rapide : garde l'historique et le modèle
+```
+
+La commande enchaîne :
+- les migrations ;
+- les comptes, les établissements du pilote de Dakar, les lits et les demandes ;
+- 150 donneurs ;
+- l'historique de stock simulé (2 ans) et l'entraînement du modèle ;
+- le stock réel des banques de sang, aligné sur le dernier relevé ;
+- les collectes à venir ;
+- les prévisions à 7 jours.
+
+Elle est idempotente : la relancer remet la démonstration d'aplomb. Pour repartir d'une base vide en SQLite, supprimez le fichier `backend/jappo_db` (`DB_NAME`), puis relancez. `python seed_demo_data.py` ne crée que les comptes et les établissements.
+
+Comptes de démonstration (mot de passe `Password123!`) :
+
+| Compte | Rôle |
+|---|---|
+| `admin` | administrateur général (supervision nationale, lecture seule) |
+| `cnts.dakar` | administrateur du sang du CNTS |
+| `banque.principal` | administrateur du sang de l'Hôpital Principal (demandes, commandes de poches au CNTS) |
+| `dr.diop` | administrateur des lits de l'Hôpital Principal |
+| `awa.ndiaye` | donneuse (application mobile) |
+
+Le stock réel (page Banque de sang, commandes, SIH) fait foi. Chaque mouvement écrit le relevé du jour dans l'historique ML, et `predict_shortages` en prend un chaque matin : tableaux de bord et prévisions lisent les mêmes chiffres que la banque de sang.
 
 ## 👥 Équipe & Répartition des Tâches (Dispatching)
 

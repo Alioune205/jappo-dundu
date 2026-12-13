@@ -256,17 +256,20 @@ La sécurité de Jappo Dundu repose sur un modèle hybride rigoureux :
 
 Ces comptes sont générés automatiquement par la commande de seed :
 ```bash
-python seed_demo_data.py
+cd backend
+python manage.py setup_demo   # démonstration complète (donneurs, ML, stock, collectes)
+python seed_demo_data.py      # comptes et établissements seulement
 ```
 > **Mot de passe universel de démonstration** : `Password123!` (réinitialisé à chaque exécution).
 >
-> ⚠️ Le script refuse de s'exécuter lorsque `DEBUG=False`, car il crée un superutilisateur au mot de passe public. Sur une instance de démonstration assumée uniquement : `python seed_demo_data.py --allow-production`.
+> ⚠️ Les deux commandes refusent de s'exécuter lorsque `DEBUG=False`, car elles créent un superutilisateur au mot de passe public. Sur une instance de démonstration assumée uniquement : ajouter `--allow-production`.
 
 | Rôle | Identifiant (`username`) | Téléphone | Établissement de rattachement |
 | :--- | :--- | :--- | :--- |
 | **Administrateur Général** | `admin` | `+221770000001` | *National (Sans rattachement)* |
 | **Gestionnaire des Lits** | `dr.diop` | `+221771112233` | Hôpital Principal de Dakar |
 | **Gestionnaire du Sang** | `cnts.dakar` | `+221773334455` | Centre National de Transfusion Sanguine (CNTS) |
+| **Gestionnaire du Sang (hôpital)** | `banque.principal` | `+221775556677` | Hôpital Principal de Dakar (commande des poches au CNTS) |
 | **Donneur Citoyen** | `awa.ndiaye` | `+221778889900` | *Citoyen (Groupe O+, Dakar)* |
 
 > Le seed ne crée aucun compte `hospital_staff` (rôle historique).

@@ -14,6 +14,7 @@ from django.test import TestCase
 from django.utils import timezone
 
 from ml.models import BloodStockRecord
+from ml.services.data_generator import CENTER_CATALOG
 from ml.services.importer import ImportValidationError, normalize_region, read_stock_csv
 
 from .helpers import TemporaryModelDirMixin
@@ -125,7 +126,7 @@ class CommandTests(TemporaryModelDirMixin, TestCase):
         call_command('generate_training_data', '--days', '60', stdout=StringIO())
         call_command('generate_training_data', '--days', '60', '--clear', stdout=StringIO())
         self.assertEqual(BloodStockRecord.objects.filter(source='import').count(), 1)
-        self.assertEqual(BloodStockRecord.objects.filter(source='synthetic').count(), 16 * 8 * 61)
+        self.assertEqual(BloodStockRecord.objects.filter(source='synthetic').count(), len(CENTER_CATALOG) * 8 * 61)
 
     def test_generate_validates_days(self):
         with self.assertRaises(CommandError):
@@ -147,4 +148,4 @@ class CommandTests(TemporaryModelDirMixin, TestCase):
         self.assertIn('baseline', out.getvalue())
         out = StringIO()
         call_command('predict_shortages', '--days-ahead', '3', '--no-notify', stdout=out)
-        self.assertIn(f'{16 * 8 * 3} prédictions', out.getvalue())
+        self.assertIn(f'{len(CENTER_CATALOG) * 8 * 3} prédictions', out.getvalue())

@@ -11,6 +11,8 @@ import { groupLabel, plural } from './shared'
 
 /** Horizon des alertes de pénurie affichées sur l'accueil. */
 export const OUTLOOK_DAYS = 7
+/** Un centre sans relevé depuis plus longtemps sort des totaux. */
+const STOCK_WINDOW_DAYS = 30
 const DAY_MS = 86_400_000
 const RISK_RANK: Record<RiskLevel, number> = { CRITICAL: 0, WARNING: 1, NORMAL: 2 }
 
@@ -27,8 +29,10 @@ export const riskSignal = (risk: RiskLevel | null): Signal =>
 /**
  * Réserves par groupe sanguin et pénuries prévues, pour une région (le CNTS
  * couvre sa région) ou pour tout le réseau (`region` absent : administrateur
- * général). Le dernier relevé de stock fait foi ; les prévisions critiques ou
- * en vigilance dans les `OUTLOOK_DAYS` jours colorent chaque groupe.
+ * général). Le dernier relevé de chaque centre fait foi (`latest=true` : les
+ * centres ne relèvent pas tous le même jour, et le stock réel d'une banque de
+ * sang est relevé à chaque mouvement) ; les prévisions critiques ou en
+ * vigilance dans les `OUTLOOK_DAYS` jours colorent chaque groupe.
  */
 export function useStockOutlook(region: RegionCode | string | undefined, now: number, enabled = true) {
   const scope = region ?? 'all'
@@ -36,7 +40,11 @@ export function useStockOutlook(region: RegionCode | string | undefined, now: nu
   const { data: stocks = [], isPending: stocksPending } = useQuery<BloodStockRecord[]>({
     queryKey: [...QK.bloodStocks, scope],
     queryFn: async () =>
-      await fetchAllPages<BloodStockRecord>('/api/ml/stocks/', region ? { region, days: 1 } : { days: 1 }),
+      await fetchAllPages<BloodStockRecord>('/api/ml/stocks/', {
+        ...(region ? { region } : {}),
+        days: STOCK_WINDOW_DAYS,
+        latest: true,
+      }),
     enabled,
   })
 
@@ -63,7 +71,6 @@ export function useStockOutlook(region: RegionCode | string | undefined, now: nu
       BLOOD_GROUPS.map((g) => [g, { units: null, risk: null, riskDate: null, daysOfSupply: null }])
     )
     for (const s of stocks) {
-      if (s.date !== latestDate) continue
       const entry = byGroup.get(s.blood_group)
       if (entry) entry.units = (entry.units ?? 0) + s.units_available
     }
@@ -80,7 +87,7 @@ export function useStockOutlook(region: RegionCode | string | undefined, now: nu
       }
     }
     return byGroup
-  }, [stocks, risks, latestDate, horizon])
+  }, [stocks, risks, horizon])
 
   const hasStock = BLOOD_GROUPS.some((g) => outlook.get(g)?.units != null)
   const criticalGroups = BLOOD_GROUPS.filter((g) => outlook.get(g)?.risk === 'CRITICAL')

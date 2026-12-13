@@ -31,6 +31,9 @@ const URGENCY_RANK = { critical: 0, urgent: 1, normal: 2 } as const
  */
 export const BloodManagerDashboard: React.FC<{ facility: FacilitySummary }> = ({ facility }) => {
   const now = useNow()
+  // Un centre de transfusion suit toute sa région ; un hôpital, ses seules réserves
+  // (même règle que stock_scope côté serveur).
+  const regional = facility.facility_type === 'blood_bank'
 
   // 1. Demandes ouvertes (périmètre fixé par le serveur)
   const { data: requests = [], isPending: requestsPending } = useQuery<BloodRequest[]>({
@@ -39,7 +42,7 @@ export const BloodManagerDashboard: React.FC<{ facility: FacilitySummary }> = ({
       await fetchAllPages<BloodRequest>('/api/sang/requests/', { status: 'open' }),
   })
 
-  // 2. Réserves de la région et pénuries prévues
+  // 2. Réserves (région ou établissement) et pénuries prévues
   const stock = useStockOutlook(facility.region, now)
 
   useRealtimeRefresh([
@@ -121,7 +124,11 @@ export const BloodManagerDashboard: React.FC<{ facility: FacilitySummary }> = ({
           </>
         }
         title={facility.name}
-        description="Demandes en cours, réserves par groupe et pénuries prévues de votre région."
+        description={
+          regional
+            ? 'Demandes en cours, réserves par groupe et pénuries prévues de votre région.'
+            : 'Demandes en cours, réserves par groupe et pénuries prévues de votre établissement.'
+        }
         actions={
           <Link
             to="/blood"
@@ -214,7 +221,7 @@ export const BloodManagerDashboard: React.FC<{ facility: FacilitySummary }> = ({
       <div className="grid grid-cols-1 items-stretch gap-5 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1fr)]">
         <StockCard
           i={4}
-          scope="dans la région"
+          scope={regional ? 'dans la région' : 'dans l’établissement'}
           pending={stock.stocksPending}
           hasStock={stock.hasStock}
           capsules={capsules}
