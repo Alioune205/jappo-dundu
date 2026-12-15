@@ -100,3 +100,29 @@ peut aider jusqu'à trois malades. Merci !
 Les règles citées sont celles du CNTS appliquées par la plateforme
 (`backend/sang/eligibility.py`). Si elles changent, changez aussi ces textes
 et refaites les enregistrements concernés.
+
+## Assistant vocal (« Laaj ma ci wolof »)
+
+Écran ouvert par le bouton rond de l'accueil : quatre questions en images (Où
+donner ? Puis-je donner ? Me préparer, Alertes). « Puis-je donner ? » et
+« Alertes » réutilisent les phrases ci-dessus. Une question n'apparaît que si
+sa réponse est enregistrée : « Où donner ? » attend `centre_proche_autre`,
+« Me préparer » attend `assistant_preparation`.
+
+| Fichier | Texte wolof | Sens en français | Quand il est lu |
+|---|---|---|---|
+| `assistant_accueil` | Salaam aleekum ! Lan nga bëgg xam ? Waxal ak man ci wolof, walla bësal benn ci nataal yi. | Bonjour ! Que voulez-vous savoir ? Parlez-moi en wolof, ou touchez une des images. | Ouverture de l'assistant |
+| `centre_proche_fann` | Centre bi la gën a jege, mooy hôpital Fann. | Le centre le plus proche, c'est l'hôpital Fann. | Où donner ? |
+| `centre_proche_principal` | Centre bi la gën a jege, mooy hôpital Principal bu Dakar. | … l'Hôpital Principal de Dakar. | Où donner ? |
+| `centre_proche_dalal_jamm` | Centre bi la gën a jege, mooy hôpital Dalal Jamm, ca Guédiawaye. | … l'hôpital Dalal Jamm, à Guédiawaye. | Où donner ? |
+| `centre_proche_idrissa_pouye` | Centre bi la gën a jege, mooy hôpital Idrissa Pouye, CTO bu Grand Yoff. | … l'hôpital Idrissa Pouye, l'ex-CTO de Grand Yoff. | Où donner ? |
+| `centre_proche_pikine` | Centre bi la gën a jege, mooy hôpital Pikine. | … l'hôpital de Pikine. | Où donner ? |
+| `centre_proche_cnts` | Centre bi la gën a jege, mooy CNTS bi. | … le CNTS. | Où donner ? |
+| `centre_proche_autre` | Centre bi la gën a jege, mu ngi ci écran bi. | Le centre le plus proche est à l'écran. | Où donner ? (autre centre) |
+| `assistant_itineraire` | Bësal bouton bu xonq bi, dinañu la won yoon wi. | Appuyez sur le bouton rouge, on vous montrera le chemin. | Après le nom du centre |
+| `assistant_localisation` | Ngir ma wone la centre yi la gën a jege, dama soxla xam fi nga nekk. Bësal « Autoriser » ci écran bi. | Pour vous montrer les centres proches, j'ai besoin de savoir où vous êtes. Appuyez sur « Autoriser ». | Position inconnue |
+| `assistant_preparation` | Laata ngay joxe deret : lekkal bu baax, naanal ndox mu bari, te yóbbul sa carte d'identité. Ca centre ba, doktoor dina la seet laata ngay joxe. | Avant de donner : mangez bien, buvez beaucoup d'eau, prenez votre carte d'identité. Au centre, un médecin vous examinera. | Me préparer |
+| `assistant_aucune_alerte` | Léegi, amul alerte. Bu ñu soxlaa deret, dinañu la ko wax ci saa si. | Pas d'alerte pour l'instant. Si on a besoin de sang, on vous le dira tout de suite. | Alertes (aucune) |
+| `assistant_consentement` | Ngir ma dégg la, dinañu yónne sa baat ci sunu serveur, te far ko ci saa si. Bu la neexee, bësal bouton bu wert bi. | Pour vous comprendre, votre voix sera envoyée à notre serveur puis effacée aussitôt. Si vous êtes d'accord, appuyez sur le bouton vert. | Micro (étape 3) |
+| `assistant_pas_compris` | Baal ma, dégguma la bu baax. Waxaatal, walla bësal benn ci nataal yi. | Pardon, je ne vous ai pas bien compris. Répétez, ou touchez une des images. | Micro (étape 3) |
+| `assistant_indisponible` | Léegi, mënuma dégg sa baat. Bësal benn ci nataal yi. | Je ne peux pas entendre votre voix pour l'instant. Touchez une des images. | Micro (étape 3) |

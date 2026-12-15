@@ -49,6 +49,32 @@ export const ELIGIBILITY_CLIPS = [
 /** Explication de l'encadré d'aptitude (règles du don, comment y aller), lue après la phrase d'aptitude. */
 export const EXPLANATION_CLIP = 'explication_don'
 
+/**
+ * Assistant vocal : accueil, réponses et messages d'erreur. Le consentement,
+ * « pas compris » et « indisponible » serviront au micro (étape 3).
+ */
+export const ASSISTANT_CLIP = {
+  welcome: 'assistant_accueil',
+  consent: 'assistant_consentement',
+  notUnderstood: 'assistant_pas_compris',
+  unavailable: 'assistant_indisponible',
+  location: 'assistant_localisation',
+  itinerary: 'assistant_itineraire',
+  prepare: 'assistant_preparation',
+  noAlert: 'assistant_aucune_alerte',
+  otherCenter: 'centre_proche_autre',
+} as const
+
+/** « Le centre le plus proche est… » pour chaque établissement dont le nom est enregistré. */
+export const CENTER_CLIP = {
+  hopital_fann: 'centre_proche_fann',
+  hopital_principal: 'centre_proche_principal',
+  hopital_dalal_jamm: 'centre_proche_dalal_jamm',
+  hopital_idrissa_pouye: 'centre_proche_idrissa_pouye',
+  hopital_pikine: 'centre_proche_pikine',
+  cnts: 'centre_proche_cnts',
+} as const satisfies Record<FacilityClip, string>
+
 export type FacilityClip = (typeof FACILITY_CLIPS)[number]
 export type EligibilityClip = (typeof ELIGIBILITY_CLIPS)[number]
 export type ClipKey =
@@ -58,3 +84,5 @@ export type ClipKey =
   | typeof ACTION_CLIP
   | EligibilityClip
   | typeof EXPLANATION_CLIP
+  | (typeof ASSISTANT_CLIP)[keyof typeof ASSISTANT_CLIP]
+  | (typeof CENTER_CLIP)[FacilityClip]

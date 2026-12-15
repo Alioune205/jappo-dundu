@@ -23,7 +23,7 @@ import {
   URGENCY_CLIP,
 } from './keys'
 
-type Clips = Partial<Record<ClipKey, AudioSource>>
+export type Clips = Partial<Record<ClipKey, AudioSource>>
 
 /** Minuscules sans accents, pour reconnaître un nom d'établissement. */
 const normalize = (text: string) =>

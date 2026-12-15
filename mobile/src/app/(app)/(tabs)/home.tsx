@@ -23,6 +23,8 @@ import {
   WHY_DONATE,
   type DonationDrive,
 } from '@/features/donor/content'
+import { availableQuestions } from '@/features/assistant/answers'
+import { ASSISTANT_BUTTON_SIZE, AssistantButton } from '@/features/assistant/AssistantButton'
 import { recoveryProgress } from '@/features/history/timeline'
 import { eligibilityVoice } from '@/features/voice/messages'
 import { VoiceButton } from '@/features/voice/VoiceButton'
@@ -70,151 +72,156 @@ function Home({ donor }: { donor: DonorProfile }) {
     nearby.refetch()
     history.refetch()
   }
+  // Assistant vocal : bouton rond en bas à droite, dès qu'une question a sa voix.
+  const assistant = availableQuestions().length > 0
 
   return (
-    <ScrollView
-      style={{ backgroundColor: colors.canvas }}
-      contentContainerStyle={styles.content}
-      showsVerticalScrollIndicator={false}
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={colors.muted} />}
-    >
-      {/* En-tête : identité du donneur */}
-      <View style={[styles.hero, { backgroundColor: colors.brandSoft, paddingTop: insets.top + space.sm }]}>
-        <View style={styles.topBar}>
-          <IconButton icon="menu" label="Mon profil" onPress={() => router.navigate('/profile')} />
-          <IconButton icon="bell" label="Alertes" onPress={() => router.navigate('/alerts')} />
+    <View style={styles.flex}>
+      <ScrollView
+        style={{ backgroundColor: colors.canvas }}
+        contentContainerStyle={[styles.content, assistant && styles.contentWithAssistant]}
+        showsVerticalScrollIndicator={false}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={colors.muted} />}
+      >
+        {/* En-tête : identité du donneur */}
+        <View style={[styles.hero, { backgroundColor: colors.brandSoft, paddingTop: insets.top + space.sm }]}>
+          <View style={styles.topBar}>
+            <IconButton icon="menu" label="Mon profil" onPress={() => router.navigate('/profile')} />
+            <IconButton icon="bell" label="Alertes" onPress={() => router.navigate('/alerts')} />
+          </View>
+
+          <Animated.View entering={enter(0)} style={styles.identity}>
+            <Text variant="title" style={styles.center} numberOfLines={1} accessibilityRole="header">
+              {user?.full_name || user?.username}
+            </Text>
+            <Text variant="label" tone="brand" style={styles.center}>
+              Donneur{donor.is_available ? ' · disponible' : ''}
+            </Text>
+          </Animated.View>
+
+          <Animated.View entering={enter(1)} style={styles.statsRow}>
+            <Stat
+              icon="award"
+              value={String(donations).padStart(2, '0')}
+              label={donations > 1 ? 'dons enregistrés' : 'don enregistré'}
+              onPress={() => router.navigate('/badges')}
+              hint="Ouvre vos badges"
+            />
+            <View style={[styles.avatarRing, { borderColor: colors.surface, backgroundColor: colors.brand }]}>
+              <Text style={[styles.initials, { color: colors.onBrand }]}>{initials}</Text>
+              <View style={[styles.groupBubble, { backgroundColor: colors.surface, borderColor: colors.brandSoft }]}>
+                <Text style={[styles.groupText, { color: colors.brand }]}>{formatGroup(donor.blood_group)}</Text>
+              </View>
+            </View>
+            <Stat icon="calendar" value={lastDonation ? formatDate(lastDonation, { short: true }) : '—'} label={declaredOnly ? 'Dernier don (déclaré)' : 'Dernier don'} alignEnd />
+          </Animated.View>
         </View>
 
-        <Animated.View entering={enter(0)} style={styles.identity}>
-          <Text variant="title" style={styles.center} numberOfLines={1} accessibilityRole="header">
-            {user?.full_name || user?.username}
-          </Text>
-          <Text variant="label" tone="brand" style={styles.center}>
-            Donneur{donor.is_available ? ' · disponible' : ''}
-          </Text>
-        </Animated.View>
-
-        <Animated.View entering={enter(1)} style={styles.statsRow}>
-          <Stat
-            icon="award"
-            value={String(donations).padStart(2, '0')}
-            label={donations > 1 ? 'dons enregistrés' : 'don enregistré'}
-            onPress={() => router.navigate('/badges')}
-            hint="Ouvre vos badges"
-          />
-          <View style={[styles.avatarRing, { borderColor: colors.surface, backgroundColor: colors.brand }]}>
-            <Text style={[styles.initials, { color: colors.onBrand }]}>{initials}</Text>
-            <View style={[styles.groupBubble, { backgroundColor: colors.surface, borderColor: colors.brandSoft }]}>
-              <Text style={[styles.groupText, { color: colors.brand }]}>{formatGroup(donor.blood_group)}</Text>
+        <View style={styles.body}>
+          {/* Aptitude */}
+          <Animated.View entering={enter(2)} style={[styles.eligibility, { backgroundColor: colors.surface, borderColor: colors.line }]}>
+            <View style={[styles.eligibilityIcon, { backgroundColor: donor.is_eligible ? 'rgba(6, 118, 71, 0.12)' : colors.raised }]}>
+              <Icon name={donor.is_eligible ? 'check' : 'clock'} size={20} color={donor.is_eligible ? 'ok' : 'muted'} />
             </View>
-          </View>
-          <Stat icon="calendar" value={lastDonation ? formatDate(lastDonation, { short: true }) : '—'} label={declaredOnly ? 'Dernier don (déclaré)' : 'Dernier don'} alignEnd />
-        </Animated.View>
-      </View>
-
-      <View style={styles.body}>
-        {/* Aptitude */}
-        <Animated.View entering={enter(2)} style={[styles.eligibility, { backgroundColor: colors.surface, borderColor: colors.line }]}>
-          <View style={[styles.eligibilityIcon, { backgroundColor: donor.is_eligible ? 'rgba(6, 118, 71, 0.12)' : colors.raised }]}>
-            <Icon name={donor.is_eligible ? 'check' : 'clock'} size={20} color={donor.is_eligible ? 'ok' : 'muted'} />
-          </View>
-          <View style={styles.flex}>
-            <Text variant="bodyStrong">{donor.is_eligible ? 'Vous pouvez donner' : 'Votre corps récupère'}</Text>
-            <Text variant="caption" tone="muted">
-              {donor.is_eligible
-                ? `Votre don peut aider jusqu’à ${LIVES_PER_DONATION} patients.`
-                : donor.next_eligible_date
-                  ? `Prochain don possible le ${formatDate(donor.next_eligible_date)}.`
-                  : donor.ineligibility_reasons[0] ?? 'Don impossible pour le moment.'}
-            </Text>
-            {!donor.is_eligible && donor.next_eligible_date ? (
-              <View style={[styles.track, { backgroundColor: colors.raised }]}>
-                <View style={[styles.fill, { backgroundColor: colors.brand, width: `${Math.round(progress * 100)}%` }]} />
-              </View>
-            ) : null}
-          </View>
-          <VoiceButton id="eligibility" sources={eligibilityVoice(donor)} />
-        </Animated.View>
-
-        {/* Bannière visuelle campagne nationale */}
-        <Animated.View entering={enter(2.5)}>
-          <Pressable
-            onPress={() => router.navigate('/centers')}
-            accessibilityRole="button"
-            accessibilityLabel="Campagne nationale du don de sang. Trouver un centre de collecte"
-            style={({ pressed }) => [
-              styles.campaignCard,
-              { backgroundColor: colors.surface, borderColor: colors.line, opacity: pressed ? 0.95 : 1 },
-            ]}
-          >
-            <View style={styles.campaignImageWrapper}>
-              <Image source={HERO_DONATION} style={styles.campaignImage} resizeMode="cover" />
-              <View style={[styles.campaignBadge, { backgroundColor: colors.brand }]}>
-                <Text style={styles.campaignBadgeText}>CAMPAGNE NATIONALE · CNTS</Text>
-              </View>
+            <View style={styles.flex}>
+              <Text variant="bodyStrong">{donor.is_eligible ? 'Vous pouvez donner' : 'Votre corps récupère'}</Text>
+              <Text variant="caption" tone="muted">
+                {donor.is_eligible
+                  ? `Votre don peut aider jusqu’à ${LIVES_PER_DONATION} patients.`
+                  : donor.next_eligible_date
+                    ? `Prochain don possible le ${formatDate(donor.next_eligible_date)}.`
+                    : donor.ineligibility_reasons[0] ?? 'Don impossible pour le moment.'}
+              </Text>
+              {!donor.is_eligible && donor.next_eligible_date ? (
+                <View style={[styles.track, { backgroundColor: colors.raised }]}>
+                  <View style={[styles.fill, { backgroundColor: colors.brand, width: `${Math.round(progress * 100)}%` }]} />
+                </View>
+              ) : null}
             </View>
-            <View style={styles.campaignBody}>
-              <Text variant="heading">
-                Votre sang est une force vitale
-              </Text>
-              <Text variant="caption" tone="muted" style={styles.campaignDescription}>
-                Chaque don sauve jusqu’à 3 vies à Dakar et dans les régions. Les banques de sang de nos hôpitaux comptent sur votre solidarité.
-              </Text>
-              <View style={styles.campaignActionRow}>
-                <Text variant="label" tone="brand">
-                  Trouver un centre de collecte proche
+            <VoiceButton id="eligibility" sources={eligibilityVoice(donor)} />
+          </Animated.View>
+
+          {/* Bannière visuelle campagne nationale */}
+          <Animated.View entering={enter(2.5)}>
+            <Pressable
+              onPress={() => router.navigate('/centers')}
+              accessibilityRole="button"
+              accessibilityLabel="Campagne nationale du don de sang. Trouver un centre de collecte"
+              style={({ pressed }) => [
+                styles.campaignCard,
+                { backgroundColor: colors.surface, borderColor: colors.line, opacity: pressed ? 0.95 : 1 },
+              ]}
+            >
+              <View style={styles.campaignImageWrapper}>
+                <Image source={HERO_DONATION} style={styles.campaignImage} resizeMode="cover" />
+                <View style={[styles.campaignBadge, { backgroundColor: colors.brand }]}>
+                  <Text style={styles.campaignBadgeText}>CAMPAGNE NATIONALE · CNTS</Text>
+                </View>
+              </View>
+              <View style={styles.campaignBody}>
+                <Text variant="heading">
+                  Votre sang est une force vitale
                 </Text>
-                <Icon name="route" size={16} color="brand" />
-              </View>
-            </View>
-          </Pressable>
-        </Animated.View>
-
-        {/* Journées de don de sang organisées par le CNTS (défilement automatique & interactif) */}
-        <Animated.View entering={enter(3)}>
-          <DrivesCarousel />
-        </Animated.View>
-
-        {/* Pourquoi donner */}
-        <Animated.View entering={enter(4)} style={styles.section}>
-          <SectionTitle title="Pourquoi donner son sang ?" />
-
-          <View style={styles.why}>
-            {WHY_DONATE.map((item) => (
-              <View key={item.title} style={[styles.whyCard, { backgroundColor: colors.surface, borderColor: colors.line }]}>
-                <View style={[styles.whyIcon, { backgroundColor: colors.brandSoft }]}>
-                  <Icon name={item.icon} size={20} color="brand" />
-                </View>
-                <View style={styles.flex}>
-                  <Text variant="bodyStrong">{item.title}</Text>
-                  <Text variant="caption" tone="muted">
-                    {item.text}
+                <Text variant="caption" tone="muted" style={styles.campaignDescription}>
+                  Chaque don sauve jusqu’à 3 vies à Dakar et dans les régions. Les banques de sang de nos hôpitaux comptent sur votre solidarité.
+                </Text>
+                <View style={styles.campaignActionRow}>
+                  <Text variant="label" tone="brand">
+                    Trouver un centre de collecte proche
                   </Text>
+                  <Icon name="route" size={16} color="brand" />
                 </View>
+              </View>
+            </Pressable>
+          </Animated.View>
+
+          {/* Journées de don de sang organisées par le CNTS (défilement automatique & interactif) */}
+          <Animated.View entering={enter(3)}>
+            <DrivesCarousel />
+          </Animated.View>
+
+          {/* Pourquoi donner */}
+          <Animated.View entering={enter(4)} style={styles.section}>
+            <SectionTitle title="Pourquoi donner son sang ?" />
+
+            <View style={styles.why}>
+              {WHY_DONATE.map((item) => (
+                <View key={item.title} style={[styles.whyCard, { backgroundColor: colors.surface, borderColor: colors.line }]}>
+                  <View style={[styles.whyIcon, { backgroundColor: colors.brandSoft }]}>
+                    <Icon name={item.icon} size={20} color="brand" />
+                  </View>
+                  <View style={styles.flex}>
+                    <Text variant="bodyStrong">{item.title}</Text>
+                    <Text variant="caption" tone="muted">
+                      {item.text}
+                    </Text>
+                  </View>
+                </View>
+              ))}
+            </View>
+          </Animated.View>
+
+          {/* Conditions */}
+          <Animated.View entering={enter(5)} style={[styles.conditions, { backgroundColor: colors.brand }]}>
+            <Text variant="eyebrow" tone="onBrand" style={styles.dim}>
+              Qui peut donner ?
+            </Text>
+            {DONOR_CONDITIONS.map((condition) => (
+              <View key={condition} style={styles.conditionRow}>
+                <Icon name="check" size={16} color="onBrand" strokeWidth={2.4} />
+                <Text variant="body" tone="onBrand" style={styles.flex}>
+                  {condition}
+                </Text>
               </View>
             ))}
-          </View>
-        </Animated.View>
-
-        {/* Conditions */}
-        <Animated.View entering={enter(5)} style={[styles.conditions, { backgroundColor: colors.brand }]}>
-          <Text variant="eyebrow" tone="onBrand" style={styles.dim}>
-            Qui peut donner ?
-          </Text>
-          {DONOR_CONDITIONS.map((condition) => (
-            <View key={condition} style={styles.conditionRow}>
-              <Icon name="check" size={16} color="onBrand" strokeWidth={2.4} />
-              <Text variant="body" tone="onBrand" style={styles.flex}>
-                {condition}
-              </Text>
-            </View>
-          ))}
-          <Text variant="caption" tone="onBrand" style={[styles.dim, styles.source]}>
-            Source : CNTS (cnts.gouv.sn). Un entretien médical confirme l’aptitude le jour du don.
-          </Text>
-        </Animated.View>
-      </View>
-    </ScrollView>
+            <Text variant="caption" tone="onBrand" style={[styles.dim, styles.source]}>
+              Source : CNTS (cnts.gouv.sn). Un entretien médical confirme l’aptitude le jour du don.
+            </Text>
+          </Animated.View>
+        </View>
+      </ScrollView>
+      {assistant ? <AssistantButton /> : null}
+    </View>
   )
 }
 
@@ -504,6 +511,7 @@ function SectionTitle({ title, action, onAction }: { title: string; action?: str
 
 const styles = StyleSheet.create({
   content: { paddingBottom: space.xxl },
+  contentWithAssistant: { paddingBottom: space.xxl + ASSISTANT_BUTTON_SIZE },
   flex: { flex: 1 },
   center: { textAlign: 'center' },
   dim: { opacity: 0.85 },

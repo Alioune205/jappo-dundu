@@ -118,6 +118,26 @@ est enregistrée.
 Lecture : `expo-audio` (un seul lecteur, morceaux enchaînés, un message à la
 fois ; plugin configuré sans micro ni lecture en arrière-plan).
 
+### Assistant vocal (étape 1 : sans micro)
+
+Un bouton rond en bas de l'accueil ouvre `/assistant` (« Laaj ma ci wolof ») :
+quatre questions en images, la réponse lue en wolof et l'action utile à l'écran.
+
+| Question | Données | Réponse lue | À l'écran |
+|---|---|---|---|
+| Où donner ? | centre le plus proche (`/api/facilities/nearest/`, même origine que Centres) | nom du centre, puis « bouton rouge = chemin » | Itinéraire, Appeler, tous les centres |
+| Puis-je donner ? | aptitude du profil (règles CNTS du serveur) | phrase d'aptitude | état, prochaine date ; « Où donner ? » si apte |
+| Me préparer | aucune | conseils avant le don | la liste des conseils |
+| Alertes | demandes proches, la plus grave d'abord (hors déclinées) | l'alerte, ou « aucune alerte » | Voir l'alerte |
+
+Aucune réponse n'est inventée : données de l'application et phrases
+enregistrées seulement (`src/features/assistant/answers.ts`). Une question
+n'apparaît que si sa voix est enregistrée, et le bouton de l'accueil dès
+qu'une question est disponible. La réponse est relue seulement quand elle
+change (autre centre, nouvelle alerte), pas à chaque rafraîchissement.
+Étapes suivantes, à décider : test de reconnaissance du wolof parlé, puis
+micro et route serveur si le test est concluant.
+
 ## Mot de passe oublié
 
 Le code part par SMS (`backend/identity/README.md`). En développement, le
