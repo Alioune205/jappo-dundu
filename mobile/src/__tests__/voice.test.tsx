@@ -87,9 +87,24 @@ describe('aptitude du donneur', () => {
     )
   })
 
-  it('raison sans enregistrement (compte désactivé) : pas de message', () => {
+  it('raison sans phrase (compte désactivé) : seulement l’explication, sinon rien', () => {
     expect(eligibilityClip(donor(['Le compte est désactivé.']))).toBeNull()
     expect(eligibilityVoice(donor(['Le compte est désactivé.']), clips('recuperation'))).toEqual([])
+    expect(eligibilityVoice(donor(['Le compte est désactivé.']), clips('recuperation', 'explication_don'))).toEqual([
+      'explication_don',
+    ])
+  })
+
+  it('la phrase d’aptitude puis l’explication, chacune si elle est enregistrée', () => {
+    const eligible = { is_eligible: true, is_available: true, ineligibility_reasons: [] }
+    expect(eligibilityVoice(eligible, clips('peut_donner', 'explication_don'))).toEqual(['peut_donner', 'explication_don'])
+    expect(eligibilityVoice(donor(['Il faut peser au moins 50 kg.']), clips('poids', 'explication_don'))).toEqual([
+      'poids',
+      'explication_don',
+    ])
+    expect(eligibilityVoice(eligible, clips('peut_donner'))).toEqual(['peut_donner'])
+    expect(eligibilityVoice(eligible, clips('explication_don'))).toEqual(['explication_don'])
+    expect(eligibilityVoice(eligible, clips())).toEqual([])
   })
 })
 

@@ -5,7 +5,8 @@
  *   demandé, puis l'action (« appuyez sur le bouton rouge »).
  * - Aptitude : une phrase selon que le donneur peut donner ou non ; s'il y a
  *   plusieurs raisons, la plus importante, dans l'ordre du serveur
- *   (backend/sang/eligibility.py).
+ *   (backend/sang/eligibility.py). Suit l'explication de l'encadré (règles
+ *   du don, préparation, carte, centres) ; l'une des deux suffit.
  *
  * Responsable du domaine : Pape Alioune Sene (application mobile)
  */
@@ -15,6 +16,7 @@ import { WOLOF_CLIPS } from './clips'
 import {
   ACTION_CLIP,
   type ClipKey,
+  EXPLANATION_CLIP,
   type EligibilityClip,
   type FacilityClip,
   GROUP_CLIP,
@@ -93,11 +95,15 @@ export function alertVoice(request: Pick<NearbyRequest, 'urgency' | 'blood_group
   return playable(alertClips(request), [URGENCY_CLIP[request.urgency], GROUP_CLIP[request.blood_group]], clips)
 }
 
-/** Message vocal sur l'aptitude du donneur. */
+/**
+ * Message vocal de l'encadré d'aptitude : la phrase d'aptitude puis
+ * l'explication, chacune si elle est enregistrée. L'explication se suffit à
+ * elle-même (elle dit comment lire l'encadré) : l'une des deux suffit au bouton.
+ */
 export function eligibilityVoice(
   donor: Pick<DonorProfile, 'is_eligible' | 'is_available' | 'ineligibility_reasons'>,
   clips: Clips = WOLOF_CLIPS
 ) {
   const key = eligibilityClip(donor)
-  return key ? playable([key], [key], clips) : []
+  return playable(key ? [key, EXPLANATION_CLIP] : [EXPLANATION_CLIP], [], clips)
 }

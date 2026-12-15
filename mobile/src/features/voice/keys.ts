@@ -46,6 +46,9 @@ export const ELIGIBILITY_CLIPS = [
   'plafond_annuel',
 ] as const
 
+/** Explication de l'encadré d'aptitude (règles du don, comment y aller), lue après la phrase d'aptitude. */
+export const EXPLANATION_CLIP = 'explication_don'
+
 export type FacilityClip = (typeof FACILITY_CLIPS)[number]
 export type EligibilityClip = (typeof ELIGIBILITY_CLIPS)[number]
 export type ClipKey =
@@ -54,3 +57,4 @@ export type ClipKey =
   | FacilityClip
   | typeof ACTION_CLIP
   | EligibilityClip
+  | typeof EXPLANATION_CLIP

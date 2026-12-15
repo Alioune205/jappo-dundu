@@ -102,15 +102,18 @@ Pour les donneurs qui ne lisent pas, un bouton 🔊 (« Écouter en wolof ») li
   bouton rouge » ;
 - **l'aptitude** (encadré « Vous pouvez donner » de l'accueil) : une phrase
   selon la situation (apte, délai en cours, indisponible, âge, poids, plafond
-  annuel), la raison principale dans l'ordre du serveur.
+  annuel), la raison principale dans l'ordre du serveur, puis l'explication de
+  l'encadré (règles du don, préparation, carte, centres) si elle est enregistrée.
 
-Les messages sont des enregistrements courts, intégrés à l'application : ils
+Les messages sont des enregistrements intégrés à l'application : ils
 marchent hors ligne, sans clé d'API (les téléphones n'ont pas de voix wolof).
-Les 25 textes, leur nom de fichier et la marche à suivre sont dans
+Les 25 phrases courtes, le texte d'explication, leur nom de fichier et la marche à suivre sont dans
 `assets/audio/wo/TEXTES_A_ENREGISTRER.md` ; après avoir déposé les fichiers
 (MP3 ou M4A), `npm run audio:wolof` les référence dans
-`src/features/voice/clips.ts`. Un morceau absent est sauté (nom d'un hôpital) ;
-sans la gravité ou le groupe, le bouton ne s'affiche pas.
+`src/features/voice/clips.ts`. Un morceau absent est sauté (nom d'un hôpital,
+phrase d'aptitude, explication) ; une alerte sans la gravité ou le groupe n'a
+pas de bouton, l'encadré d'aptitude en a un dès que sa phrase ou l'explication
+est enregistrée.
 
 Lecture : `expo-audio` (un seul lecteur, morceaux enchaînés, un message à la
 fois ; plugin configuré sans micro ni lecture en arrière-plan).
