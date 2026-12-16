@@ -1,45 +1,38 @@
 import React, { useState } from 'react'
 import { Link, useNavigate } from 'react-router'
-import {
-  Ambulance,
-  ArrowLeft,
-  ArrowRight,
-  BedDouble,
-  Check,
-  Droplets,
-  Eye,
-  EyeOff,
-  KeyRound,
-  LockKeyhole,
-  ShieldCheck,
-  TriangleAlert,
-  UserRound,
-} from 'lucide-react'
+import { ArrowUpRight, Check, Eye, EyeOff, TriangleAlert } from 'lucide-react'
 import { useAuth } from '@/context/AuthContext'
 import { Alert } from '@/components/ui/Alert'
 import { DEMO_ACCOUNTS } from '@/lib/demoAccounts'
-import { BrandMark, BrandName } from '@/components/layout/BrandMark'
+import { markEntrance, prefersReducedMotion } from '@/lib/entrance'
 
-/** Icône et couleur des comptes de démonstration, par identifiant. */
-const DEMO_STYLE: Record<string, { icon: React.ElementType; text: string; soft: string }> = {
-  admin: { icon: ShieldCheck, text: 'text-fg', soft: 'bg-raised' },
-  'dr.diop': { icon: BedDouble, text: 'text-accent-blue', soft: 'bg-accent-blue/10' },
-  'cnts.dakar': { icon: Droplets, text: 'text-accent-red', soft: 'bg-accent-red/10' },
-  'samu.regulation': { icon: Ambulance, text: 'text-accent-green', soft: 'bg-accent-green/10' },
-}
+/** Durée de la sortie de la carte (voir .login-card[data-leaving] dans index.css). */
+const LEAVE_MS = 640
 
-const MODULES = [
-  { icon: Droplets, label: 'Sang' },
-  { icon: BedDouble, label: 'Lits' },
-  { icon: Ambulance, label: 'Ambulances' },
-]
+/** Couleurs de la maquette : panneau bordeaux, texte et bouton crème. */
+const PANEL = 'bg-[#510113] bg-gradient-to-br from-[#5a0214] to-[#4c0111]'
 
 const fieldClass =
-  'h-12 w-full rounded-xl border border-line-strong bg-surface pl-11 text-[0.9375rem] text-fg outline-none transition-all placeholder:text-subtle hover:border-fg/35 focus:border-brand focus:ring-3 focus:ring-brand/12'
+  'h-[52px] w-full rounded-lg border border-[#f6ecdc]/80 bg-transparent px-5 font-editorial text-[1.0625rem] text-[#f6ecdc] outline-none transition-colors placeholder:text-[#f6ecdc]/55 hover:border-[#f6ecdc] focus:border-[#f6ecdc] focus:ring-3 focus:ring-[#f6ecdc]/20'
+
+const labelClass = 'mb-2 block font-editorial text-[1.0625rem] text-[#f6ecdc]'
+
+/** Les deux médecins devant le cercle rouge : moitié droite sur grand écran, bandeau sur mobile. */
+const DoctorsPhoto: React.FC<{ className?: string }> = ({ className = '' }) => (
+  <picture>
+    <source srcSet="/images/login/medecins-cercle.webp" type="image/webp" />
+    <img
+      src="/images/login/medecins-cercle.jpg"
+      alt=""
+      aria-hidden="true"
+      className={`absolute inset-0 h-full w-full object-cover ${className}`}
+    />
+  </picture>
+)
 
 /**
- * Connexion de l'espace professionnel. Architecture épurée de haut niveau,
- * harmonisée avec la page d'accueil et les tableaux de bord.
+ * Connexion de l'espace administrateur, d'après la maquette de l'équipe :
+ * panneau bordeaux à gauche (serif crème), photo des deux médecins à droite.
  */
 export const Login: React.FC = () => {
   const [username, setUsername] = useState('')
@@ -50,6 +43,8 @@ export const Login: React.FC = () => {
   const [needOtp, setNeedOtp] = useState(false)
   const [otp, setOtp] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
+  const [showForgot, setShowForgot] = useState(false)
+  const [leaving, setLeaving] = useState(false)
   const { login } = useAuth()
   const navigate = useNavigate()
 
@@ -64,6 +59,13 @@ export const Login: React.FC = () => {
     setErrorMsg(null)
     try {
       await login(username, password, needOtp ? otp : undefined)
+      // Session ouverte : la carte s'efface pendant que le tableau de bord se
+      // charge, puis l'interface arrive en cascade (AppLayout, lib/entrance).
+      markEntrance()
+      setLeaving(true)
+      const preload = import('@/pages/Dashboard').catch(() => undefined)
+      const pause = new Promise((resolve) => window.setTimeout(resolve, prefersReducedMotion() ? 0 : LEAVE_MS))
+      await Promise.all([preload, pause])
       navigate('/', { replace: true })
     } catch (err: unknown) {
       const code = (err as { data?: { code?: string } })?.data?.code
@@ -90,234 +92,186 @@ export const Login: React.FC = () => {
   const watchCapsLock = (e: React.KeyboardEvent<HTMLInputElement>) => setCapsLock(e.getModifierState('CapsLock'))
 
   return (
-    <div className="landing grid min-h-full bg-canvas text-fg lg:grid-cols-[1.02fr_0.98fr]">
-      {/* Volet photo (grand écran) : l'image parle, le texte se limite au pied. */}
-      <aside className="relative hidden overflow-hidden bg-navy lg:sticky lg:top-0 lg:block lg:h-screen">
-        <picture>
-          <source srcSet="/images/login/equipe-ecran.webp" type="image/webp" />
-          <img
-            src="/images/login/equipe-ecran.jpg"
-            alt="Une médecin et deux infirmiers consultent Jappo Dundu sur un écran tactile"
-            className="absolute inset-0 h-full w-full object-cover object-[74%_50%]"
-          />
-        </picture>
-        {/* Voiles légers : lisibilité du logo en haut et des étiquettes en bas. */}
-        <div className="absolute inset-0 bg-gradient-to-b from-navy/55 via-transparent to-navy/85" />
-        <div className="relative flex h-full flex-col justify-between p-10 text-white xl:p-14">
-          <div className="flex items-center justify-between">
-            <Link to="/bienvenue" className="flex items-center gap-2.5">
-              <span className="rounded-xl bg-white/95 p-1 shadow-sm">
-                <BrandMark className="h-8 w-8" />
-              </span>
-              <span className="text-lg font-bold tracking-tight">Jappo Dundu</span>
-            </Link>
-            <Link
-              to="/bienvenue"
-              className="inline-flex items-center gap-1.5 rounded-xl border border-white/20 bg-white/10 px-4 py-2 text-sm font-medium backdrop-blur-md transition-colors hover:bg-white/20"
-            >
-              <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-              Accueil
-            </Link>
-          </div>
+    <div
+      data-leaving={leaving || undefined}
+      className={`login-card min-h-full ${PANEL} lg:grid lg:h-screen lg:grid-cols-[53fr_47fr] lg:overflow-hidden`}
+    >
+      {/* Bandeau photo (mobile et tablette) */}
+      <div className="relative h-56 overflow-hidden sm:h-72 lg:hidden">
+        <DoctorsPhoto className="object-[50%_30%]" />
+        <div className="absolute inset-x-0 bottom-0 h-24 bg-gradient-to-b from-transparent to-[#560114]" />
+      </div>
 
-          {/* Pied discret : les trois modules, rien de plus. */}
-          <ul className="flex flex-wrap gap-2" aria-label="Modules de la plateforme">
-            {MODULES.map((m) => (
-              <li
-                key={m.label}
-                className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3.5 py-1.5 text-xs font-medium text-white backdrop-blur-md"
-              >
-                <m.icon className="h-3.5 w-3.5 text-white/80" aria-hidden="true" />
-                {m.label}
-              </li>
-            ))}
-          </ul>
-        </div>
-      </aside>
-
-      {/* Formulaire */}
-      <main className="relative flex flex-col justify-between overflow-hidden px-5 py-8 sm:px-10">
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -right-48 -top-48 h-[28rem] w-[28rem] rounded-full bg-amber-soft opacity-70 blur-3xl"
-        />
-        <div className="relative flex items-center justify-between lg:hidden">
-          <Link to="/bienvenue" className="flex items-center gap-2">
-            <BrandMark className="h-9 w-9" />
-            <BrandName className="text-base" />
+      {/* Formulaire sur le panneau bordeaux */}
+      <main className="relative flex flex-col overflow-y-auto px-6 pb-12 pt-4 sm:px-12 lg:px-[4.8vw] lg:py-12">
+        <div className="login-form my-auto w-full max-w-[600px]">
+          <Link
+            to="/bienvenue"
+            className="font-editorial text-[2.75rem] font-medium leading-none tracking-tight text-[#f6ecdc] sm:text-[3.5rem] xl:text-[4rem]"
+            aria-label="Jappo Dundu, accueil"
+          >
+            Jappo Dundu
           </Link>
-          <Link to="/bienvenue" className="inline-flex items-center gap-1 text-sm font-medium text-muted hover:text-fg">
-            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-            Accueil
-          </Link>
-        </div>
+          <div className="mt-8 h-0.5 w-16 bg-[#f6ecdc]/85" aria-hidden="true" />
+          <p className="mt-5 font-editorial text-2xl text-[#f6ecdc] sm:text-[1.75rem]">Espace administrateur</p>
 
-        <div className="relative mx-auto flex w-full max-w-md flex-1 flex-col justify-center py-8 lg:py-4">
-          <div className="reveal rounded-[1.75rem] border border-line bg-surface p-6 shadow-[var(--shadow-raised)] sm:p-8">
-            <p className="inline-flex items-center gap-2 rounded-full border border-brand/20 bg-brand/[0.06] px-3 py-1 font-label text-[10px] font-semibold text-brand">
-              Espace professionnel
-            </p>
-            <h1 className="font-display mt-3.5 text-3xl font-semibold leading-[1.1] tracking-tight text-fg sm:text-4xl">
-              Connexion à votre <span className="highlight">espace</span>
-            </h1>
-            <p className="mt-2.5 text-sm leading-relaxed text-muted">
-              Administrateurs des lits, du sang, des ambulances et supervision nationale.
-            </p>
+          <h1 className="mt-6 font-editorial text-[2.75rem] font-medium leading-none tracking-tight text-[#f6ecdc] sm:text-[3.5rem] xl:text-[4rem]">
+            Connexion
+          </h1>
 
-            {errorMsg && (
-              <Alert tone="danger" className="mt-5" onClose={() => setErrorMsg(null)}>
-                {errorMsg}
-              </Alert>
+          {errorMsg && (
+            <Alert tone="danger" className="mt-6" onClose={() => setErrorMsg(null)}>
+              {errorMsg}
+            </Alert>
+          )}
+
+          <form onSubmit={handleSubmit} className="mt-7 space-y-5" noValidate>
+            <div>
+              <label htmlFor="username" className={labelClass}>
+                Identifiant
+              </label>
+              <input
+                id="username"
+                name="username"
+                type="text"
+                required
+                autoComplete="username"
+                autoFocus
+                placeholder="ex. dr.diop"
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                className={fieldClass}
+              />
+            </div>
+
+            <div>
+              <label htmlFor="password" className={labelClass}>
+                Mot de passe
+              </label>
+              <div className="relative">
+                <input
+                  id="password"
+                  name="password"
+                  type={showPassword ? 'text' : 'password'}
+                  required
+                  autoComplete="current-password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  onKeyUp={watchCapsLock}
+                  onKeyDown={watchCapsLock}
+                  aria-describedby={capsLock ? 'caps-lock' : undefined}
+                  className={`${fieldClass} pr-14`}
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((shown) => !shown)}
+                  className="absolute right-2 top-1/2 flex h-10 w-10 -translate-y-1/2 cursor-pointer items-center justify-center rounded-md text-[#f6ecdc] transition-colors hover:bg-white/10"
+                  aria-label={showPassword ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}
+                  aria-pressed={showPassword}
+                >
+                  {showPassword ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
+                </button>
+              </div>
+              {capsLock && (
+                <p id="caps-lock" className="mt-2 flex items-center gap-1.5 text-xs font-medium text-[#ffd18a]">
+                  <TriangleAlert className="h-3.5 w-3.5" aria-hidden="true" />
+                  Majuscules activées
+                </p>
+              )}
+              <div className="mt-3 text-right">
+                <button
+                  type="button"
+                  onClick={() => setShowForgot((shown) => !shown)}
+                  aria-expanded={showForgot}
+                  aria-controls="forgot-help"
+                  className="cursor-pointer font-editorial text-base text-[#f6ecdc] underline underline-offset-4 hover:decoration-2"
+                >
+                  Mot de passe oublié ?
+                </button>
+              </div>
+              {showForgot && (
+                <p id="forgot-help" className="mt-2 text-sm leading-relaxed text-[#f6ecdc]/75">
+                  Contactez l’administrateur général de la plateforme : il peut réinitialiser votre mot de passe.
+                </p>
+              )}
+            </div>
+
+            {needOtp && (
+              <div>
+                <label htmlFor="otp" className={labelClass}>
+                  Code de votre application d’authentification
+                </label>
+                <input
+                  id="otp"
+                  name="otp"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  pattern="[0-9]{6}"
+                  maxLength={6}
+                  required
+                  autoFocus
+                  value={otp}
+                  onChange={(e) => setOtp(e.target.value.replace(/\D/g, ''))}
+                  className={`${fieldClass} num tracking-[0.4em]`}
+                  placeholder="000000"
+                />
+                <p className="mt-2 text-xs text-[#f6ecdc]/70">Double authentification activée sur ce compte.</p>
+              </div>
             )}
 
-            <form onSubmit={handleSubmit} className="mt-6 space-y-4" noValidate>
-              <div>
-                <label htmlFor="username" className="mb-1.5 block text-xs font-semibold text-fg">
-                  Identifiant
-                </label>
-                <div className="relative">
-                  <UserRound
-                    className="pointer-events-none absolute left-4 top-1/2 h-4.5 w-4.5 -translate-y-1/2 text-subtle"
-                    aria-hidden="true"
-                  />
-                  <input
-                    id="username"
-                    name="username"
-                    type="text"
-                    required
-                    autoComplete="username"
-                    autoFocus
-                    placeholder="ex. dr.diop"
-                    value={username}
-                    onChange={(e) => setUsername(e.target.value)}
-                    className={`${fieldClass} pr-4`}
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label htmlFor="password" className="mb-1.5 block text-xs font-semibold text-fg">
-                  Mot de passe
-                </label>
-                <div className="relative">
-                  <LockKeyhole
-                    className="pointer-events-none absolute left-4 top-1/2 h-4.5 w-4.5 -translate-y-1/2 text-subtle"
-                    aria-hidden="true"
-                  />
-                  <input
-                    id="password"
-                    name="password"
-                    type={showPassword ? 'text' : 'password'}
-                    required
-                    autoComplete="current-password"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    onKeyUp={watchCapsLock}
-                    onKeyDown={watchCapsLock}
-                    aria-describedby={capsLock ? 'caps-lock' : undefined}
-                    className={`${fieldClass} pr-12`}
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword((shown) => !shown)}
-                    className="absolute right-2 top-1/2 flex h-9 w-9 -translate-y-1/2 cursor-pointer items-center justify-center rounded-lg text-muted transition-colors hover:bg-raised hover:text-fg"
-                    aria-label={showPassword ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}
-                    aria-pressed={showPassword}
-                  >
-                    {showPassword ? <EyeOff className="h-4.5 w-4.5" /> : <Eye className="h-4.5 w-4.5" />}
-                  </button>
-                </div>
-                {capsLock && (
-                  <p id="caps-lock" className="mt-2 flex items-center gap-1.5 text-xs font-medium text-warning">
-                    <TriangleAlert className="h-3.5 w-3.5" aria-hidden="true" />
-                    Majuscules activées
-                  </p>
-                )}
-              </div>
-
-              {needOtp && (
-                <div>
-                  <label htmlFor="otp" className="mb-1.5 block text-xs font-semibold text-fg">
-                    Code de votre application d’authentification
-                  </label>
-                  <input
-                    id="otp"
-                    name="otp"
-                    inputMode="numeric"
-                    autoComplete="one-time-code"
-                    pattern="[0-9]{6}"
-                    maxLength={6}
-                    required
-                    autoFocus
-                    value={otp}
-                    onChange={(e) => setOtp(e.target.value.replace(/\D/g, ''))}
-                    className={`${fieldClass} num tracking-[0.4em]`}
-                    placeholder="000000"
-                  />
-                  <p className="mt-2 text-xs text-muted">Double authentification activée sur ce compte.</p>
-                </div>
+            <button
+              type="submit"
+              disabled={isSubmitting}
+              aria-busy={isSubmitting || undefined}
+              className="!mt-10 inline-flex h-[64px] w-full cursor-pointer items-center justify-center rounded-xl bg-[#f6ecdc] font-editorial text-[1.375rem] font-semibold text-[#3d0010] outline-none transition-colors hover:bg-white focus-visible:ring-4 focus-visible:ring-[#f6ecdc]/35 disabled:cursor-not-allowed disabled:opacity-70"
+            >
+              {leaving ? (
+                <span className="inline-flex items-center gap-2">
+                  <Check className="h-5 w-5" aria-hidden="true" />
+                  Bienvenue
+                </span>
+              ) : isSubmitting ? (
+                <svg className="h-5 w-5 animate-spin" fill="none" viewBox="0 0 24 24" aria-hidden="true">
+                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="3" />
+                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v3a5 5 0 00-5 5H4z" />
+                </svg>
+              ) : (
+                'Se connecter'
               )}
+            </button>
+          </form>
 
-              <button
-                type="submit"
-                disabled={isSubmitting}
-                aria-busy={isSubmitting || undefined}
-                className="mt-2 inline-flex h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-brand text-base font-semibold text-on-brand transition-colors hover:bg-brand-strong disabled:cursor-not-allowed disabled:opacity-60"
-              >
-                {isSubmitting ? (
-                  <svg className="h-5 w-5 animate-spin" fill="none" viewBox="0 0 24 24" aria-hidden="true">
-                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="3" />
-                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v3a5 5 0 00-5 5H4z" />
-                  </svg>
-                ) : (
-                  <>
-                    Se connecter
-                    <ArrowRight className="h-5 w-5" aria-hidden="true" />
-                  </>
-                )}
-              </button>
-            </form>
-
-            <p className="mt-4 flex items-start gap-2 text-xs text-muted">
-              <KeyRound className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              Mot de passe oublié ? Contactez l’administrateur général de la plateforme.
-            </p>
-          </div>
+          <Link
+            to="/bienvenue#faq"
+            className="mt-8 inline-flex items-center gap-1.5 font-editorial text-xl text-[#f6ecdc] underline underline-offset-4 hover:decoration-2"
+          >
+            Assistance
+            <ArrowUpRight className="h-5 w-5" aria-hidden="true" />
+          </Link>
 
           {/* Comptes de démonstration : absents des builds de production (lib/demoAccounts). */}
           {demo && (
-            <div className="mt-5 rounded-2xl border border-line bg-surface p-4 shadow-2xs">
-              <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <p className="font-label text-[10px] font-semibold text-muted">Comptes de démonstration · 1 clic</p>
-                <p className="text-xs text-muted">
-                  Mot de passe : <span className="num font-semibold text-fg">{demo.password}</span>
-                </p>
-              </div>
-              <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
+            <div className="mt-8 border-t border-[#f6ecdc]/20 pt-5">
+              <p className="text-xs text-[#f6ecdc]/70">
+                Démonstration · mot de passe <span className="num font-semibold text-[#f6ecdc]">{demo.password}</span>
+              </p>
+              <div className="mt-2.5 flex flex-wrap gap-2">
                 {demo.accounts.map((account) => {
-                  const style = DEMO_STYLE[account.username] ?? DEMO_STYLE.admin
-                  const Icon = style.icon
                   const selected = username === account.username
                   return (
                     <button
                       key={account.username}
-                      title={`${account.label} (${account.username})`}
                       type="button"
+                      title={`${account.label} (${account.username})`}
                       onClick={() => fillCredentials(account.username, demo.password)}
-                      className={`group flex cursor-pointer items-center gap-2.5 rounded-xl border px-3 py-2 text-left transition-all ${
+                      aria-pressed={selected}
+                      className={`cursor-pointer rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
                         selected
-                          ? 'border-brand bg-brand/[0.04] ring-2 ring-brand/15'
-                          : 'border-line bg-canvas/50 hover:border-line-strong hover:bg-raised/50'
+                          ? 'border-[#f6ecdc] bg-[#f6ecdc] text-[#3d0010]'
+                          : 'border-[#f6ecdc]/35 text-[#f6ecdc] hover:border-[#f6ecdc]/70 hover:bg-white/10'
                       }`}
                     >
-                      <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${style.soft}`}>
-                        <Icon className={`h-4 w-4 ${style.text}`} aria-hidden="true" />
-                      </span>
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-xs font-semibold text-fg">{account.label}</span>
-                        <span className="block truncate text-[11px] text-muted">{account.username}</span>
-                      </span>
-                      {selected && <Check className="h-3.5 w-3.5 shrink-0 text-brand" aria-hidden="true" />}
+                      {account.label}
                     </button>
                   )
                 })}
@@ -325,17 +279,12 @@ export const Login: React.FC = () => {
             </div>
           )}
         </div>
-
-        <div className="relative mx-auto w-full max-w-md space-y-1.5 pt-4 text-center text-xs text-subtle">
-          <p>Accès réservé au personnel habilité. Les connexions sont journalisées.</p>
-          <p>
-            Vous souhaitez donner votre sang ?{' '}
-            <Link to="/bienvenue#don" className="font-semibold text-brand hover:text-brand-strong">
-              Découvrir Jappo Dundu
-            </Link>
-          </p>
-        </div>
       </main>
+
+      {/* Photo (grand écran) */}
+      <div className="login-photo relative hidden overflow-hidden lg:block" aria-hidden="true">
+        <DoctorsPhoto className="object-[50%_20%]" />
+      </div>
     </div>
   )
 }

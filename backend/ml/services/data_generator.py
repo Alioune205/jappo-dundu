@@ -33,24 +33,16 @@ from .senegal_calendar import event_flags
 
 logger = logging.getLogger('jappo_dundu.ml')
 
-# (centre, région, taille)
+# (centre, région, taille) : centres de la région de Dakar, seul périmètre de
+# la plateforme.
 CENTER_CATALOG = (
     ('CNTS Dakar', 'dakar', 'large'),
     ('Hôpital Principal de Dakar', 'dakar', 'large'),
-    ('Hôpital Aristide Le Dantec', 'dakar', 'large'),
-    ('CTS Thiès', 'thies', 'medium'),
-    ('CTS Saint-Louis', 'saint_louis', 'medium'),
-    ('CTS Kaolack', 'kaolack', 'medium'),
-    ('CTS Ziguinchor', 'ziguinchor', 'medium'),
-    ('CTS Tambacounda', 'tambacounda', 'medium'),
-    ('CTS Diourbel', 'diourbel', 'medium'),
-    ('CTS Louga', 'louga', 'small'),
-    ('CTS Fatick', 'fatick', 'small'),
-    ('CTS Kolda', 'kolda', 'small'),
-    ('CTS Matam', 'matam', 'small'),
-    ('CTS Kaffrine', 'kaffrine', 'small'),
-    ('CTS Kédougou', 'kedougou', 'small'),
-    ('CTS Sédhiou', 'sedhiou', 'small'),
+    ('Hôpital Général Idrissa Pouye', 'dakar', 'large'),
+    ('Centre Hospitalier National de Pikine', 'dakar', 'medium'),
+    ('Hôpital Dalal Jamm', 'dakar', 'medium'),
+    ('Hôpital Youssou Mbargane Diop', 'dakar', 'medium'),
+    ('Hôpital Roi Baudouin', 'dakar', 'small'),
 )
 
 # Besoin moyen journalier du centre, tous groupes confondus (poches/jour).

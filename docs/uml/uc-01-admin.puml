@@ -1,6 +1,5 @@
 @startuml uc-01-admin
 !include _theme.iuml
-title Cas d'utilisation : Administrateur général
 left to right direction
 actor "Administrateur\ngénéral" as ADM
 rectangle "Jappo Dundu : supervision nationale" {

@@ -10,11 +10,9 @@ import { NEXT_STEP, isActiveMission, missionSeverity } from './missionUtils'
 interface MissionTableProps {
   missions: Mission[]
   isLoading: boolean
-  onAssign: (missionId: number) => void
   onAdvance: (missionId: number, status: MissionStatus) => void
-  /** Ouvre la régulation (choix de l'ambulance, du lit, annulation). */
-  onDispatch?: (mission: Mission) => void
-  isAssigning: (missionId: number) => boolean
+  /** Ouvre la régulation : choix de l'ambulance, du lit, annulation. */
+  onDispatch: (mission: Mission) => void
   isAdvancing: (missionId: number) => boolean
 }
 
@@ -22,10 +20,8 @@ interface MissionTableProps {
 export const MissionTable: React.FC<MissionTableProps> = ({
   missions,
   isLoading,
-  onAssign,
   onAdvance,
   onDispatch,
-  isAssigning,
   isAdvancing,
 }) => {
   if (isLoading) {
@@ -108,9 +104,9 @@ export const MissionTable: React.FC<MissionTableProps> = ({
                         <Button
                           variant="primary"
                           size="sm"
-                          onClick={() => onAssign(mission.id)}
-                          isLoading={isAssigning(mission.id)}
-                          title="Affecter l'ambulance disponible la plus proche"
+                          onClick={() => onDispatch(mission)}
+                          title="Choisir l'ambulance (la plus rapide est proposée en tête)"
+                          aria-label={`Affecter une ambulance à la mission ${mission.id}`}
                         >
                           Affecter
                         </Button>
@@ -124,7 +120,7 @@ export const MissionTable: React.FC<MissionTableProps> = ({
                           {next.label}
                         </Button>
                       ) : null}
-                      {isActive && onDispatch && (
+                      {isActive && mission.status !== 'pending' && (
                         <Button variant="ghost" size="sm" onClick={() => onDispatch(mission)} aria-label={`Réguler la mission ${mission.id}`}>
                           Réguler
                         </Button>

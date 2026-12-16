@@ -59,46 +59,42 @@ describe('OnboardingContext', () => {
 
 describe('Controls', () => {
   function Harness(props: Partial<React.ComponentProps<typeof Controls>>) {
-    const progress = useSharedValue(props.isLast ? 3 : 0)
+    const progress = useSharedValue(props.isLast ? 2 : 0)
     return (
       <Controls
         progress={progress}
-        count={4}
-        width={342}
+        count={3}
         isLast={false}
         onNext={jest.fn()}
-        onPrevious={jest.fn()}
         onSelect={jest.fn()}
         onStart={jest.fn()}
-        onLogin={jest.fn()}
         {...props}
       />
     )
   }
 
-  it('avant le dernier écran : le bouton passe à l’écran suivant', async () => {
+  it('avant le dernier écran : « Suivant » passe à l’écran suivant', async () => {
     const onNext = jest.fn()
     const onStart = jest.fn()
     await render(<Harness onNext={onNext} onStart={onStart} />)
+    expect(screen.getByText('Suivant')).toBeTruthy()
     await fireEvent.press(screen.getByLabelText('Écran suivant'))
     expect(onNext).toHaveBeenCalledTimes(1)
     expect(onStart).not.toHaveBeenCalled()
   })
 
-  it('dernier écran : « Commencer » mène à l’inscription, le lien à la connexion', async () => {
+  it('dernier écran : « Commencer » mène à l’inscription', async () => {
     const onStart = jest.fn()
-    const onLogin = jest.fn()
-    await render(<Harness isLast onStart={onStart} onLogin={onLogin} />)
+    await render(<Harness isLast onStart={onStart} />)
+    expect(screen.getByText('Commencer')).toBeTruthy()
     await fireEvent.press(screen.getByLabelText('Commencer : créer mon compte'))
     expect(onStart).toHaveBeenCalledTimes(1)
-    await fireEvent.press(screen.getByLabelText('J’ai déjà un compte : me connecter'))
-    expect(onLogin).toHaveBeenCalledTimes(1)
   })
 
   it('chaque point de pagination mène à son écran', async () => {
     const onSelect = jest.fn()
     await render(<Harness onSelect={onSelect} />)
-    await fireEvent.press(screen.getByLabelText('Écran 3 sur 4'))
+    await fireEvent.press(screen.getByLabelText('Écran 3 sur 3'))
     expect(onSelect).toHaveBeenCalledWith(2)
   })
 })
@@ -107,28 +103,27 @@ describe('OnboardingScreen', () => {
   const renderScreen = () =>
     act(() =>
       render(
-      <SafeAreaProvider initialMetrics={SAFE_AREA}>
-        <OnboardingProvider>
-          <OnboardingScreen />
-        </OnboardingProvider>
-      </SafeAreaProvider>
+        <SafeAreaProvider initialMetrics={SAFE_AREA}>
+          <OnboardingProvider>
+            <OnboardingScreen />
+          </OnboardingProvider>
+        </SafeAreaProvider>
       )
     )
 
-  it('expose seulement l’écran affiché au lecteur d’écran ; les autres restent masqués', async () => {
+  it('trois affiches : l’appel, le don, le merci', async () => {
     await renderScreen()
-    expect(screen.getByLabelText(/^Écran 1 sur 4\. /)).toBeTruthy()
-    expect(screen.getByLabelText('Passer la présentation')).toBeTruthy()
-    // Hors champ : présents (prêts pour le geste) mais pas lus, sinon VoiceOver
-    // enchaînerait les quatre textes d'un coup.
-    SLIDES.slice(1).forEach((slide, i) => {
-      expect(screen.queryByLabelText(new RegExp(`^Écran ${i + 2} sur 4\. `))).toBeNull()
+    expect(SLIDES.map((s) => s.title)).toEqual(['L’APPEL', 'LE DON', 'LE MERCI'])
+    SLIDES.forEach((slide) => {
       expect(screen.getByText(slide.title, { includeHiddenElements: true })).toBeTruthy()
+      expect(screen.getByText(slide.body, { includeHiddenElements: true })).toBeTruthy()
     })
   })
 
-  it('la promesse de confidentialité figure dans la présentation', async () => {
+  it('expose seulement l’écran affiché au lecteur d’écran ; les autres restent masqués', async () => {
     await renderScreen()
-    expect(screen.getByText(/jamais transmise aux hôpitaux/, { includeHiddenElements: true })).toBeTruthy()
+    expect(screen.getByLabelText(/^Écran 1 sur 3\. L’APPEL/)).toBeTruthy()
+    expect(screen.queryByLabelText(/^Écran 2 sur 3\. /)).toBeNull()
+    expect(screen.queryByLabelText(/^Écran 3 sur 3\. /)).toBeNull()
   })
 })

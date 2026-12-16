@@ -105,16 +105,16 @@ def seed():
                 'is_active': True,
             }
         )[0],
-        'thies': HealthFacility.objects.update_or_create(
-            name="Hôpital Régional de Thiès",
-            region="thies",
+        'rufisque': HealthFacility.objects.update_or_create(
+            name="Hôpital Youssou Mbargane Diop",
+            region="dakar",
             defaults={
                 'facility_type': HealthFacility.FacilityType.HOSPITAL,
-                'city': "Thiès",
-                'address': "Quartier Dixième, Thiès",
-                'phone_number': "+221339511032",
-                'latitude': 14.7915,
-                'longitude': -16.9256,
+                'city': "Rufisque",
+                'address': "Route nationale 1, Rufisque",
+                'phone_number': "+221338360212",
+                'latitude': 14.7155,
+                'longitude': -17.2735,
                 'is_active': True,
             }
         )[0],
@@ -133,8 +133,8 @@ def seed():
         (facilities['fann'], BedCapacity.Category.INTERNAL_MEDICINE, 70, 58),
         (facilities['dalal_jamm'], BedCapacity.Category.EMERGENCY, 25, 17),
         (facilities['dalal_jamm'], BedCapacity.Category.INTENSIVE_CARE, 12, 8),
-        (facilities['thies'], BedCapacity.Category.EMERGENCY, 20, 15),
-        (facilities['thies'], BedCapacity.Category.INTENSIVE_CARE, 10, 8),
+        (facilities['rufisque'], BedCapacity.Category.EMERGENCY, 20, 15),
+        (facilities['rufisque'], BedCapacity.Category.INTENSIVE_CARE, 10, 8),
     ]
     for fac, cat, tot, occ in bed_configs:
         BedCapacity.objects.update_or_create(
@@ -149,7 +149,7 @@ def seed():
         ('DK-5120-BB', facilities['samu'], Ambulance.AmbulanceType.MEDICALIZED, Ambulance.Status.AVAILABLE, 14.7315, -17.4522),
         ('DK-3341-CC', facilities['samu'], Ambulance.AmbulanceType.BASIC, Ambulance.Status.AVAILABLE, 14.7120, -17.4480),
         ('DK-9901-DD', facilities['dalal_jamm'], Ambulance.AmbulanceType.BASIC, Ambulance.Status.AVAILABLE, 14.7812, -17.4201),
-        ('TH-2104-AB', facilities['thies'], Ambulance.AmbulanceType.BASIC, Ambulance.Status.AVAILABLE, 14.7915, -16.9256),
+        ('DK-2104-AB', facilities['rufisque'], Ambulance.AmbulanceType.BASIC, Ambulance.Status.AVAILABLE, 14.7155, -17.2735),
     ]
     for plate, fac, atype, status, lat, lon in ambulances:
         Ambulance.objects.update_or_create(
@@ -300,22 +300,31 @@ def seed():
     )
 
     print("6. Création de demandes de sang urgentes de test...")
-    BloodRequest.objects.get_or_create(
-        facility=facilities['principal'],
-        blood_group='O-',
-        status=BloodRequest.Status.OPEN,
-        defaults={
+
+    def ensure_open_request(facility, blood_group, defaults):
+        # Une demande ouverte de ce groupe suffit (d'autres peuvent exister :
+        # saisies réelles ou ``manage.py seed_national``).
+        if not BloodRequest.objects.filter(
+            facility=facility, blood_group=blood_group, status=BloodRequest.Status.OPEN
+        ).exists():
+            BloodRequest.objects.create(
+                facility=facility, blood_group=blood_group, status=BloodRequest.Status.OPEN, **defaults
+            )
+
+    ensure_open_request(
+        facilities['principal'],
+        'O-',
+        {
             'units_needed': 4,
             'urgency': BloodRequest.Urgency.CRITICAL,
             'notes': "Choc hémorragique aux urgences vitales",
             'created_by': User.objects.get(username='dr.diop'),
-        }
+        },
     )
-    BloodRequest.objects.get_or_create(
-        facility=facilities['fann'],
-        blood_group='A+',
-        status=BloodRequest.Status.OPEN,
-        defaults={
+    ensure_open_request(
+        facilities['fann'],
+        'A+',
+        {
             'units_needed': 3,
             'urgency': BloodRequest.Urgency.URGENT,
             'notes': "Intervention chirurgicale programmée",

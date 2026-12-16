@@ -22,16 +22,15 @@ interface NetworkBedsViewProps {
  */
 export const NetworkBedsView: React.FC<NetworkBedsViewProps> = ({ capacities, canReserve, onReserve, showReservations }) => {
   const [category, setCategory] = useState('')
-  const [region, setRegion] = useState('')
   const [search, setSearch] = useState('')
 
   const filtered = useMemo(
     () =>
       filterCapacities(
-        capacities.filter((c) => (!category || c.category === category) && (!region || c.facility?.region === region)),
+        capacities.filter((c) => !category || c.category === category),
         search
       ).sort((a, b) => b.available_beds - a.available_beds),
-    [capacities, category, region, search]
+    [capacities, category, search]
   )
   const stats = useMemo(() => computeBedStats(filtered), [filtered])
 
@@ -43,8 +42,6 @@ export const NetworkBedsView: React.FC<NetworkBedsViewProps> = ({ capacities, ca
         onSearchChange={setSearch}
         category={category}
         onCategoryChange={setCategory}
-        region={region}
-        onRegionChange={setRegion}
       />
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-3">
         <div className="space-y-3 xl:col-span-2">

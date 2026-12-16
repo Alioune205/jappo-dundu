@@ -1,6 +1,5 @@
 @startuml uc-07-global
 !include _theme.iuml
-title Diagramme de cas d'utilisation global de Jappo Dundu
 left to right direction
 skinparam nodesep 12
 skinparam ranksep 90

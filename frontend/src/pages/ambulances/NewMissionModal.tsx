@@ -5,8 +5,8 @@ import { Alert } from '@/components/ui/Alert'
 import { Button } from '@/components/ui/Button'
 import { Input, Select, Textarea } from '@/components/ui/Input'
 import { Modal } from '@/components/ui/Modal'
-import { DAKAR_CENTER, REGIONS, URGENCIES } from '@/lib/constants'
-import type { FacilitySummary, Mission, MissionInput, RegionCode, TriageAnswers, Urgency } from '@/types/api'
+import { DAKAR_CENTER, URGENCIES } from '@/lib/constants'
+import type { FacilitySummary, Mission, MissionInput, TriageAnswers, Urgency } from '@/types/api'
 import { QK } from '@/lib/queryKeys'
 import { TriageInstructions } from './TriageInstructions'
 import { TriageQuestions } from './TriageQuestions'
@@ -40,7 +40,7 @@ export const NewMissionModal: React.FC<NewMissionModalProps> = ({ isOpen, onClos
     description={
       FULL_FEATURES
         ? "Posez les questions du tri : la priorité se propose seule, les consignes s'affichent."
-        : "L'ambulance disponible la plus proche du lieu est affectée automatiquement."
+        : "Une fois la mission créée, vous choisissez l'ambulance : la plus rapide est proposée en tête."
     }
     maxWidth="xl"
   >
@@ -137,13 +137,6 @@ const NewMissionForm: React.FC<{ onCancel: () => void; onCreated: (mission: Miss
           {URGENCIES.map((u) => (
             <option key={u.value} value={u.value}>
               {u.label}
-            </option>
-          ))}
-        </Select>
-        <Select label="Région" value={form.region} onChange={(e) => set({ region: e.target.value as RegionCode })}>
-          {REGIONS.map((r) => (
-            <option key={r.value} value={r.value}>
-              {r.label}
             </option>
           ))}
         </Select>

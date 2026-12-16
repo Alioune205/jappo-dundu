@@ -69,8 +69,11 @@ class DomainRolesTests(TestCase):
         cls.req_b = BloodRequest.objects.create(facility=cls.hosp_b, blood_group='A+', units_needed=2)
         cls.req_c = BloodRequest.objects.create(facility=cls.hosp_c, blood_group='B+', units_needed=2)
         lat, lon = ORIGIN
+        # Avec son ambulancier : l'affectation automatique ne retient que les
+        # véhicules qui reçoivent la mission sur un téléphone.
         cls.amb_samu = Ambulance.objects.create(
-            plate_number='DK-1000-AA', facility=cls.samu, latitude=lat, longitude=lon
+            plate_number='DK-1000-AA', facility=cls.samu, latitude=lat, longitude=lon,
+            driver=make_user('ambulancier', Role.AMBULANCE_DRIVER, facility=cls.samu),
         )
         cls.amb_thies = Ambulance.objects.create(plate_number='TH-2000-BB', facility=cls.samu_thies)
         cls.mission_dakar_a = Mission.objects.create(
@@ -149,7 +152,7 @@ class DomainRolesTests(TestCase):
         client = api_client(self.samu_user)
         self.assertEqual(ids(client.get(MISSIONS)), {self.mission_dakar_a.pk, self.mission_dakar_b.pk})
         self.assertEqual(client.post(MISSIONS, self.mission_payload('dakar'), format='json').status_code, 201)
-        self.assertEqual(client.post(MISSIONS, self.mission_payload('thies'), format='json').status_code, 403)
+        self.assertEqual(client.post(MISSIONS, self.mission_payload('thies'), format='json').status_code, 400)
         self.assertEqual(client.post(f'{MISSIONS}{self.mission_thies.pk}/assign/', {}, format='json').status_code, 404)
         foreign = client.post(
             f'{MISSIONS}{self.mission_dakar_a.pk}/assign/', {'ambulance_id': self.amb_thies.pk}, format='json'
@@ -179,7 +182,7 @@ class DomainRolesTests(TestCase):
         # Régulation conservée, mais limitée à sa région (plus de périmètre national).
         self.assertEqual(ids(client.get(MISSIONS)), {self.mission_dakar_a.pk, self.mission_dakar_b.pk})
         self.assertEqual(client.post(MISSIONS, self.mission_payload('dakar'), format='json').status_code, 201)
-        self.assertEqual(client.post(MISSIONS, self.mission_payload('thies'), format='json').status_code, 403)
+        self.assertEqual(client.post(MISSIONS, self.mission_payload('thies'), format='json').status_code, 400)
 
     def test_general_admin_sees_everything(self):
         client = api_client(self.admin)

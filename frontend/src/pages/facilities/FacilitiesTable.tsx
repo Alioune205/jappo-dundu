@@ -2,14 +2,12 @@ import React from 'react'
 import { Badge } from '@/components/ui/Badge'
 import { Select } from '@/components/ui/Input'
 import { Skeleton, EmptyState } from '@/components/ui/Skeleton'
-import { FACILITY_TYPES, REGIONS } from '@/lib/constants'
+import { FACILITY_TYPES } from '@/lib/constants'
 import type { Facility } from '@/types/api'
 
 interface FacilitiesTableProps {
   facilities: Facility[]
   isLoading: boolean
-  region: string
-  onRegionChange: (value: string) => void
   type: string
   onTypeChange: (value: string) => void
 }
@@ -18,21 +16,11 @@ interface FacilitiesTableProps {
 export const FacilitiesTable: React.FC<FacilitiesTableProps> = ({
   facilities,
   isLoading,
-  region,
-  onRegionChange,
   type,
   onTypeChange,
 }) => (
   <div className="space-y-3">
     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:w-2/3">
-      <Select label="Région" value={region} onChange={(e) => onRegionChange(e.target.value)}>
-        <option value="">Toutes</option>
-        {REGIONS.map((r) => (
-          <option key={r.value} value={r.value}>
-            {r.label}
-          </option>
-        ))}
-      </Select>
       <Select label="Type" value={type} onChange={(e) => onTypeChange(e.target.value)}>
         <option value="">Tous</option>
         {FACILITY_TYPES.map((t) => (

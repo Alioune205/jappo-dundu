@@ -1,6 +1,5 @@
 @startuml arch-02-deploiement
 !include _theme.iuml
-title Diagramme de déploiement de Jappo Dundu (production Docker Compose)
 skinparam nodesep 30
 skinparam ranksep 50
 

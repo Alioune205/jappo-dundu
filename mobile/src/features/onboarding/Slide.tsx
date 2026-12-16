@@ -1,5 +1,5 @@
 import React, { memo, useEffect } from 'react'
-import { Image, StyleSheet, View } from 'react-native'
+import { Image, StyleSheet, Text, View } from 'react-native'
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg'
 import Animated, {
   cancelAnimation,
@@ -11,36 +11,43 @@ import Animated, {
   withTiming,
   type SharedValue,
 } from 'react-native-reanimated'
-import { Text } from '@/components/ui/Text'
-import { space, useTheme } from '@/theme'
-import type { Slide as SlideContent } from './content'
-import { PARALLAX } from './motion'
-import { PhotoOverlay } from './PhotoOverlay'
+import { CUTOUT_FRACTION, type Slide as SlideContent } from './content'
+import { ANTON, type OnboardingLayout } from './layout'
 
 interface SlideProps {
   slide: SlideContent
   index: number
   count: number
   progress: SharedValue<number>
-  /** Entrée de l'onboarding (0 → 1), ne concerne que le premier écran visible. */
+  /** Entrée de l'onboarding (0 → 1). */
   intro: SharedValue<number>
   width: number
-  photoHeight: number
+  height: number
+  layout: OnboardingLayout
+  /** Hauteur réservée en bas aux contrôles (pagination et bouton). */
+  controlsHeight: number
   active: boolean
   /** Animations d'ambiance autorisées (après l'entrée de l'onboarding). */
   ambient: boolean
   reduceMotion: boolean
-  compact: boolean
 }
 
-/** Durée du lent zoom « Ken Burns » sur la photo de l'écran actif. */
+/** Durée du lent zoom sur la photo de l'écran actif. */
 const KEN_BURNS_MS = 9000
 
 /**
- * Un écran : une photo réelle plein cadre qui respire (zoom lent), l'interface
- * de l'application posée dessus, puis le titre en grand. Au balayage, la
- * photo glisse moins vite que la page (parallaxe) et le texte arrive en
- * décalé, plan par plan.
+ * Parallaxe (fraction de la largeur ajoutée au déplacement de la page) :
+ * la photo traîne, le titre suit à part, la phrase arrive la dernière.
+ */
+const PARALLAX = { photo: -0.35, title: 0.12, body: 0.28 } as const
+
+/** Fond sous la photo, avant son chargement : le rouge sombre de l'affiche. */
+export const POSTER_RED = '#4A040C'
+
+/**
+ * Une affiche : la photo plein écran, le grand titre, puis la personne
+ * détourée posée par-dessus (même position, même mouvement que la photo) :
+ * le titre passe derrière sa tête. En bas, la phrase sur un fondu sombre.
  */
 export const Slide = memo(function Slide({
   slide,
@@ -49,13 +56,13 @@ export const Slide = memo(function Slide({
   progress,
   intro,
   width,
-  photoHeight,
+  height,
+  layout,
+  controlsHeight,
   active,
   ambient,
   reduceMotion,
-  compact,
 }: SlideProps) {
-  const { colors } = useTheme()
   const k = reduceMotion ? 0 : 1
   const zoom = useSharedValue(0)
   const live = active && ambient
@@ -70,110 +77,116 @@ export const Slide = memo(function Slide({
     zoom.set(withTiming(1, { duration: KEN_BURNS_MS, easing: Easing.out(Easing.quad) }))
   }, [live, reduceMotion, zoom])
 
+  // Photo et détourage : deux styles identiques, pour rester superposés au pixel près.
   const photoStyle = useAnimatedStyle(() => {
     const offset = Math.max(-1, Math.min(1, index - progress.value))
-    // Première ouverture : la photo se révèle en dézoomant (1,18 → 1,04).
     const reveal = interpolate(intro.value, [0.15, 0.85], [0, 1], Extrapolation.CLAMP)
-    const scale = 1.02 + 0.14 * (1 - reveal) * k + 0.06 * zoom.value * k
     return {
       opacity: reveal,
+      transform: [{ translateX: offset * width * PARALLAX.photo * k }, { scale: 1 + (0.08 * (1 - reveal) + 0.04 * zoom.value) * k }],
+    }
+  })
+  const cutoutStyle = useAnimatedStyle(() => {
+    const offset = Math.max(-1, Math.min(1, index - progress.value))
+    const reveal = interpolate(intro.value, [0.15, 0.85], [0, 1], Extrapolation.CLAMP)
+    return {
+      opacity: reveal,
+      transform: [{ translateX: offset * width * PARALLAX.photo * k }, { scale: 1 + (0.08 * (1 - reveal) + 0.04 * zoom.value) * k }],
+    }
+  })
+
+  const { fontSize, stretch } = layout.title
+  const titleStyle = useAnimatedStyle(() => {
+    const offset = Math.max(-1, Math.min(1, index - progress.value))
+    const enter = interpolate(intro.value, [0.35, 0.8], [0, 1], Extrapolation.CLAMP)
+    return {
+      opacity: interpolate(Math.abs(offset), [0, 0.6], [1, 0], Extrapolation.CLAMP) * enter,
       transform: [
-        { translateX: -offset * width * 0.45 * k },
-        { translateY: -zoom.value * 10 * k },
-        { scale },
+        { translateX: offset * width * PARALLAX.title * k },
+        { translateY: (1 - enter) * 24 * k },
+        { scaleY: stretch },
       ],
     }
   })
-  const overlayStyle = useAnimatedStyle(() => {
+  const bodyStyle = useAnimatedStyle(() => {
     const offset = Math.max(-1, Math.min(1, index - progress.value))
+    const enter = interpolate(intro.value, [0.5, 0.95], [0, 1], Extrapolation.CLAMP)
     return {
-      opacity: interpolate(Math.abs(offset), [0, 0.5], [1, 0], Extrapolation.CLAMP),
-      transform: [{ translateX: offset * width * 0.25 * k }],
+      opacity: interpolate(Math.abs(offset), [0, 0.5], [1, 0], Extrapolation.CLAMP) * enter,
+      transform: [{ translateX: offset * width * PARALLAX.body * k }, { translateY: (1 - enter) * 16 * k }],
     }
   })
-  const eyebrowStyle = useLayerStyle(progress, intro, index, width, PARALLAX.eyebrow * k, 0.35)
-  const titleStyle = useLayerStyle(progress, intro, index, width, PARALLAX.title * k, 0.43)
-  const bodyStyle = useLayerStyle(progress, intro, index, width, PARALLAX.body * k, 0.51)
+
+  // Le titre est étiré autour du centre de sa boîte : on place la boîte pour
+  // que le bas des lettres (ligne de base) tombe sur `baseline`.
+  const ascent = ANTON.ascent * fontSize
+  const center = ((ANTON.ascent + ANTON.descent) * fontSize) / 2
+  const titleTop = layout.baseline(slide.key) - center - (ascent - center) * stretch
+
+  const { photo } = layout
 
   return (
     <View
-      style={{ width }}
+      style={{ width, height, overflow: 'hidden' }}
       accessible
-      accessibilityLabel={`Écran ${index + 1} sur ${count}. ${slide.title} ${slide.body}`}
+      accessibilityLabel={`Écran ${index + 1} sur ${count}. ${slide.title}. ${slide.body}`}
       importantForAccessibility={active ? 'yes' : 'no-hide-descendants'}
     >
-      <View style={[styles.photoFrame, { height: photoHeight }]}>
-        <Animated.View style={[StyleSheet.absoluteFill, photoStyle]}>
-          <Image source={slide.photo} resizeMode="cover" style={styles.photo} />
-        </Animated.View>
-        {/* Haut assombri (barre de marque lisible), bas fondu dans le fond de l'écran. */}
-        <Svg width={width} height={photoHeight} style={StyleSheet.absoluteFill}>
-          <Defs>
-            <LinearGradient id={`fade-${slide.key}`} x1="0" y1="0" x2="0" y2="1">
-              <Stop offset="0" stopColor="#000000" stopOpacity={0.55} />
-              <Stop offset="0.22" stopColor="#000000" stopOpacity={0} />
-              <Stop offset="0.55" stopColor={colors.canvas} stopOpacity={0} />
-              <Stop offset="0.9" stopColor={colors.canvas} stopOpacity={0.92} />
-              <Stop offset="1" stopColor={colors.canvas} stopOpacity={1} />
-            </LinearGradient>
-          </Defs>
-          <Rect width={width} height={photoHeight} fill={`url(#fade-${slide.key})`} />
-        </Svg>
-        <Animated.View style={[styles.overlay, overlayStyle]}>
-          <PhotoOverlay kind={slide.key} active={live} reduceMotion={reduceMotion} />
-        </Animated.View>
-      </View>
-      <View style={styles.copy}>
-        <Animated.View style={eyebrowStyle}>
-          <Text variant="eyebrow" tone="brand">
-            {slide.eyebrow}
-          </Text>
-        </Animated.View>
-        <Animated.View style={titleStyle}>
-          <Text variant="display" style={compact ? styles.compactTitle : styles.title}>
-            {slide.title}
-          </Text>
-        </Animated.View>
-        <Animated.View style={bodyStyle}>
-          <Text variant="body" tone="muted" style={compact ? styles.compactBody : undefined}>
-            {slide.body}
-          </Text>
-        </Animated.View>
-      </View>
+      <Animated.View style={[StyleSheet.absoluteFill, photoStyle]}>
+        <Image source={slide.photo} resizeMode="stretch" style={[styles.abs, photo]} />
+      </Animated.View>
+
+      <Animated.View style={[styles.title, { top: titleTop, left: layout.gutter }, titleStyle]}>
+        <Text style={[styles.titleText, { fontSize }]} numberOfLines={1} allowFontScaling={false}>
+          {slide.title}
+        </Text>
+      </Animated.View>
+
+      <Animated.View style={[StyleSheet.absoluteFill, cutoutStyle]} pointerEvents="none">
+        <Image
+          source={slide.cutout}
+          resizeMode="stretch"
+          style={[styles.abs, { left: photo.left, top: photo.top, width: photo.width, height: photo.height * CUTOUT_FRACTION }]}
+        />
+      </Animated.View>
+
+      {/* Haut légèrement assombri (marque lisible), bas fondu au noir rouge pour la phrase. */}
+      <Svg width={width} height={height} style={StyleSheet.absoluteFill} pointerEvents="none">
+        <Defs>
+          <LinearGradient id={`shade-${slide.key}`} x1="0" y1="0" x2="0" y2="1">
+            <Stop offset="0" stopColor="#1A0003" stopOpacity={0.45} />
+            <Stop offset="0.12" stopColor="#1A0003" stopOpacity={0} />
+            <Stop offset="0.55" stopColor="#1A0003" stopOpacity={0} />
+            <Stop offset="0.78" stopColor="#1A0003" stopOpacity={0.55} />
+            <Stop offset="1" stopColor="#1A0003" stopOpacity={0.9} />
+          </LinearGradient>
+        </Defs>
+        <Rect width={width} height={height} fill={`url(#shade-${slide.key})`} />
+      </Svg>
+
+      <Animated.View style={[styles.body, { left: layout.gutter, right: layout.gutter, bottom: layout.controlsBottom + controlsHeight + 28 }, bodyStyle]}>
+        <Text style={[styles.bodyText, { fontSize: Math.round(Math.min(32, width * 0.074)) }]} maxFontSizeMultiplier={1.25}>
+          {slide.body}
+        </Text>
+      </Animated.View>
     </View>
   )
 })
 
-/**
- * Plan de texte : parallaxe au geste, et entrée en cascade (fenêtre `from` →
- * `from + 0.4` de l'intro). Les valeurs partagées sont lues directement dans
- * le worklet du style : Reanimated ne suit pas celles lues dans une fonction
- * imbriquée, le style resterait figé.
- */
-function useLayerStyle(
-  progress: SharedValue<number>,
-  intro: SharedValue<number>,
-  index: number,
-  width: number,
-  factor: number,
-  from: number
-) {
-  return useAnimatedStyle(() => {
-    const offset = Math.max(-1, Math.min(1, index - progress.value))
-    const enter = interpolate(intro.value, [from, from + 0.4], [0, 1], Extrapolation.CLAMP)
-    return {
-      opacity: interpolate(Math.abs(offset), [0, 0.55], [1, 0], Extrapolation.CLAMP) * enter,
-      transform: [{ translateX: offset * width * factor }, { translateY: (1 - enter) * 14 }],
-    }
-  })
-}
-
 const styles = StyleSheet.create({
-  photoFrame: { overflow: 'hidden' },
-  photo: { width: '100%', height: '100%' },
-  overlay: { position: 'absolute', left: space.xl, right: space.xl, bottom: space.xxl },
-  copy: { paddingHorizontal: space.xl, gap: space.md, marginTop: -space.sm },
-  title: { fontSize: 34, lineHeight: 40, letterSpacing: -0.9 },
-  compactTitle: { fontSize: 27, lineHeight: 32, letterSpacing: -0.6 },
-  compactBody: { fontSize: 15, lineHeight: 22 },
+  abs: { position: 'absolute' },
+  title: { position: 'absolute' },
+  titleText: {
+    fontFamily: 'Anton_400Regular',
+    color: '#FFFFFF',
+    includeFontPadding: false,
+  },
+  body: { position: 'absolute' },
+  bodyText: {
+    fontFamily: 'Lexend_600SemiBold',
+    color: '#FFFFFF',
+    letterSpacing: -0.2,
+    textShadowColor: 'rgba(0,0,0,0.35)',
+    textShadowRadius: 8,
+  },
 })

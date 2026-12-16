@@ -1,0 +1,12 @@
+' Thème commun des diagrammes de classes (complète _theme.iuml).
+skinparam classAttributeIconSize 0
+skinparam class {
+  BorderColor #4A2E1B
+  BackgroundColor #FFFFFF
+  HeaderBackgroundColor #F6EEE4
+  ArrowColor #4A2E1B
+  FontSize 13
+  AttributeFontSize 12
+}
+hide circle
+hide empty members

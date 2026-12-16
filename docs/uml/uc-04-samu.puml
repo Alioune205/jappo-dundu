@@ -1,6 +1,5 @@
 @startuml uc-04-samu
 !include _theme.iuml
-title Cas d'utilisation : Régulateur SAMU (Jappo Ambulances)
 left to right direction
 actor "Régulateur\nSAMU" as RS
 rectangle "Jappo Ambulances : régulation" {

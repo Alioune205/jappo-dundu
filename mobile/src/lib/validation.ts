@@ -1,14 +1,13 @@
 /** Contrôles de saisie côté téléphone ; le serveur reste juge (unicité, format du numéro). */
 import type { FieldErrors } from '@/lib/api'
 import { ageOn, parseFrDate, toIsoDate } from '@/lib/dates'
-import type { BloodGroup, RegionCode, Sex, RarePhenotype } from '@/types/api'
+import type { DonorGroup, Sex, RarePhenotype } from '@/types/api'
 
 export interface RegistrationForm {
   first_name: string
   last_name: string
   /** Saisie libre : « 77 123 45 67 », « 771234567 »… (le préfixe +221 est affiché à part). */
   phone_number: string
-  region: RegionCode | null
   password: string
   confirm: string
   terms: boolean
@@ -18,7 +17,6 @@ export const EMPTY_REGISTRATION: RegistrationForm = {
   first_name: '',
   last_name: '',
   phone_number: '',
-  region: null,
   password: '',
   confirm: '',
   terms: false,
@@ -52,7 +50,6 @@ export function validateRegistration(form: RegistrationForm): FieldErrors {
   if (!form.first_name.trim()) errors.first_name = ['Prénom requis.']
   if (!form.last_name.trim()) errors.last_name = ['Nom requis.']
   if (!nationalDigits(form.phone_number)) errors.phone_number = ['Numéro à 9 chiffres, ex. 77 123 45 67.']
-  if (!form.region) errors.region = ['Choisissez votre région.']
   if (form.password.length < 8) errors.password = ['8 caractères minimum.']
   else if (/^\d+$/.test(form.password)) errors.password = ['Pas uniquement des chiffres.']
   if (!errors.password && form.confirm !== form.password) errors.confirm = ['Les deux mots de passe diffèrent.']
@@ -70,7 +67,8 @@ export const MAX_DONOR_AGE = 60
 export const MIN_DONOR_WEIGHT_KG = 50
 
 export interface DonorForm {
-  blood_group: BloodGroup | null
+  /** null : rien choisi ; '' : « Je ne sais pas ». */
+  blood_group: DonorGroup | null
   sex: Sex | null
   /** Saisie « JJ/MM/AAAA ». */
   date_of_birth: string
@@ -100,7 +98,7 @@ export const EMPTY_DONOR: DonorForm = {
  */
 export function validateDonor(form: DonorForm, today = new Date()): FieldErrors {
   const errors: FieldErrors = {}
-  if (!form.blood_group) errors.blood_group = ['Choisissez votre groupe sanguin.']
+  if (form.blood_group === null) errors.blood_group = ['Choisissez votre groupe sanguin, ou « Je ne sais pas ».']
   if (!form.sex) errors.sex = ['Précisez votre sexe : il fixe le délai entre deux dons.']
 
   const birth = parseFrDate(form.date_of_birth)

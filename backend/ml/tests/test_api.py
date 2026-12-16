@@ -92,7 +92,7 @@ class PredictEndpointTests(MLAPITestCase):
         self.assertEqual(sum(response.data['risk_summary'].values()), TEST_SERIES * 7)
 
         listing = self.client.get('/api/ml/predictions/?region=dakar')
-        self.assertEqual(listing.data['count'], 8 * 7)
+        self.assertEqual(listing.data['count'], TEST_SERIES * 7)  # tous les centres de test sont à Dakar
         first = listing.data['results'][0]
         for field in ('lower_bound', 'upper_bound', 'days_of_supply', 'risk_level_display'):
             self.assertIn(field, first)
@@ -208,13 +208,13 @@ class ListingTests(MLAPITestCase):
         self.assertEqual(response.data['count'], 1)
 
     def test_summary_orders_most_critical_first(self):
-        self.create_prediction(1, 'CRITICAL', region='kolda')
-        self.create_prediction(2, 'CRITICAL', region='kolda')
-        self.create_prediction(1, 'WARNING', region='thies')
+        self.create_prediction(1, 'CRITICAL')
+        self.create_prediction(2, 'CRITICAL')
+        self.create_prediction(1, 'WARNING')
         data = self.client.get('/api/ml/predictions/summary/').data
-        self.assertEqual(data[0]['region'], 'kolda')
+        self.assertEqual(data[0]['region'], 'dakar')
         self.assertEqual(data[0]['critical_count'], 2)
-        self.assertEqual(data[0]['region_display'], 'Kolda')
+        self.assertEqual(data[0]['region_display'], 'Dakar')
 
     def test_model_info(self):
         data = self.client.get('/api/ml/model-info/').data
@@ -226,9 +226,10 @@ class ListingTests(MLAPITestCase):
         self.assertEqual(self.client.get('/api/ml/model-info/').status_code, 404)
 
     def test_stock_history(self):
-        response = self.client.get('/api/ml/stocks/?days=7&region=thies')
+        response = self.client.get('/api/ml/stocks/?days=7&region=dakar')
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.data['count'], 8 * 8)  # 8 groupes × 8 jours
+        self.assertEqual(response.data['count'], 2 * 8 * 8)  # 2 centres × 8 groupes × 8 jours
+        self.assertEqual(self.client.get('/api/ml/stocks/?region=thies').status_code, 400)
         for query in ('days=abc', 'days=0', 'days=366'):
             self.assertEqual(self.client.get(f'/api/ml/stocks/?{query}').status_code, 400)
 

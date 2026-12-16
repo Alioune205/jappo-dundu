@@ -1,27 +1,23 @@
 import React from 'react'
 import { Search } from 'lucide-react'
 import { Input, Select } from '@/components/ui/Input'
-import { BED_CATEGORIES, REGIONS } from '@/lib/constants'
+import { BED_CATEGORIES } from '@/lib/constants'
 
 interface BedFiltersProps {
   search: string
   onSearchChange: (value: string) => void
   category: string
   onCategoryChange: (value: string) => void
-  region: string
-  onRegionChange: (value: string) => void
 }
 
-/** Recherche et filtres (service, région) de « Trouver un lit ». */
+/** Recherche et filtre par service de « Trouver un lit ». */
 export const BedFilters: React.FC<BedFiltersProps> = ({
   search,
   onSearchChange,
   category,
   onCategoryChange,
-  region,
-  onRegionChange,
 }) => (
-  <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
     <div className="relative">
       <Input
         label="Recherche"
@@ -39,14 +35,6 @@ export const BedFilters: React.FC<BedFiltersProps> = ({
         <option key={c.value} value={c.value}>
           {c.label}
           {c.vital ? ' — vital' : ''}
-        </option>
-      ))}
-    </Select>
-    <Select label="Région" value={region} onChange={(e) => onRegionChange(e.target.value)}>
-      <option value="">Toutes</option>
-      {REGIONS.map((r) => (
-        <option key={r.value} value={r.value}>
-          {r.label}
         </option>
       ))}
     </Select>

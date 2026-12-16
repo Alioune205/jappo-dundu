@@ -33,5 +33,4 @@ export const OAUTH = {
     iosClientId: process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID || undefined,
     webClientId: process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID || undefined,
   },
-  facebookAppId: process.env.EXPO_PUBLIC_FACEBOOK_APP_ID || undefined,
 }

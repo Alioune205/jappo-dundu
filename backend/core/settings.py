@@ -79,6 +79,9 @@ INSTALLED_APPS = [
     # App mobile (Pape Alioune Sene)
     'push',
     'identity',
+
+    # Assistant Jappo IA (lecture seule, voir assistant/engine.py)
+    'assistant',
 ]
 
 MIDDLEWARE = [
@@ -273,6 +276,8 @@ REST_FRAMEWORK = {
         'user_sustained': config('THROTTLE_USER_SUSTAINED_RATE', default='10000/hour'),
         'login': config('THROTTLE_LOGIN_RATE', default='10/minute'),
         'ml_predict': config('THROTTLE_ML_PREDICT_RATE', default='30/hour'),
+        # Questions à Jappo IA : large pour un usage humain, bloque un script.
+        'assistant': config('THROTTLE_ASSISTANT_RATE', default='30/minute'),
         # Recherche d'un donneur (carte ou téléphone) par un centre de don.
         'donor_lookup': config('THROTTLE_DONOR_LOOKUP_RATE', default='120/hour'),
         # Alerte SOS d'un citoyen (une seule active à la fois, voir ambulances.services).

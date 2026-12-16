@@ -1,6 +1,5 @@
 @startuml uc-06-donneur
 !include _theme.iuml
-title Cas d'utilisation : Donneur et citoyen (application mobile)
 left to right direction
 actor "Donneur /\ncitoyen" as DON
 rectangle "Application mobile : espace donneur" {

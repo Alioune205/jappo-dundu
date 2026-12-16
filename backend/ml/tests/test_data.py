@@ -11,7 +11,7 @@ from django.test import SimpleTestCase, TestCase
 
 from ml.constants import BLOOD_GROUP_CODES, REGION_CODES
 from ml.models import BloodStockRecord
-from ml.services.data_generator import BLOOD_GROUP_SHARES, BloodDataGenerator
+from ml.services.data_generator import BLOOD_GROUP_SHARES, CENTER_CATALOG, BloodDataGenerator
 from ml.services.senegal_calendar import event_flags, events_for_year, islamic_to_gregorian
 
 from .helpers import small_history
@@ -32,7 +32,7 @@ class GeneratorTests(SimpleTestCase):
             ['center_name', 'region', 'blood_group', 'date', 'units_available',
              'units_donated', 'units_used', 'units_expired'],
         )
-        self.assertEqual(len(self.df), 16 * 8 * 401)
+        self.assertEqual(len(self.df), len(CENTER_CATALOG) * 8 * 401)
 
     def test_all_regions_and_blood_groups(self):
         self.assertEqual(set(self.df['region']), set(REGION_CODES))

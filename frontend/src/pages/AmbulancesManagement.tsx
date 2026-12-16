@@ -73,14 +73,6 @@ export const AmbulancesManagement: React.FC = () => {
     queryClient.invalidateQueries({ queryKey: QK.ambulancesFleet })
   }
 
-  // Affectation de l'ambulance disponible la plus proche (PostGIS).
-  const assignNearest = useMutation({
-    mutationFn: (missionId: number) => api.post(`/api/ambulances/missions/${missionId}/assign/`, { radius_km: 60 }),
-    onSuccess: refreshFleet,
-    onError: (err: unknown) =>
-      setActionError(err instanceof Error ? err.message : 'Aucune ambulance disponible à proximité.'),
-  })
-
   const advanceStatus = useMutation({
     mutationFn: ({ id, status }: { id: number; status: MissionStatus }) =>
       api.post(`/api/ambulances/missions/${id}/status/`, { status }),
@@ -104,7 +96,7 @@ export const AmbulancesManagement: React.FC = () => {
       <PageHeader
         eyebrow="Jappo Ambulances · régulation SAMU"
         title="Flotte SAMU"
-        description="Missions d'urgence, affectation de l'ambulance la plus proche et suivi de la flotte."
+        description="Missions d'urgence, choix de l'ambulance et suivi de la flotte."
         actions={
           <>
             <Button
@@ -183,10 +175,8 @@ export const AmbulancesManagement: React.FC = () => {
           <MissionTable
             missions={missions}
             isLoading={isLoadingMissions}
-            onAssign={(id) => assignNearest.mutate(id)}
             onAdvance={(id, status) => advanceStatus.mutate({ id, status })}
             onDispatch={setDispatching}
-            isAssigning={(id) => assignNearest.isPending && assignNearest.variables === id}
             isAdvancing={(id) => advanceStatus.isPending && advanceStatus.variables?.id === id}
           />
         ) : (
@@ -208,7 +198,8 @@ export const AmbulancesManagement: React.FC = () => {
       <NewMissionModal
         isOpen={isNewMissionOpen}
         onClose={() => setIsNewMissionOpen(false)}
-        onCreated={(mission) => assignNearest.mutate(mission.id)}
+        // Mission créée : on choisit tout de suite son ambulance.
+        onCreated={setDispatching}
       />
     </div>
   )

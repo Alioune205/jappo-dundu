@@ -14,6 +14,7 @@ from django.test import TestCase
 from django.utils import timezone
 
 from ml.models import BloodStockRecord
+from ml.services.data_generator import CENTER_CATALOG
 from ml.services.importer import ImportValidationError, normalize_region, read_stock_csv
 
 from .helpers import TemporaryModelDirMixin
@@ -40,23 +41,24 @@ class CsvFileMixin:
 class ImporterTests(CsvFileMixin, TestCase):
 
     def test_region_normalization(self):
-        for value in ('Thiès', 'thies', 'THIES', ' thiès '):
-            self.assertEqual(normalize_region(value), 'thies')
-        self.assertEqual(normalize_region('Saint Louis'), 'saint_louis')
+        for value in ('Dakar', 'dakar', 'DAKAR', ' dakar '):
+            self.assertEqual(normalize_region(value), 'dakar')
+        # Plateforme limitée à Dakar : les autres régions sont refusées.
+        self.assertIsNone(normalize_region('Thiès'))
         self.assertIsNone(normalize_region('Atlantis'))
 
     def test_excel_style_file_is_imported(self):
         path = self.write_csv(
             HEADER,
             'CNTS Dakar;Dakar;O+;2026-09-01;84;12;10;0',
-            'CTS Thiès;Thiès;ab-;02/09/2026;3;;;',
+            'Hôpital Dalal Jamm;Dakar;ab-;02/09/2026;3;;;',
         )
         self.import_file(path)
         self.assertEqual(BloodStockRecord.objects.count(), 2)
-        record = BloodStockRecord.objects.get(center_name='CTS Thiès')
+        record = BloodStockRecord.objects.get(center_name='Hôpital Dalal Jamm')
         self.assertEqual(
             (record.region, record.blood_group, record.date, record.units_donated),
-            ('thies', 'AB-', date(2026, 9, 2), 0),
+            ('dakar', 'AB-', date(2026, 9, 2), 0),
         )
         self.assertEqual(record.source, 'import')
 
@@ -86,7 +88,7 @@ class ImporterTests(CsvFileMixin, TestCase):
         for line, fragment in (
             (2, 'région inconnue'), (3, 'groupe sanguin inconnu'), (4, 'date invalide'),
             (5, 'date future'), (6, 'positif'), (7, 'obligatoire'), (9, 'doublon'),
-            (10, 'déjà rattaché'),
+            (10, 'région inconnue'),  # hors du périmètre de Dakar
         ):
             self.assertIn(f'Ligne {line} :', errors)
             self.assertIn(fragment, errors)
@@ -125,7 +127,7 @@ class CommandTests(TemporaryModelDirMixin, TestCase):
         call_command('generate_training_data', '--days', '60', stdout=StringIO())
         call_command('generate_training_data', '--days', '60', '--clear', stdout=StringIO())
         self.assertEqual(BloodStockRecord.objects.filter(source='import').count(), 1)
-        self.assertEqual(BloodStockRecord.objects.filter(source='synthetic').count(), 16 * 8 * 61)
+        self.assertEqual(BloodStockRecord.objects.filter(source='synthetic').count(), len(CENTER_CATALOG) * 8 * 61)
 
     def test_generate_validates_days(self):
         with self.assertRaises(CommandError):
@@ -147,4 +149,4 @@ class CommandTests(TemporaryModelDirMixin, TestCase):
         self.assertIn('baseline', out.getvalue())
         out = StringIO()
         call_command('predict_shortages', '--days-ahead', '3', '--no-notify', stdout=out)
-        self.assertIn(f'{16 * 8 * 3} prédictions', out.getvalue())
+        self.assertIn(f'{len(CENTER_CATALOG) * 8 * 3} prédictions', out.getvalue())

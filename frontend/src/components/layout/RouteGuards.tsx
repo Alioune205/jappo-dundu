@@ -3,14 +3,31 @@ import { Navigate, Outlet } from 'react-router'
 import { useAuth } from '@/context/AuthContext'
 import { Spinner } from '@/components/ui/Spinner'
 
+/**
+ * Attente du code d'un module : la silhouette d'un écran (titre, tuiles,
+ * deux cartes) au lieu d'un texte « Chargement… ». Elle n'apparaît qu'après
+ * 350 ms : un module déjà en cache s'affiche sans aucun clignotement.
+ */
 const PageLoader: React.FC = () => (
-  <div className="flex min-h-[40vh] items-center justify-center">
-    <Spinner label="Chargement du module…" />
+  <div className="page-loader" role="status">
+    <span className="sr-only">Chargement…</span>
+    <div className="skeleton h-9 w-72 rounded-xl" />
+    <div className="skeleton mt-3 h-4 w-96 max-w-full" />
+    <div className="mt-7 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      {[0, 1, 2, 3].map((i) => (
+        <div key={i} className="skeleton h-[9.5rem] rounded-[1.25rem]" />
+      ))}
+    </div>
+    <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-[1.6fr_1fr]">
+      <div className="skeleton h-80 rounded-[1.25rem]" />
+      <div className="skeleton h-80 rounded-[1.25rem]" />
+    </div>
   </div>
 )
 
-export const SuspenseWrapper: React.FC<{ children: React.ReactNode }> = ({ children }) => (
-  <Suspense fallback={<PageLoader />}>{children}</Suspense>
+/** `bare` : pages publiques (accueil, connexion), qui n'ont pas la silhouette d'un tableau de bord. */
+export const SuspenseWrapper: React.FC<{ children: React.ReactNode; bare?: boolean }> = ({ children, bare = false }) => (
+  <Suspense fallback={bare ? <div className="h-full bg-canvas" /> : <PageLoader />}>{children}</Suspense>
 )
 
 export const RequireAuth: React.FC = () => {

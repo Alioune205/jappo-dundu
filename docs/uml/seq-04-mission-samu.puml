@@ -1,7 +1,6 @@
 @startuml seq-04-mission-samu
 !include _theme.iuml
 !include _seq.iuml
-title Séquence : régulation d'une mission SAMU, de l'appel à l'arrivée à l'hôpital
 autonumber
 
 actor "Régulateur\nSAMU" as RS
@@ -30,6 +29,7 @@ API -> WS : Mission et statut d'ambulance diffusés
 API -> PUSH : « Nouvelle mission »
 PUSH -> APP : Notification
 API --> WEB : 200 Mission affectée
+newpage
 loop Pendant la mission
   APP -> API : POST /api/ambulances/vehicles/{id}/position/
   API -> WS : Position diffusée

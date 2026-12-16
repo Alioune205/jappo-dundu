@@ -1,6 +1,5 @@
 @startuml arch-03-couches
 !include _theme.iuml
-title Architecture logicielle en couches du backend Django
 skinparam nodesep 20
 skinparam ranksep 35
 skinparam componentStyle rectangle

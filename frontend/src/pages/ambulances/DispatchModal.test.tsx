@@ -12,7 +12,7 @@ const auth = vi.hoisted(() => ({ current: { user: null as unknown, roles: [] as 
 vi.mock('@/context/AuthContext', () => ({ useAuth: () => auth.current }))
 
 const principal = facility({ id: 1, name: 'Hôpital Principal de Dakar' })
-const thies = facility({ id: 3, name: 'Hôpital de Thiès', city: 'Thiès', region: 'thies' })
+const rufisque = facility({ id: 3, name: 'Hôpital de Rufisque', city: 'Rufisque', region: 'dakar' })
 
 function serve(current: Mission) {
   api.get.mockImplementation((url: string) => {
@@ -28,7 +28,7 @@ function serve(current: Mission) {
         category: 'emergency',
         results: [
           { ...principal, distance_km: 2.1, available_beds: 4 },
-          { ...thies, distance_km: 55, available_beds: 2 },
+          { ...rufisque, distance_km: 18, available_beds: 2 },
         ],
       })
     return Promise.resolve({ results: [] })
@@ -53,13 +53,12 @@ describe('Régulation d’une mission', () => {
     )
   })
 
-  it('réserve un lit pour orienter la mission, dans sa région uniquement', async () => {
+  it('réserve un lit pour orienter la mission', async () => {
     const assigned = mission({ id: 12, status: 'assigned', status_display: 'Ambulance en route' })
     serve(assigned)
     renderWithProviders(<DispatchModal mission={assigned} onClose={vi.fn()} />)
 
-    const reserveThies = await screen.findByRole('button', { name: 'Réserver un lit à Hôpital de Thiès' })
-    expect(reserveThies).toBeDisabled()
+    expect(await screen.findByRole('button', { name: 'Réserver un lit à Hôpital de Rufisque' })).toBeEnabled()
     fireEvent.click(screen.getByRole('button', { name: 'Réserver un lit à Hôpital Principal de Dakar' }))
     await waitFor(() =>
       expect(api.post).toHaveBeenCalledWith('/api/lits/reservations/', {

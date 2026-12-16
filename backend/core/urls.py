@@ -48,4 +48,7 @@ urlpatterns = [
 
     # === Interopérabilité SIH (Pape Alioune Sene) ===
     path('api/sih/', include('sih.urls')),
+
+    # === Assistant Jappo IA ===
+    path('api/assistant/', include('assistant.urls')),
 ]

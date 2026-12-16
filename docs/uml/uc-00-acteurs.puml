@@ -1,6 +1,5 @@
 @startuml uc-00-acteurs
 !include _theme.iuml
-title Hiérarchie des acteurs de Jappo Dundu
 skinparam nodesep 40
 skinparam ranksep 55
 

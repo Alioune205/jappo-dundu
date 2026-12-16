@@ -218,15 +218,19 @@ def refresh_eta(mission, *, force=False, now=None):
 ETA_FIELDS = ['eta_at', 'eta_source', 'eta_updated_at']
 
 
-def find_nearest_available(point, *, radius_m, limit, ambulance_type=None, facility=None):
+def find_nearest_available(point, *, radius_m, limit, ambulance_type=None, facility=None, crewed=False):
     """Ambulances disponibles les plus proches (chacune porte ``distance_m``).
 
     ``facility`` : limite la recherche aux véhicules de ce service.
+    ``crewed`` : seulement les véhicules dont l'ambulancier a un compte, donc
+    joignable sur l'application mobile (affectation automatique).
     """
     queryset = Ambulance.objects.filter(
         status=AmbulanceStatus.AVAILABLE,
         facility__is_active=True,
     ).select_related('facility', 'driver')
+    if crewed:
+        queryset = queryset.filter(driver__isnull=False, driver__is_active=True)
     if ambulance_type:
         queryset = queryset.filter(ambulance_type=ambulance_type)
     if facility is not None:
@@ -353,6 +357,10 @@ def assign(
     """Affecte une ambulance : celle indiquée, ou la plus proche disponible.
 
     ``facility`` : recherche automatique limitée aux véhicules de ce service.
+    La recherche automatique ne retient que les véhicules dont l'ambulancier
+    reçoit la mission sur son téléphone : un véhicule sans conducteur inscrit
+    n'apprendrait jamais qu'il est attendu. Le choix explicite d'un véhicule
+    (``ambulance``) reste possible, la régulation le prévient alors par radio.
     """
     mission = _locked_mission(mission)
     if mission.status != MissionStatus.PENDING:
@@ -369,13 +377,16 @@ def assign(
             limit=DISPATCH_CANDIDATES,
             ambulance_type=ambulance_type,
             facility=facility,
+            crewed=True,
         )
         ranked = rank_by_travel_time(
             candidates, GeoPoint(mission.pickup_latitude, mission.pickup_longitude)
         )
         chosen = next((candidate for candidate in ranked if _claim(candidate)), None)
         if chosen is None:
-            raise Conflict(f"Aucune ambulance disponible à moins de {radius_km:g} km.")
+            raise Conflict(
+                f"Aucune ambulance disponible avec un ambulancier connecté à moins de {radius_km:g} km."
+            )
 
     chosen.status = AmbulanceStatus.ON_MISSION
     mission.ambulance = chosen

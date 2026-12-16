@@ -344,7 +344,7 @@ const AmbulancePicker: React.FC<{ mission: Mission; onAssigned: () => void; onEr
         latitude: mission.pickup_latitude,
         longitude: mission.pickup_longitude,
         radius_km: DISPATCH_RADIUS_KM,
-        limit: 6,
+        limit: 10,
       }),
   })
 
@@ -357,7 +357,7 @@ const AmbulancePicker: React.FC<{ mission: Mission; onAssigned: () => void; onEr
 
   return (
     <section className="space-y-2">
-      <h3 className="text-xs font-semibold uppercase tracking-wide text-muted">Ambulances disponibles</h3>
+      <h3 className="text-xs font-semibold uppercase tracking-wide text-muted">Choisir l'ambulance</h3>
       {isLoading ? (
         <p className="text-xs text-muted">Recherche des véhicules proches…</p>
       ) : nearest.length === 0 ? (
@@ -391,8 +391,13 @@ const AmbulancePicker: React.FC<{ mission: Mission; onAssigned: () => void; onEr
                       · {amb.readiness.issues[0]}
                     </span>
                   )}
-                  {amb.driver ? ` · ${amb.driver.full_name}` : ' · sans chauffeur'}
+                  {amb.driver && ` · ${amb.driver.full_name}`}
                 </p>
+                {!amb.driver && (
+                  <p className="text-xs font-semibold text-warning">
+                    Sans ambulancier : la mission n'arrivera sur aucun téléphone.
+                  </p>
+                )}
               </div>
               <Button
                 size="sm"

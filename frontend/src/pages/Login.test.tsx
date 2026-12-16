@@ -10,7 +10,7 @@ describe('Login', () => {
   it('remplit le formulaire depuis un compte de démonstration et se connecte', async () => {
     auth.login.mockResolvedValue(undefined)
     renderWithProviders(<Login />)
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Connexion à votre espace')
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Connexion')
 
     fireEvent.click(screen.getByRole('button', { name: /Admin\. du sang/ }))
     expect(screen.getByLabelText('Identifiant')).toHaveValue('cnts.dakar')

@@ -202,9 +202,13 @@ class AuthorizationTests(RealtimeTestCase):
         await self.assert_closed(communicator, CLOSE_FORBIDDEN)
 
     async def test_region_filter_gives_regional_feed_only(self):
-        communicator, welcome = await self.open_ok('/ws/alerts/', self.donor, 'region=thies')
-        self.assertEqual(welcome['groups'], ['alerts_region_thies'])
+        communicator, welcome = await self.open_ok('/ws/alerts/', self.donor, 'region=dakar')
+        self.assertEqual(welcome['groups'], ['alerts_region_dakar'])
         await communicator.disconnect()
+
+    async def test_region_outside_dakar_is_rejected(self):
+        communicator = await self.open('/ws/alerts/', self.donor, 'region=thies')
+        await self.assert_closed(communicator, CLOSE_BAD_REQUEST)
 
     async def test_unknown_region_is_rejected(self):
         communicator = await self.open('/ws/alerts/', self.donor, 'region=atlantis')
@@ -296,23 +300,20 @@ class BroadcastTests(RealtimeTestCase):
 
     async def test_regional_alert_routing(self):
         national, _ = await self.open_ok('/ws/alerts/', self.admin)
-        thies, _ = await self.open_ok('/ws/alerts/', self.donor, 'region=thies')
-        kolda, _ = await self.open_ok('/ws/alerts/', self.hospital, 'region=kolda')
+        dakar, _ = await self.open_ok('/ws/alerts/', self.donor, 'region=dakar')
 
         sent = await sync_to_async(broadcast_alert)(
-            'blood', {'blood_group': 'O-', 'needed_on': date(2026, 10, 1)}, region='thies'
+            'blood', {'blood_group': 'O-', 'needed_on': date(2026, 10, 1)}, region='dakar'
         )
         self.assertTrue(sent)
 
-        for communicator in (national, thies):
+        for communicator in (national, dakar):
             message = await communicator.receive_json_from()
             self.assertEqual(message['type'], 'blood_alert')
             self.assertEqual(message['data'], {'blood_group': 'O-', 'needed_on': '2026-10-01'})
             self.assertRegex(message['id'], r'^[0-9a-f]{32}$')
             self.assertIn('sent_at', message)
-        self.assertTrue(await kolda.receive_nothing(timeout=0.2))
-
-        for communicator in (national, thies, kolda):
+        for communicator in (national, dakar):
             await communicator.disconnect()
 
     async def test_dashboard_broadcast(self):

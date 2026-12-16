@@ -286,7 +286,7 @@ const NetworkDashboard: React.FC = () => {
     <div className="space-y-5">
       <PageHeader
         title={user?.facility ? user.facility.name : 'Situation du réseau'}
-        description={`${user?.facility ? user.facility.city : 'Supervision nationale · lecture seule'} · ${
+        description={`${user?.facility ? user.facility.city : 'Supervision · région de Dakar · lecture seule'} · ${
           lastUpdate > 0 ? `actualisé ${formatRelative(new Date(lastUpdate), now)}` : 'chargement des données'
         }`}
         actions={<ExportReport />}

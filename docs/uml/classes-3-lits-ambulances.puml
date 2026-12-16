@@ -1,0 +1,18 @@
+@startuml classes-3-lits-ambulances
+!include _theme.iuml
+!include _classes.iuml
+skinparam nodesep 10
+skinparam ranksep 22
+
+' Classes de rappel (détaillées avec les comptes et établissements).
+class User <<Django>> #F6EEE4
+class HealthFacility #F6EEE4
+package "Jappo Lits" #F1F6FC {
+!includesub classes.puml!LITS
+}
+package "Jappo Ambulances" #F0F8F4 {
+!includesub classes.puml!AMB
+}
+!includesub classes.puml!REL_LITS
+!includesub classes.puml!REL_AMB
+@enduml

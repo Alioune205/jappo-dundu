@@ -109,7 +109,7 @@ class PredictionListView(generics.ListAPIView):
     """Prédictions courantes (dates futures par défaut).
 
     GET /api/ml/predictions/
-        ?region=dakar &blood_group=O+ &risk_level=CRITICAL &center=Thiès
+        ?region=dakar &blood_group=O+ &risk_level=CRITICAL &center=CNTS
         &include_past=true
     """
 

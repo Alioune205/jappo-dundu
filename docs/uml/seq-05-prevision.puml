@@ -1,7 +1,7 @@
 @startuml seq-05-prevision
 !include _theme.iuml
 !include _seq.iuml
-title Séquence : prévision des pénuries de sang à la demande (tâche asynchrone)
+skinparam maxMessageSize 250
 autonumber
 
 actor "Gestionnaire\ndu sang" as GS

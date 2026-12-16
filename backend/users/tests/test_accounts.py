@@ -36,7 +36,7 @@ def registration(**overrides):
         'first_name': 'Awa',
         'last_name': 'Ndiaye',
         'phone_number': "77 123 45 67",
-        'region': 'thies',
+        'region': 'dakar',
         'email': 'awa@example.sn',
     }
     payload.update(overrides)
@@ -53,7 +53,7 @@ class RegistrationTests(TestCase):
         user = User.objects.get(username='awa')
         self.assertEqual(get_user_roles(user), {Role.DONOR})
         self.assertEqual(user.profile.phone_number, '+221771234567')
-        self.assertEqual(user.profile.region, 'thies')
+        self.assertEqual(user.profile.region, 'dakar')
         self.assertTrue(user.check_password('Dund0u-Secure!'))
         self.assertEqual(response.data['user']['role'], 'donor')
         self.assertEqual(response.data['user']['phone_number'], '+221771234567')
@@ -165,7 +165,7 @@ class AccountTests(TestCase):
             {
                 'first_name': 'Fatou',
                 'phone_number': "76 555 44 33",
-                'region': 'thies',
+                'region': 'dakar',
                 # Remplacer un téléphone existant exige le mot de passe actuel.
                 'current_password': PASSWORD,
             },
@@ -175,13 +175,13 @@ class AccountTests(TestCase):
         self.staff.refresh_from_db()
         self.assertEqual(self.staff.first_name, 'Fatou')
         self.assertEqual(self.staff.profile.phone_number, '+221765554433')
-        self.assertEqual(self.staff.profile.region, 'thies')
+        self.assertEqual(self.staff.profile.region, 'dakar')
 
     def test_patch_creates_missing_profile(self):
         user = User.objects.create_user('sans_profil', password=PASSWORD)
-        response = api_client(user).patch(ME_URL, {'region': 'kolda'}, format='json')
+        response = api_client(user).patch(ME_URL, {'region': 'dakar'}, format='json')
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(UserProfile.objects.get(user=user).region, 'kolda')
+        self.assertEqual(UserProfile.objects.get(user=user).region, 'dakar')
 
     def test_role_and_facility_are_read_only(self):
         api_client(self.other).patch(ME_URL, {'role': 'admin', 'facility': 1}, format='json')

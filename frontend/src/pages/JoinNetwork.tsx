@@ -5,7 +5,7 @@ import { BrandMark, BrandName } from '@/components/layout/BrandMark'
 import { Alert } from '@/components/ui/Alert'
 import { Button } from '@/components/ui/Button'
 import { Input, Select, Textarea } from '@/components/ui/Input'
-import { FACILITY_TYPES, REGIONS } from '@/lib/constants'
+import { FACILITY_TYPES } from '@/lib/constants'
 
 const EMPTY = {
   name: '',
@@ -91,13 +91,6 @@ export const JoinNetwork: React.FC = () => {
                 {FACILITY_TYPES.map((t) => (
                   <option key={t.value} value={t.value}>
                     {t.label}
-                  </option>
-                ))}
-              </Select>
-              <Select label="Région" value={form.region} onChange={(e) => set({ region: e.target.value })}>
-                {REGIONS.map((r) => (
-                  <option key={r.value} value={r.value}>
-                    {r.label}
                   </option>
                 ))}
               </Select>

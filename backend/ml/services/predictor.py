@@ -136,7 +136,7 @@ class BloodShortagePredictor:
         """Calcule, remplace les prédictions du même périmètre et notifie.
 
         Seules les prédictions de la période et du filtre demandés sont
-        remplacées (une prédiction limitée à Dakar ne touche pas Thiès).
+        remplacées (une prédiction limitée au groupe O+ ne touche pas les autres).
         La diffusion temps réel a lieu après validation de la transaction.
         """
         from ml.models import PredictionResult

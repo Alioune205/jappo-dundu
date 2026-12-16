@@ -13,14 +13,14 @@ vi.mock('@/context/AuthContext', () => ({ useAuth: () => auth.current }))
 
 const principal = facility({ id: 1, name: 'Hôpital Principal de Dakar' })
 const fann = facility({ id: 2, name: 'CHU de Fann', city: 'Fann' })
-const thies = facility({ id: 3, name: 'Hôpital de Thiès', city: 'Thiès', region: 'thies' })
+const rufisque = facility({ id: 3, name: 'Hôpital de Rufisque', city: 'Rufisque', region: 'dakar' })
 const samu = facility({ id: 9, name: 'SAMU Dakar', facility_type: 'ambulance_service' })
 
 const CAPACITIES = [
   capacity({ id: 1, facility: principal, category: 'emergency', category_display: 'Urgences', total_beds: 10, occupied_beds: 6, reserved_beds: 1 }),
   capacity({ id: 2, facility: principal, category: 'intensive_care', category_display: 'Réanimation', total_beds: 4, occupied_beds: 4 }),
   capacity({ id: 3, facility: fann, category: 'emergency', category_display: 'Urgences', total_beds: 8, occupied_beds: 2 }),
-  capacity({ id: 4, facility: thies, category: 'emergency', category_display: 'Urgences', total_beds: 5, occupied_beds: 1 }),
+  capacity({ id: 4, facility: rufisque, category: 'emergency', category_display: 'Urgences', total_beds: 5, occupied_beds: 1 }),
 ]
 
 const RESERVATION = {
@@ -162,22 +162,22 @@ describe('Lits — régulation SAMU', () => {
     serve()
   })
 
-  it('ouvre directement « Trouver un lit », réservable dans sa région seulement', async () => {
+  it('ouvre directement « Trouver un lit », réservable dans toute la région', async () => {
     renderWithProviders(<BedsManagement />)
     expect(screen.queryByRole('tab', { name: 'Mes lits' })).not.toBeInTheDocument()
     const table = await screen.findByRole('table')
     const row = (name: string) => within(table).getAllByRole('row').find((r) => within(r).queryByText(name))!
     expect(within(row('CHU de Fann')).getByRole('button', { name: /Réserver/ })).toBeEnabled()
-    expect(within(row('Hôpital de Thiès')).queryByRole('button', { name: /Réserver/ })).not.toBeInTheDocument()
+    expect(within(row('Hôpital de Rufisque')).getByRole('button', { name: /Réserver/ })).toBeEnabled()
     expect(screen.getByRole('heading', { name: 'Réservations en cours' })).toBeInTheDocument()
   })
 
   it('filtre le réseau par recherche', async () => {
     renderWithProviders(<BedsManagement />)
     const table = await screen.findByRole('table')
-    fireEvent.change(screen.getByLabelText('Recherche'), { target: { value: 'thiès' } })
+    fireEvent.change(screen.getByLabelText('Recherche'), { target: { value: 'rufisque' } })
     expect(within(table).queryByText('CHU de Fann')).not.toBeInTheDocument()
-    expect(within(table).getByText('Hôpital de Thiès')).toBeInTheDocument()
+    expect(within(table).getByText('Hôpital de Rufisque')).toBeInTheDocument()
   })
 })
 

@@ -1,43 +1,104 @@
-import React, { useRef, useState } from 'react'
-import { Pressable, StyleSheet, View, type TextInput, type TextInputInstance } from 'react-native'
-import { Link, useRouter } from 'expo-router'
+import React, { useEffect, useRef, useState } from 'react'
+import { BackHandler, StyleSheet, Text, View, type TextInputInstance } from 'react-native'
+import { useRouter } from 'expo-router'
 import * as Haptics from 'expo-haptics'
-import Animated from 'react-native-reanimated'
-import { AuthShell, enter } from '@/components/AuthShell'
-import { Button } from '@/components/ui/Button'
-import { Checkbox } from '@/components/ui/Checkbox'
-import { SelectField } from '@/components/ui/SelectField'
-import { Text } from '@/components/ui/Text'
-import { TextField } from '@/components/ui/TextField'
-import { useAuth, type SocialProvider } from '@/context/AuthContext'
-import { SocialButtons } from '@/features/auth/SocialButtons'
-import { PasswordStrength } from '@/features/auth/PasswordStrength'
+import Animated, { FadeInLeft, FadeInRight, useAnimatedStyle, useSharedValue, withSequence, withTiming } from 'react-native-reanimated'
+import { useAuth } from '@/context/AuthContext'
+import { AccountFrame, type HelpContent } from '@/features/auth/account/AccountFrame'
+import { AccountField, PhoneField, PrivacyHint } from '@/features/auth/account/Field'
+import {
+  BloodGroupGrid,
+  FooterLink,
+  PrimaryButton,
+  SheetTitle,
+  StepHeader,
+  TermsCheck,
+  UNKNOWN_GROUP,
+  type GroupChoice,
+} from '@/features/auth/account/Parts'
+import { ACCOUNT, LEXEND } from '@/features/auth/account/theme'
 import { TermsSheet } from '@/features/auth/TermsSheet'
 import { ApiError, type FieldErrors } from '@/lib/api'
-import { REGIONS } from '@/lib/constants'
+import { motion } from '@/theme'
 import { EMPTY_REGISTRATION, formatPhoneInput, nationalDigits, validateRegistration, type RegistrationForm } from '@/lib/validation'
-import { space } from '@/theme'
-import type { RegionCode } from '@/types/api'
+
+type Step = 1 | 2 | 3
+
+/** Champs contrôlés à chaque étape (les erreurs du serveur ramènent à la bonne étape). */
+const STEP_FIELDS: Record<Step, string[]> = {
+  1: ['first_name', 'last_name', 'phone_number'],
+  2: ['blood_group'],
+  3: ['password', 'confirm', 'terms'],
+}
+
+const HELP: HelpContent = {
+  title: 'Créer mon compte',
+  items: [
+    {
+      title: 'Pourquoi mon numéro ?',
+      body: 'Il vous sert d’identifiant pour vous connecter. Un hôpital ne le voit que si vous acceptez sa demande de don.',
+    },
+    {
+      title: 'Je ne connais pas mon groupe',
+      body: 'Choisissez « Je ne sais pas ». Il figure sur une carte de donneur ou un résultat d’analyse ; le CNTS le détermine lors d’un premier don.',
+    },
+    {
+      title: 'Un souci ?',
+      body: 'Le centre de transfusion de votre région peut vous aider à créer votre compte.',
+    },
+  ],
+}
 
 /**
- * Inscription (étape 1 sur 2, le profil donneur suit). L'identifiant de
- * connexion est le numéro de téléphone : un champ de moins, et rien à
- * retenir.
+ * Inscription en trois étapes, d'après la maquette de l'équipe :
+ * 1. coordonnées (prénom, nom, téléphone, région) ;
+ * 2. groupe sanguin (ou « Je ne sais pas ») ;
+ * 3. mot de passe et conditions, puis création du compte.
+ * L'affiche reste en place ; seule la feuille change d'étape, en glissant.
+ * Le profil donneur (sexe, âge, poids, alertes) suit, groupe déjà rempli.
  *
  * Responsable du domaine : Pape Alioune Sene (application mobile)
  */
 export default function RegisterScreen() {
-  const { register, socialLogin } = useAuth()
+  const { register } = useAuth()
   const router = useRouter()
+  const [step, setStep] = useState<Step>(1)
+  const [forward, setForward] = useState(true)
   const [form, setForm] = useState<RegistrationForm>(EMPTY_REGISTRATION)
+  const [group, setGroup] = useState<GroupChoice | null>(null)
   const [errors, setErrors] = useState<FieldErrors>({})
   const [formError, setFormError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const [termsOpen, setTermsOpen] = useState(false)
   const lastNameRef = useRef<TextInputInstance>(null)
   const phoneRef = useRef<TextInputInstance>(null)
-  const passwordRef = useRef<TextInputInstance>(null)
   const confirmRef = useRef<TextInputInstance>(null)
+  const shake = useSharedValue(0)
+  const shakeStyle = useAnimatedStyle(() => ({ transform: [{ translateX: shake.value }] }))
+
+  const goTo = (next: Step) => {
+    setForward(next > step)
+    setStep(next)
+    setFormError(null)
+  }
+
+  const back = () => {
+    if (step > 1) return goTo((step - 1) as Step)
+    if (router.canGoBack()) router.back()
+    else router.replace('/login')
+  }
+
+  // Android : le bouton retour du téléphone revient à l'étape précédente.
+  useEffect(() => {
+    if (step === 1) return
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      goTo((step - 1) as Step)
+      return true
+    })
+    return () => sub.remove()
+    // goTo ne dépend que de l'étape
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [step])
 
   const set = (patch: Partial<RegistrationForm>) => {
     setForm((current) => ({ ...current, ...patch }))
@@ -48,36 +109,62 @@ export default function RegisterScreen() {
       return next
     })
   }
-  const errorOf = (field: keyof RegistrationForm) => errors[field]?.[0]
+  const errorOf = (field: string) => errors[field]?.[0]
+
+  const refuse = (found: FieldErrors) => {
+    setErrors(found)
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning)
+    shake.set(withSequence(
+      withTiming(-9, { duration: 50 }),
+      withTiming(8, { duration: 70 }),
+      withTiming(-5, { duration: 70 }),
+      withTiming(0, { duration: 60 })
+    ))
+  }
+
+  const errorsOfStep = (s: Step): FieldErrors => {
+    const all: FieldErrors = { ...validateRegistration(form) }
+    if (!group) all.blood_group = ['Choisissez votre groupe, ou « Je ne sais pas ».']
+    return Object.fromEntries(Object.entries(all).filter(([key]) => STEP_FIELDS[s].includes(key)))
+  }
+
+  const next = () => {
+    const found = errorsOfStep(step)
+    if (Object.keys(found).length) return refuse(found)
+    setErrors({})
+    if (step < 3) goTo((step + 1) as Step)
+    else submit()
+  }
 
   const submit = async () => {
-    const local = validateRegistration(form)
-    setErrors(local)
-    setFormError(null)
-    if (Object.keys(local).length) {
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning)
-      return
-    }
     const digits = nationalDigits(form.phone_number)!
     setSubmitting(true)
+    setFormError(null)
     try {
       await register({
         first_name: form.first_name.trim(),
         last_name: form.last_name.trim(),
         phone_number: `+221${digits}`,
-        region: form.region as RegionCode,
+        // Plateforme limitée à la région de Dakar.
+        region: 'dakar',
         // Identifiant technique = numéro : la connexion se fait avec le téléphone.
         username: digits,
         password: form.password,
         accept_terms: form.terms,
       })
-      router.replace('/donor-setup')
+      // Profil donneur ensuite, groupe déjà choisi (« Je ne sais pas » compris).
+      router.replace({ pathname: '/donor-setup', params: { group: group ?? UNKNOWN_GROUP } })
     } catch (err) {
+      let fieldErrors: FieldErrors = {}
       if (err instanceof ApiError && Object.keys(err.fieldErrors).length) {
         const { username, ...rest } = err.fieldErrors
         // L'identifiant étant le numéro, un doublon d'identifiant est un numéro déjà inscrit.
-        setErrors(username ? { ...rest, phone_number: rest.phone_number ?? ['Ce numéro a déjà un compte : connectez-vous.'] } : rest)
+        fieldErrors = username ? { ...rest, phone_number: rest.phone_number ?? ['Ce numéro a déjà un compte : connectez-vous.'] } : rest
       }
+      // Ramène à l'étape du premier champ refusé (ex. numéro déjà inscrit → étape 1).
+      const target = ([1, 2, 3] as Step[]).find((s) => STEP_FIELDS[s].some((key) => key in fieldErrors))
+      if (target && target !== step) goTo(target)
+      refuse(fieldErrors)
       setFormError(err instanceof Error ? err.message : 'Inscription impossible.')
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error)
     } finally {
@@ -85,135 +172,115 @@ export default function RegisterScreen() {
     }
   }
 
-  const social = async (provider: SocialProvider, payload: Record<string, string>) => {
-    const { profileComplete } = await socialLogin(provider, payload)
-    router.replace(profileComplete ? '/donor-setup' : '/complete-profile')
-  }
+  const entering = (forward ? FadeInRight : FadeInLeft).duration(motion.slow).easing(motion.easeOut)
 
   return (
-    <AuthShell
-      title="Créer votre compte."
-      subtitle="Rejoignez les donneurs de votre région. Votre groupe sanguin vous sera demandé juste après."
-      step={{ current: 1, total: 2 }}
-      onBack={router.canGoBack() ? () => router.back() : () => router.replace('/login')}
+    <AccountFrame
+      lines={['MON', 'COMPTE']}
+      onBack={back}
+      help={HELP}
       footer={
-        <Link href="/login" replace asChild>
-          <Pressable hitSlop={8} accessibilityRole="link">
-            <Text variant="label" tone="muted">
-              Déjà inscrit ?{' '}
-              <Text variant="label" tone="brand">
-                Se connecter
-              </Text>
+        <>
+          {formError ? (
+            <Text style={styles.formError} accessibilityLiveRegion="polite">
+              {formError}
             </Text>
-          </Pressable>
-        </Link>
+          ) : null}
+          <PrimaryButton label={step < 3 ? 'Continuer' : 'Créer mon compte'} onPress={next} loading={submitting} />
+          <FooterLink question="Déjà inscrit ?" action="Se connecter" onPress={() => router.replace('/login')} />
+        </>
       }
     >
-      <Animated.View entering={enter(1)} style={styles.row}>
-        <View style={styles.half}>
-          <TextField
-            label="Prénom"
-            placeholder="Awa"
-            value={form.first_name}
-            onChangeText={(v) => set({ first_name: v })}
-            autoComplete="given-name"
-            textContentType="givenName"
-            returnKeyType="next"
-            onSubmitEditing={() => lastNameRef.current?.focus()}
-            error={errorOf('first_name')}
-          />
-        </View>
-        <View style={styles.half}>
-          <TextField
-            ref={lastNameRef}
-            label="Nom"
-            placeholder="Ndiaye"
-            value={form.last_name}
-            onChangeText={(v) => set({ last_name: v })}
-            autoComplete="family-name"
-            textContentType="familyName"
-            returnKeyType="next"
-            onSubmitEditing={() => phoneRef.current?.focus()}
-            error={errorOf('last_name')}
-          />
-        </View>
-      </Animated.View>
-      <Animated.View entering={enter(2)}>
-        <TextField
-          ref={phoneRef}
-          label="Téléphone"
-          icon="phone"
-          prefix="+221"
-          placeholder="77 123 45 67"
-          value={form.phone_number}
-          onChangeText={(v) => set({ phone_number: formatPhoneInput(v) })}
-          keyboardType="phone-pad"
-          autoComplete="tel"
-          textContentType="telephoneNumber"
-          hint="Il vous servira à vous connecter. Les hôpitaux ne le voient que si vous acceptez une demande."
-          error={errorOf('phone_number')}
-        />
-      </Animated.View>
-      <Animated.View entering={enter(3)}>
-        <SelectField label="Région" icon="pin" value={form.region} options={REGIONS} onChange={(region) => set({ region })} error={errorOf('region')} />
-      </Animated.View>
-      <Animated.View entering={enter(4)} style={styles.group}>
-        <TextField
-          ref={passwordRef}
-          label="Mot de passe"
-          icon="lock"
-          password
-          placeholder="8 caractères minimum"
-          value={form.password}
-          onChangeText={(v) => set({ password: v })}
-          autoComplete="new-password"
-          textContentType="newPassword"
-          returnKeyType="next"
-          onSubmitEditing={() => confirmRef.current?.focus()}
-          error={errorOf('password')}
-        />
-        {!errorOf('password') && <PasswordStrength password={form.password} />}
-      </Animated.View>
-      <Animated.View entering={enter(5)}>
-        <TextField
-          ref={confirmRef}
-          label="Confirmer le mot de passe"
-          icon="lock"
-          password
-          placeholder="Le même, une seconde fois"
-          value={form.confirm}
-          onChangeText={(v) => set({ confirm: v })}
-          autoComplete="new-password"
-          textContentType="newPassword"
-          returnKeyType="done"
-          error={errorOf('confirm')}
-        />
-      </Animated.View>
-      <Animated.View entering={enter(6)}>
-        <Checkbox
-          checked={form.terms}
-          onChange={(terms) => set({ terms })}
-          accessibilityLabel="J’accepte les conditions d’utilisation et la politique de confidentialité"
-          error={errorOf('terms')}
-        >
-          <Text variant="label" tone="muted">
-            J’accepte les{' '}
-            <Text variant="label" tone="brand" onPress={() => setTermsOpen(true)} accessibilityRole="link">
-              conditions et la confidentialité
-            </Text>
-          </Text>
-        </Checkbox>
-      </Animated.View>
-      {formError ? (
-        <Text variant="caption" tone="brand" accessibilityLiveRegion="polite">
-          {formError}
-        </Text>
-      ) : null}
-      <Animated.View entering={enter(7)} style={styles.action}>
-        <Button label="Créer mon compte" onPress={submit} loading={submitting} haptic />
-      </Animated.View>
-      <Animated.View entering={enter(8)}>
-        <SocialButtons label="ou s’inscrire avec" onToken={social} />
+      <StepHeader current={step} total={3} />
+      <Animated.View key={step} entering={entering} style={[styles.step, shakeStyle]}>
+        {step === 1 ? (
+          <>
+            <SheetTitle title="Mes coordonnées" />
+            <View style={styles.row}>
+              <View style={styles.half}>
+                <AccountField
+                  label="Prénom"
+                  placeholder="Awa"
+                  value={form.first_name}
+                  onChangeText={(v) => set({ first_name: v })}
+                  autoComplete="given-name"
+                  textContentType="givenName"
+                  autoCapitalize="words"
+                  returnKeyType="next"
+                  onSubmitEditing={() => lastNameRef.current?.focus()}
+                  error={errorOf('first_name')}
+                />
+              </View>
+              <View style={styles.half}>
+                <AccountField
+                  ref={lastNameRef}
+                  label="Nom"
+                  placeholder="Ndiaye"
+                  value={form.last_name}
+                  onChangeText={(v) => set({ last_name: v })}
+                  autoComplete="family-name"
+                  textContentType="familyName"
+                  autoCapitalize="words"
+                  returnKeyType="next"
+                  onSubmitEditing={() => phoneRef.current?.focus()}
+                  error={errorOf('last_name')}
+                />
+              </View>
+            </View>
+            <PhoneField
+              ref={phoneRef}
+              label="Téléphone"
+              value={form.phone_number}
+              onChangeText={(v) => set({ phone_number: formatPhoneInput(v) })}
+              error={errorOf('phone_number')}
+              hint={<PrivacyHint>Ce numéro sert à vous connecter. L’hôpital ne le voit que si vous acceptez sa demande.</PrivacyHint>}
+            />
+          </>
+        ) : step === 2 ? (
+          <>
+            <SheetTitle title="Votre groupe sanguin" subtitle="Si vous avez un doute, choisissez « Je ne sais pas »." />
+            <BloodGroupGrid
+              value={group}
+              onChange={(choice) => {
+                setGroup(choice)
+                setErrors({})
+              }}
+              error={errorOf('blood_group')}
+            />
+          </>
+        ) : (
+          <>
+            <SheetTitle title="Sécurisez votre compte" />
+            <AccountField
+              label="Mot de passe"
+              icon="lock"
+              password
+              placeholder="8 caractères minimum"
+              value={form.password}
+              onChangeText={(v) => set({ password: v })}
+              autoComplete="new-password"
+              textContentType="newPassword"
+              returnKeyType="next"
+              onSubmitEditing={() => confirmRef.current?.focus()}
+              error={errorOf('password')}
+            />
+            <AccountField
+              ref={confirmRef}
+              label="Confirmer le mot de passe"
+              icon="lock"
+              password
+              placeholder="Répétez le mot de passe"
+              value={form.confirm}
+              onChangeText={(v) => set({ confirm: v })}
+              autoComplete="new-password"
+              textContentType="newPassword"
+              returnKeyType="done"
+              onSubmitEditing={next}
+              error={errorOf('confirm')}
+            />
+            <TermsCheck checked={form.terms} onChange={(terms) => set({ terms })} onOpenTerms={() => setTermsOpen(true)} error={errorOf('terms')} />
+          </>
+        )}
       </Animated.View>
 
       <TermsSheet
@@ -224,13 +291,13 @@ export default function RegisterScreen() {
           setTermsOpen(false)
         }}
       />
-    </AuthShell>
+    </AccountFrame>
   )
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', gap: space.md },
+  step: { gap: 22 },
+  row: { flexDirection: 'row', gap: 16 },
   half: { flex: 1 },
-  group: { gap: space.md },
-  action: { marginTop: space.sm },
+  formError: { fontFamily: LEXEND.regular, fontSize: 14, lineHeight: 20, color: ACCOUNT.red, textAlign: 'center', marginBottom: -6 },
 })

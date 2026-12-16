@@ -1,15 +1,15 @@
 /**
- * Configuration dynamique : complète app.json avec ce qui dépend du .env.
+ * Configuration dynamique : complète app.json.
  *
- * Connexion Facebook : le retour d'authentification arrive sur le schéma
- * « fb<identifiant de l'application> », déclaré seulement s'il est renseigné.
+ * Retour de la connexion Google (Android) : « sn.jappodundu.donneurs:/oauthredirect ».
+ * Le schéma est le nom du package ; il est inscrit dans l'app au build.
  */
 import type { ConfigContext, ExpoConfig } from 'expo/config'
 
 export default ({ config }: ConfigContext): ExpoConfig => {
-  const facebookAppId = process.env.EXPO_PUBLIC_FACEBOOK_APP_ID
   const base = Array.isArray(config.scheme) ? config.scheme : config.scheme ? [config.scheme] : []
-  const schemes = facebookAppId ? [...base, `fb${facebookAppId}`] : base
+  const extra = [config.android?.package]
+  const schemes = [...base, ...extra.filter((s): s is string => !!s && !base.includes(s))]
   return {
     ...config,
     name: config.name ?? 'Jappo Dundu',

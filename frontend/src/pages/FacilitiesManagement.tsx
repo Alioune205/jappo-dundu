@@ -26,7 +26,6 @@ export const FacilitiesManagement: React.FC = () => {
   const [activeTab, setActiveTab] = useState<Tab>('facilities')
   const [openModal, setOpenModal] = useState<Tab | null>(null)
 
-  const [facilityRegion, setFacilityRegion] = useState('')
   const [facilityType, setFacilityType] = useState('')
   const [userRole, setUserRole] = useState('')
   const [userSearch, setUserSearch] = useState('')
@@ -34,11 +33,10 @@ export const FacilitiesManagement: React.FC = () => {
   const debouncedSearch = useDebouncedValue(userSearch.trim())
 
   const facilitiesQuery = useQuery<Facility[]>({
-    queryKey: [...QK.adminFacilities, facilityRegion, facilityType],
+    queryKey: [...QK.adminFacilities, facilityType],
     queryFn: async () =>
       (
         await api.get<{ results: Facility[] }>('/api/facilities/', {
-          region: facilityRegion || undefined,
           facility_type: facilityType || undefined,
         })
       ).results || [],
@@ -96,8 +94,6 @@ export const FacilitiesManagement: React.FC = () => {
         <FacilitiesTable
           facilities={facilitiesQuery.data ?? []}
           isLoading={facilitiesQuery.isLoading}
-          region={facilityRegion}
-          onRegionChange={setFacilityRegion}
           type={facilityType}
           onTypeChange={setFacilityType}
         />

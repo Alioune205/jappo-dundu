@@ -1,10 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { ActivityIndicator, Platform, Pressable, StyleSheet, View } from 'react-native'
 import * as AppleAuthentication from 'expo-apple-authentication'
-import * as Facebook from 'expo-auth-session/providers/facebook'
 import * as Google from 'expo-auth-session/providers/google'
 import * as WebBrowser from 'expo-web-browser'
-import Svg, { Circle, Path } from 'react-native-svg'
+import Svg, { Path } from 'react-native-svg'
 import { Text } from '@/components/ui/Text'
 import type { SocialProvider } from '@/context/AuthContext'
 import { OAUTH } from '@/lib/config'
@@ -27,12 +26,11 @@ const googleClientId = Platform.select({
   default: OAUTH.google.webClientId,
 })
 const googleReady = !!googleClientId
-const facebookReady = !!OAUTH.facebookAppId
 /** Apple : iOS uniquement (exigence de l'App Store dès qu'une connexion sociale est proposée). */
 const appleCandidate = Platform.OS === 'ios'
 
 /**
- * Connexion par Google, Facebook ou Apple. Le jeton obtenu auprès du
+ * Connexion par Google ou Apple. Le jeton obtenu auprès du
  * fournisseur est envoyé au backend, qui le vérifie avant d'ouvrir une
  * session (backend/identity/social.py).
  *
@@ -65,9 +63,8 @@ export function SocialButtons({ label, onToken }: SocialButtonsProps) {
     setError(`${name} n’est pas encore configuré : renseignez ses identifiants OAuth dans mobile/.env (voir README).`)
 
   const showGoogle = googleReady || __DEV__
-  const showFacebook = facebookReady || __DEV__
   const showApple = appleAvailable
-  if (!showGoogle && !showFacebook && !showApple) return null
+  if (!showGoogle && !showApple) return null
 
   return (
     <View style={styles.wrapper}>
@@ -83,12 +80,6 @@ export function SocialButtons({ label, onToken }: SocialButtonsProps) {
           <GoogleButton busy={busy === 'google'} disabled={!!busy} onIdToken={(id_token) => run('google', { id_token })} onError={setError} />
         ) : (
           <ProviderButton provider="google" onPress={missing('Google')} />
-        ))}
-      {showFacebook &&
-        (facebookReady ? (
-          <FacebookButton busy={busy === 'facebook'} disabled={!!busy} onAccessToken={(access_token) => run('facebook', { access_token })} onError={setError} />
-        ) : (
-          <ProviderButton provider="facebook" onPress={missing('Facebook')} />
         ))}
       {showApple && (
         <ProviderButton
@@ -151,27 +142,6 @@ function GoogleButton({
   return <ProviderButton provider="google" busy={busy} disabled={disabled || !request} onPress={() => promptAsync()} />
 }
 
-function FacebookButton({
-  busy,
-  disabled,
-  onAccessToken,
-  onError,
-}: {
-  busy: boolean
-  disabled: boolean
-  onAccessToken: (token: string) => void
-  onError: (message: string) => void
-}) {
-  const [request, response, promptAsync] = Facebook.useAuthRequest({ clientId: OAUTH.facebookAppId })
-  const handlers = useLatest({ onAccessToken, onError })
-  useEffect(() => {
-    const token = response?.type === 'success' ? (response.authentication?.accessToken ?? response.params.access_token) : null
-    if (token) handlers.current.onAccessToken(token)
-    else if (response?.type === 'error') handlers.current.onError(response.error?.message ?? 'Connexion Facebook impossible.')
-  }, [response, handlers])
-  return <ProviderButton provider="facebook" busy={busy} disabled={disabled || !request} onPress={() => promptAsync()} />
-}
-
 /** Référence toujours à jour vers les derniers rappels, sans relancer les effets. */
 function useLatest<T>(value: T) {
   const ref = useRef(value)
@@ -183,7 +153,6 @@ function useLatest<T>(value: T) {
 
 const LABELS: Record<SocialProvider, string> = {
   google: 'Continuer avec Google',
-  facebook: 'Continuer avec Facebook',
   apple: 'Continuer avec Apple',
 }
 
@@ -217,7 +186,7 @@ function ProviderButton({
   )
 }
 
-/** Logos officiels (couleurs des chartes Google, Meta et Apple). */
+/** Logos officiels (couleurs des chartes Google et Apple). */
 function Logo({ provider, color }: { provider: SocialProvider; color: string }) {
   if (provider === 'google') {
     return (
@@ -226,17 +195,6 @@ function Logo({ provider, color }: { provider: SocialProvider; color: string }) 
         <Path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09C3.26 21.3 7.31 24 12 24z" />
         <Path fill="#FBBC05" d="M5.27 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.98-3.09z" />
         <Path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09C6.22 6.86 8.87 4.75 12 4.75z" />
-      </Svg>
-    )
-  }
-  if (provider === 'facebook') {
-    return (
-      <Svg width={20} height={20} viewBox="0 0 24 24">
-        <Circle cx={12} cy={12} r={11} fill="#FFFFFF" />
-        <Path
-          fill="#1877F2"
-          d="M24 12.07C24 5.41 18.63 0 12 0S0 5.4 0 12.07C0 18.1 4.39 23.1 10.13 24v-8.44H7.08v-3.49h3.04V9.41c0-3.02 1.8-4.7 4.54-4.7 1.31 0 2.68.24 2.68.24v2.97h-1.5c-1.5 0-1.96.93-1.96 1.89v2.26h3.32l-.53 3.5h-2.8V24C19.62 23.1 24 18.1 24 12.07"
-        />
       </Svg>
     )
   }

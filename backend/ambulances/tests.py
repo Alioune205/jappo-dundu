@@ -79,7 +79,8 @@ class FleetTests(AmbulanceFixturesMixin, TestCase):
         client = api_client(self.admin)
         self.assertEqual(client.get(VEHICLES, {'status': 'available'}).data['count'], 3)
         self.assertEqual(client.get(VEHICLES, {'ambulance_type': 'medicalized'}).data['count'], 1)
-        self.assertEqual(client.get(VEHICLES, {'region': 'thies'}).data['count'], 0)
+        self.assertEqual(client.get(VEHICLES, {'region': 'dakar'}).data['count'], 4)
+        self.assertEqual(client.get(VEHICLES, {'region': 'thies'}).status_code, 400)
         self.assertEqual(client.get(VEHICLES, {'status': 'garage'}).status_code, 400)
 
     def test_admin_registers_ambulance(self):
@@ -256,6 +257,14 @@ class MissionLifecycleTests(AmbulanceFixturesMixin, TestCase):
             f'{MISSIONS}{third.pk}/assign/', {}, format='json'
         )
         self.assertEqual(response.status_code, 409)
+        # Le véhicule lointain n'a pas d'ambulancier inscrit : personne ne
+        # recevrait la mission, l'affectation automatique l'écarte.
+        wider = api_client(self.dispatcher).post(
+            f'{MISSIONS}{third.pk}/assign/', {'radius_km': 200}, format='json'
+        )
+        self.assertEqual(wider.status_code, 409)
+        self.far.driver = make_user('chauffeur3', Role.AMBULANCE_DRIVER)
+        self.far.save(update_fields=['driver'])
         wider = api_client(self.dispatcher).post(
             f'{MISSIONS}{third.pk}/assign/', {'radius_km': 200}, format='json'
         )

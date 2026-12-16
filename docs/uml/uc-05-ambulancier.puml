@@ -1,6 +1,5 @@
 @startuml uc-05-ambulancier
 !include _theme.iuml
-title Cas d'utilisation : Ambulancier (application mobile)
 left to right direction
 actor "Ambulancier" as AMB
 rectangle "Application mobile : espace ambulancier" {

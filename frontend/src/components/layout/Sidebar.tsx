@@ -54,7 +54,7 @@ export const Sidebar: React.FC = () => {
         <BrandMark className="h-9 w-9 shrink-0" />
         <span className="hidden text-[1.1875rem] leading-none lg:block">
           <BrandName className="font-extrabold tracking-[-0.02em]" />
-          <span className="sr-only">{isAdmin ? ' — Supervision nationale' : ` — ${primaryRoleLabel(roles)}`}</span>
+          <span className="sr-only">{isAdmin ? ' — Supervision de la région de Dakar' : ` — ${primaryRoleLabel(roles)}`}</span>
         </span>
       </div>
 

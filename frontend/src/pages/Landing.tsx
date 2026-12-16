@@ -26,7 +26,6 @@ import {
   Zap,
 } from 'lucide-react'
 import { useAuth } from '@/context/AuthContext'
-import { REGIONS } from '@/lib/constants'
 import { BLOOD_NEEDS, DONOR_CONDITIONS, FAQ, MODULES, SCENARIO, SOURCE, type ModuleKey } from './landing/content'
 import { useLandingMotion } from './landing/motion'
 import { DonorAlertPhone, MissionCard, PlatformStage } from './landing/Mockups'
@@ -83,7 +82,7 @@ const PLATFORM_FEATURES = [
   {
     icon: LayoutDashboard,
     title: 'Un tableau de bord par rôle',
-    text: 'Supervision nationale, banque de sang, lits ou SAMU : chacun voit son périmètre, rien de plus.',
+    text: 'Supervision régionale, banque de sang, lits ou SAMU : chacun voit son périmètre, rien de plus.',
   },
   {
     icon: BellRing,
@@ -140,6 +139,9 @@ const redButton =
   'btn inline-flex items-center justify-center gap-2 rounded-full bg-[#f20b2b] px-6 font-bold text-white transition-[translate,box-shadow] duration-300 hover:-translate-y-0.5 hover:shadow-[0_10px_28px_rgb(242_11_43/0.3)]'
 
 /** Rang d'un élément dans sa série : décale son apparition (voir index.css). */
+/** Départements de la région de Dakar : Dakar, Pikine, Guédiawaye, Rufisque, Keur Massar. */
+const DAKAR_DEPARTMENTS = 5
+
 const stagger = (i: number) => ({ '--i': i }) as React.CSSProperties
 
 /** Libellé de section : trait rouge et capitales. */
@@ -519,12 +521,12 @@ export const Landing: React.FC = () => {
                 <Photo name="senegal-map" alt="Carte du Sénégal : les structures du réseau reliées entre elles" className="object-[72%_50%]" />
               </div>
               <figcaption className="absolute inset-y-0 left-0 flex w-3/5 flex-col justify-between p-6 text-white sm:w-1/2 sm:p-9">
-                <Eyebrow light>Réseau national</Eyebrow>
+                <Eyebrow light>Région de Dakar</Eyebrow>
                 <span>
                   <span className="font-manrope block text-[clamp(3rem,6vw,4.75rem)] font-extrabold leading-none tracking-[-0.05em]">
-                    {REGIONS.length}
+                    {DAKAR_DEPARTMENTS}
                   </span>
-                  <span className="font-manrope mt-1 block text-lg font-bold">régions</span>
+                  <span className="font-manrope mt-1 block text-lg font-bold">départements</span>
                   <span className="mt-3 hidden max-w-[15rem] text-sm leading-relaxed text-white/75 sm:block">
                     Un même référentiel pour les hôpitaux, les centres de transfusion et le SAMU.
                   </span>
