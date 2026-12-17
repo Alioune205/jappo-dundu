@@ -5,6 +5,8 @@
  * sa langue, et propose des questions de suivi (backend/assistant/
  * donor_assistant.py). Les quatre questions de base posées en wolof gardent
  * leur réponse enregistrée ; sans IA, le serveur les reconnaît par mots-clés.
+ * Les questions fréquentes (durée, douleur, tatouage…) reçoivent aussitôt leur
+ * réponse relue par l'équipe, lue avec son enregistrement (réponse rapide).
  *
  * La conversation reste sur le téléphone : ses derniers échanges sont joints
  * à chaque question (« et demain ? »), le serveur ne les garde pas.
@@ -32,6 +34,8 @@ export interface AssistantReply {
   francais: string
   /** Voix de la réponse (MP3), ou null si le serveur n'a pas de voix configurée. */
   audio: string | null
+  /** Réponse fréquente : son enregistrement dans l'application (lu à la place de `audio`). */
+  clip: string | null
 }
 
 export interface VoiceAnswer {
@@ -46,7 +50,8 @@ export interface VoiceAnswer {
   /** Réponse de l'IA ; null si la réponse enregistrée suffit ou si la question n'est pas comprise. */
   reponse: AssistantReply | null
   suggestions: Suggestion[]
-  source: 'gemini' | 'grok' | 'mots-cles'
+  /** « frequente » : réponse rapide, sans l'IA. */
+  source: 'gemini' | 'grok' | 'mots-cles' | 'frequente'
   /** Ce que l'assistant vient de retenir (préférences dites par le donneur), à lui montrer. */
   retenu: string[]
 }

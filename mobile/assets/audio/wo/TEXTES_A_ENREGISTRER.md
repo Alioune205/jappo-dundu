@@ -139,21 +139,17 @@ change, il faut les refaire.
 
 Le donneur maintient le micro rouge, pose sa question (wolof ou français) et
 relâche. Sa voix est transcrite par ElevenLabs. Pour les quatre questions de
-base posées en wolof, la réponse est l'enregistrement habituel ; les autres
-réponses sont rédigées par l'IA du serveur et dites par la voix « woof »
+base posées en wolof, la réponse est l'enregistrement habituel ; pour les
+questions fréquentes, c'est leur enregistrement (voir « Réponses fréquentes »
+plus bas) ; les autres réponses sont rédigées par l'IA du serveur et dites par la voix « woof »
 générée à la demande (`backend/assistant/speech.py`), sans fichier dans ce
 dossier. Le micro n'apparaît que si `ELEVENLABS_API_KEY` est renseignée dans
 `backend/.env`.
 
-À refaire : `assistant_consentement` ne parle que d'ElevenLabs. Le texte
-affiché à l'écran dit aussi que la question part chez un service d'IA
-(Google Gemini, ou Grok en secours) avec le prénom, l'aptitude et les centres
-proches ; l'enregistrement doit le dire aussi.
-
 | Fichier | Texte wolof | Sens en français | Quand il est lu |
 |---|---|---|---|
 | `assistant_accueil_micro` | Salaam aleekum ! Lan nga bëgg xam ? Téyeel micro bu xonq bi, wax sa laaj, te bu nga noppee, bàyyi ko. Walla nga bësal benn ci image yi. | Bonjour ! Que voulez-vous savoir ? Maintenez le micro rouge, posez votre question, et quand vous avez fini, relâchez-le. Ou touchez une des images. | Ouverture de l'assistant quand le micro est là (à la place de `assistant_accueil`) |
-| `assistant_consentement` | Ngir ma dégg sa laaj, dinañu yónne sa baat ElevenLabs, ab entreprise buy saytu li nga wax. Jappo Dundu du téye sa baat. Bu la neexee, bësal bouton bu xonq bi. | Pour comprendre votre question, votre voix sera envoyée à ElevenLabs, une entreprise qui traite ce que vous dites. Jappo Dundu ne garde pas votre voix. Si vous êtes d'accord, appuyez sur le bouton rouge. | Premier appui sur le micro (bouton 🔊 de la demande d'accord) |
+| `assistant_consentement` | Ngir ma dégg sa laaj, dinañu yónne sa baat ElevenLabs. Ngir ma tontu la, sa laaj dina dem ci Google Gemini, ab IA, ak sa tur ak centre yi la jege. Jappo Dundu du téye sa baat. Mën naa fàttaliku centre bi nga bëgg walla bis yi nga am jot, waaye duma fàttaliku dara ci sa wérgu yaram. Bu la neexee, bësal bouton bu xonq bi. | Pour comprendre votre question, votre voix sera envoyée à ElevenLabs. Pour vous répondre, votre question ira chez Google Gemini, une IA, avec votre prénom et les centres proches. Jappo Dundu ne garde pas votre voix. Je peux retenir le centre que vous préférez ou les jours où vous êtes libre, mais rien sur votre santé. Si vous êtes d'accord, appuyez sur le bouton rouge. | Premier appui sur le micro (bouton 🔊 de la demande d'accord) |
 | `assistant_pas_compris` | Baal ma, dégguma la bu baax. Téyeel micro bi te waxaat, walla bësal benn ci image yi. | Pardon, je ne vous ai pas bien compris. Maintenez le micro et répétez, ou touchez une des images. | Question non reconnue |
 | `assistant_indisponible` | Léegi, mënuma dégg sa baat. Bësal benn ci image yi. | Je ne peux pas entendre votre voix pour l'instant. Touchez une des images. | Pas de connexion, micro ou service en panne |
 
@@ -163,3 +159,29 @@ mën a joxaat ? » (puis-je donner) ; « Naka laay waajalu ? », « Lan laa wara
 def laata may joxe ? » (me préparer) ; « Am na ku soxla deret ? », « Ana
 alerte yi ? » (alertes). Pour essayer de vrais vocaux sans l'application :
 `python manage.py tester_assistant_vocal dossier/des/vocaux/` (dans `backend/`).
+
+### Réponses fréquentes (réponse rapide)
+
+Les questions que les donneurs posent le plus souvent ont une réponse relue
+par l'équipe et enregistrée : quand le serveur reconnaît la question par
+mots-clés, l'application lit l'enregistrement aussitôt, sans attendre l'IA ni
+une voix générée. Les textes wolof et français, et les mots-clés, sont dans
+`backend/assistant/faq.py` (un seul endroit : le texte s'affiche pendant que
+la voix le dit). Pour changer une réponse, changer son texte dans `faq.py`
+puis refaire son MP3 avec le même texte.
+
+Fichiers : `assistant_duree`, `assistant_douleur`, `assistant_manger_avant`,
+`assistant_apres_don`, `assistant_fatigue`, `assistant_quantite`,
+`assistant_utilite`, `assistant_paiement`, `assistant_maladie_don`,
+`assistant_frequence`, `assistant_delai`, `assistant_conditions`,
+`assistant_groupe_inconnu`, `assistant_accompagnant`, `assistant_cnts`,
+`assistant_palu`, `assistant_medicaments`, `assistant_enceinte`,
+`assistant_regles`, `assistant_tatouage`, `assistant_tension`,
+`assistant_malaise`, `assistant_docteur`, `assistant_alerte`,
+`assistant_appeler`, `assistant_merci`, `assistant_salut`.
+
+Voix « woof », modèle Eleven v4, stabilité 50 %, similarité 75 %, MP3
+44,1 kHz 128 kbps. « Le don » se dit « maye » (« benn maye », « sa maye bu
+jëkk ») ; le verbe reste « joxe ». Après avoir ajouté un fichier :
+`npm run audio:wolof`. Une nouvelle réponse fréquente s'ajoute aussi dans
+`faq.py` et dans `FREQUENT_CLIPS` (`src/features/voice/keys.ts`).

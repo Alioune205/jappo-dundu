@@ -656,6 +656,9 @@ ASSISTANT_DONOR_GEMINI_MODELS = config(
     'ASSISTANT_DONOR_GEMINI_MODELS', default='gemini-flash-lite-latest,gemini-3.1-flash-lite:minimal'
 )
 ASSISTANT_DONOR_TIMEOUT_SECONDS = config('ASSISTANT_DONOR_TIMEOUT_SECONDS', default=12, cast=float)
+# Sans réponse après ce délai (secondes), le modèle suivant part aussi : la première
+# bonne réponse l'emporte (0 : attendre chaque modèle jusqu'à son délai).
+ASSISTANT_DONOR_HEDGE_SECONDS = config('ASSISTANT_DONOR_HEDGE_SECONDS', default=3, cast=float)
 
 
 # =============================================================
@@ -679,6 +682,9 @@ ELEVENLABS_TTS_MODEL = config('ELEVENLABS_TTS_MODEL', default='eleven_v4')
 ELEVENLABS_TTS_STABILITY = config('ELEVENLABS_TTS_STABILITY', default=0.5, cast=float)
 ELEVENLABS_TTS_SIMILARITY = config('ELEVENLABS_TTS_SIMILARITY', default=0.75, cast=float)
 ELEVENLABS_TTS_FORMAT = config('ELEVENLABS_TTS_FORMAT', default='mp3_44100_64')
+# Première écoute relayée au fur et à mesure qu'ElevenLabs dit le texte (le son commence
+# en ~1 s au lieu de 3 à 4 s) ; False : le fichier entier, puis la lecture.
+ELEVENLABS_TTS_STREAM = config('ELEVENLABS_TTS_STREAM', default=True, cast=bool)
 # Voix générées gardées sur le serveur (une réponse réécoutée n'est payée qu'une fois).
 ASSISTANT_TTS_CACHE_DIR = config('ASSISTANT_TTS_CACHE_DIR', default=str(BASE_DIR / 'cache' / 'assistant_voix'))
 ASSISTANT_TTS_CACHE_HOURS = config('ASSISTANT_TTS_CACHE_HOURS', default=24, cast=float)

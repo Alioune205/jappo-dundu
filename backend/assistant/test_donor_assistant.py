@@ -4,10 +4,12 @@ import io
 import json
 import shutil
 import tempfile
+import time
 import urllib.error
 from datetime import timedelta
 from unittest import mock
 
+from asgiref.sync import async_to_sync
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, override_settings
 from django.utils import timezone
@@ -16,6 +18,7 @@ from sang.tests.helpers import make_donor, make_request
 from users.tests.factories import api_client, make_facility
 
 from . import memory, speech
+from .views import _async_chunks
 
 URL = '/api/assistant/voix/'
 MEMORY_URL = '/api/assistant/voix/memoire/'
@@ -134,6 +137,8 @@ class DonorAssistantTests(TestCase):
                     'langue': 'fr',
                     'wolof': HOURS['wolof'],
                     'francais': HOURS['francais'],
+                    # Réponse de l'IA : pas d'enregistrement de l'application.
+                    'clip': None,
                     # Pas d'ELEVENLABS_VOICE_ID : la réponse s'affiche sans voix.
                     'audio': None,
                 },
@@ -234,6 +239,27 @@ class DonorAssistantTests(TestCase):
         # Délai court : l'assistant parle, il ne doit pas faire attendre.
         self.assertEqual([c.kwargs['timeout'] for c in call.call_args_list], [12, 12])
 
+    @override_settings(ASSISTANT_DONOR_GEMINI_MODELS='gemini-bloque,gemini-secours', ASSISTANT_DONOR_HEDGE_SECONDS=0.05)
+    def test_modele_qui_tarde_le_suivant_part_aussi(self):
+        def answer(request, timeout):
+            if 'gemini-bloque' in request.full_url:
+                time.sleep(0.8)  # Gemini bloqué : il finirait par répondre, trop tard
+                return gemini({**HOURS, 'francais': 'Réponse tardive.'})
+            return gemini(HOURS)
+
+        started = time.monotonic()
+        with mock.patch('urllib.request.urlopen', side_effect=answer) as call:
+            response = api_client(self.donor.user).post(URL, {'texte': 'Ba kañ lay ubbi ?'}, format='json')
+        self.assertLess(time.monotonic() - started, 0.7)
+        self.assertEqual(response.data['reponse']['francais'], HOURS['francais'])
+        self.assertEqual(call.call_count, 2)
+
+    @override_settings(ASSISTANT_DONOR_GEMINI_MODELS='gemini-rapide,gemini-secours', ASSISTANT_DONOR_HEDGE_SECONDS=5)
+    def test_reponse_rapide_le_secours_ne_part_pas(self):
+        response, call = self.ask_text('Ba kañ lay ubbi ?', gemini(HOURS))
+        self.assertEqual(response.data['source'], 'gemini')
+        self.assertEqual(call.call_count, 1)
+
     @override_settings(GROK_API_KEY='cle-grok')
     def test_reponse_illisible_de_gemini_puis_grok(self):
         response, call = self.ask_text('Ba kañ lay ubbi ?', gemini('pas du JSON'), grok(HOURS))
@@ -328,8 +354,9 @@ class DonorAssistantTests(TestCase):
             again.close()
         self.assertEqual(call.call_count, 1)  # deuxième écoute : lue sur le disque
         request = call.call_args.args[0]
+        # Première écoute relayée au fur et à mesure (le son commence avant la fin de la synthèse).
         self.assertEqual(
-            request.full_url, 'https://api.elevenlabs.io/v1/text-to-speech/voix-woof?output_format=mp3_44100_64'
+            request.full_url, 'https://api.elevenlabs.io/v1/text-to-speech/voix-woof/stream?output_format=mp3_44100_64'
         )
         self.assertEqual(request.headers['Xi-api-key'], 'cle-elevenlabs')
         body = json.loads(request.data)
@@ -338,6 +365,47 @@ class DonorAssistantTests(TestCase):
         self.assertEqual(body['language_code'], 'fr')
         self.assertEqual(body['model_id'], 'eleven_v4')
         self.assertEqual(body['voice_settings'], {'stability': 0.5, 'similarity_boost': 0.75})
+
+    @override_settings(ELEVENLABS_VOICE_ID='voix-woof', ELEVENLABS_TTS_STREAM=False)
+    def test_voix_en_fichier_entier(self):
+        response, _ = self.ask_text('Ba kañ lay ubbi ?', gemini(HOURS))
+        with mock.patch('urllib.request.urlopen', return_value=mp3()) as call:
+            heard = self.client.get(response.data['reponse']['audio'].removeprefix('http://testserver'))
+            self.assertEqual(b''.join(heard.streaming_content), b'ID3 voix')
+            heard.close()
+        self.assertTrue(call.call_args.args[0].full_url.endswith('/voix-woof?output_format=mp3_44100_64'))
+
+    @override_settings(ELEVENLABS_VOICE_ID='voix-woof')
+    def test_ecoute_interrompue_rien_n_est_garde(self):
+        response, _ = self.ask_text('Ba kañ lay ubbi ?', gemini(HOURS))
+        path = response.data['reponse']['audio'].removeprefix('http://testserver')
+        with mock.patch('urllib.request.urlopen', side_effect=[mp3(b'ID3' + b'x' * 10000), mp3()]) as call:
+            cut = self.client.get(path)
+            next(iter(cut.streaming_content))  # premier morceau, puis le téléphone s'en va
+            cut.close()
+            self.assertEqual(list(speech._cache_dir().glob('*.mp3')), [])
+            self.assertEqual(list(speech._cache_dir().glob('*.part')), [])
+            again = self.client.get(path)  # la voix est redemandée en entier
+            self.assertEqual(b''.join(again.streaming_content), b'ID3 voix')
+            again.close()
+        self.assertEqual(call.call_count, 2)
+        self.assertEqual(len(list(speech._cache_dir().glob('*.mp3'))), 1)
+
+    def test_morceaux_relayes_sous_asgi(self):
+        closed = []
+
+        class Voice:
+            def __iter__(self):
+                return iter([b'ID3', b' voix'])
+
+            def close(self):
+                closed.append(True)
+
+        async def collect():
+            return [chunk async for chunk in _async_chunks(Voice())]
+
+        self.assertEqual(async_to_sync(collect)(), [b'ID3', b' voix'])
+        self.assertEqual(closed, [True])
 
     @override_settings(ELEVENLABS_VOICE_ID='voix-woof')
     def test_voix_en_wolof(self):

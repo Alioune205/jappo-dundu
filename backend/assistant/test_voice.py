@@ -115,10 +115,10 @@ class VoiceQuestionTests(TestCase):
 
     @override_settings(**KEY)
     def test_question_non_reconnue(self):
-        with mock.patch('urllib.request.urlopen', return_value=transcription('Salaam aleekum')):
+        with mock.patch('urllib.request.urlopen', return_value=transcription('Jamm rekk')):
             response = self.post()
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.data['transcript'], 'Salaam aleekum')
+        self.assertEqual(response.data['transcript'], 'Jamm rekk')
         self.assertIsNone(response.data['carte'])
         self.assertFalse(response.data['enregistree'])
         self.assertIsNone(response.data['reponse'])

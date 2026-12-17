@@ -7,6 +7,9 @@
  * Responsable du domaine : Pape Alioune Sene (application mobile)
  */
 import type { AudioSource } from 'expo-audio'
+import { WOLOF_CLIPS } from '@/features/voice/clips'
+import { FREQUENT_CLIPS, type FrequentClip } from '@/features/voice/keys'
+import type { Clips } from '@/features/voice/messages'
 import { QUESTIONS, type Question } from './answers'
 import type { AssistantReply, Exchange, Suggestion, VoiceAnswer } from './voiceQuestion'
 
@@ -120,5 +123,14 @@ export function spoken(reply: AssistantReply): { text: string; translation: stri
   return reply.wolof ? { text: reply.wolof, translation: reply.francais } : { text: reply.francais, translation: '' }
 }
 
-/** Voix générée de la réponse, si le serveur en a une. */
-export const replyVoice = (reply: AssistantReply | null): AudioSource[] => (reply?.audio ? [{ uri: reply.audio }] : [])
+const isFrequentClip = (name: string): name is FrequentClip => (FREQUENT_CLIPS as readonly string[]).includes(name)
+
+/**
+ * Voix de la réponse : l'enregistrement de l'application pour une réponse fréquente
+ * (aussitôt prêt), sinon la voix générée par le serveur, s'il en a une.
+ */
+export function replyVoice(reply: AssistantReply | null, clips: Clips = WOLOF_CLIPS): AudioSource[] {
+  const recorded = reply?.clip && isFrequentClip(reply.clip) ? clips[reply.clip] : undefined
+  if (recorded) return [recorded]
+  return reply?.audio ? [{ uri: reply.audio }] : []
+}

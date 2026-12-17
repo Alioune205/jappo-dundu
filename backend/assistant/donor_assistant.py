@@ -17,6 +17,10 @@ français, l'un traduit l'autre), la carte à afficher (centre, aptitude,
 préparation, alerte), deux ou trois questions à proposer ensuite, et ce
 qu'il faut retenir pour la prochaine fois (le plus souvent rien).
 
+Quand la question est l'une des réponses fréquentes (durée, douleur, tatouage…,
+voir faq.py), elle est reconnue par mots-clés et reçoit aussitôt sa réponse
+relue et enregistrée par l'équipe, sans appeler l'IA.
+
 Quand la question est l'une des quatre questions de base, posée en wolof,
 l'application garde sa réponse enregistrée (voix « woof » relue par
 l'équipe) au lieu d'une voix générée.
@@ -39,6 +43,7 @@ from sang.models import MAX_SEARCH_RADIUS_KM
 from sang.services import find_nearby_requests
 from users.models import HealthFacility
 
+from .faq import frequent_reply, match_frequent
 from .providers import AssistantUnavailable, ask_json
 from .voice import QUESTIONS, match_question
 
@@ -58,7 +63,7 @@ SYSTEM_PROMPT = """Tu es Jappo, l'assistant vocal de l'application Jappo Dundu, 
 LANGUE
 - Réponds dans la langue de la dernière question : "wo" si le donneur parle wolof (même avec des mots français), "fr" s'il parle français.
 - Remplis toujours les deux champs : "wolof" et "francais" disent la même chose ; celui de la langue du donneur est lu à voix haute, l'autre sert de traduction.
-- Wolof : celui de tous les jours à Dakar, comme en face à face, phrases courtes, avec l'orthographe wolof courante (x et non kh : « wax », « xam »). Garde en français les mots que tout le monde dit en français (centre, hôpital, groupe, urgence, alerte, application, bouton, carte d'identité, santé, rendez-vous, kilo, docteur). Écris les nombres en lettres wolof (ñaar, ñett, ñeent, juróom, fukk…) ; les jours et les mois restent en français (lundi, janvier). Évite les mots wolof rares ou littéraires.
+- Wolof : celui de tous les jours à Dakar, comme en face à face, phrases courtes, avec l'orthographe wolof courante (x et non kh : « wax », « xam »). Garde en français les mots que tout le monde dit en français (centre, hôpital, groupe, urgence, alerte, application, bouton, carte d'identité, santé, rendez-vous, kilo, docteur). Écris les nombres en lettres wolof (ñaar, ñett, ñeent, juróom, fukk…) ; les jours et les mois restent en français (lundi, janvier). Évite les mots wolof rares ou littéraires. « Le don » se dit « maye » (« benn maye », « sa maye bu jëkk », « ginnaaw maye bi »). « Maye » est seulement le nom : le verbe « donner » reste « joxe » (« laata ngay joxe », jamais « laata ngay maye »).
 - Français : naturel et chaleureux, phrases courtes, toujours au vouvoiement (jamais « tu »).
 - Exemples de wolof validés par l'équipe (reprends ce style) :
   « Mën nga joxe deret léegi ! Sa deret mën na dimbali ñetti nit ñu feebar. » (Vous pouvez donner maintenant ! Votre sang peut aider trois malades.)
@@ -253,7 +258,12 @@ def reply(donor, question, *, history=(), point=None, position='inconnue', memor
     ``centre`` : avec la carte « where », le centre proche dont parle la réponse
     (sinon None : l'application montre le plus proche).
     ``a_retenir`` : souvenirs proposés par l'IA (à filtrer par memory.remember).
+    Une réponse fréquente (faq.py) est donnée sans appeler l'IA : ``reponse.clip``
+    nomme son enregistrement dans l'application.
     """
+    frequent = match_frequent(question)
+    if frequent is not None:
+        return frequent_reply(frequent)
     if not ai_enabled():
         return keyword_reply(question)
     context = donor_context(donor, point, position=position, memories=memories, now=now)
@@ -277,7 +287,7 @@ def reply(donor, question, *, history=(), point=None, position='inconnue', memor
         'carte': card,
         'centre': None if recorded else _center(answer.get('centre'), card, context),
         'enregistree': recorded,
-        'reponse': None if recorded else {'langue': language, 'wolof': wolof, 'francais': french},
+        'reponse': None if recorded else {'langue': language, 'wolof': wolof, 'francais': french, 'clip': None},
         'suggestions': _suggestions(answer.get('suggestions')),
         'source': provider,
         'a_retenir': [text for text in answer.get('a_retenir') or [] if isinstance(text, str)][:2]

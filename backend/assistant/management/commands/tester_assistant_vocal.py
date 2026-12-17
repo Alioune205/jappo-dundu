@@ -4,8 +4,9 @@ Essai de l'assistant vocal du donneur sur des enregistrements ou des phrases.
     python manage.py tester_assistant_vocal chemin/vers/vocaux/   # dossier ou fichiers audio
     python manage.py tester_assistant_vocal --texte "Fan laa mën a joxe deret ?"
 
-Pour chaque enregistrement : ce qu'ElevenLabs a entendu, la question reconnue
-et les points de chaque question (pour régler les mots-clés de voice.py).
+Pour chaque enregistrement : ce qu'ElevenLabs a entendu, la réponse fréquente
+reconnue (réponse rapide, mots-clés de faq.py), sinon la question de base
+reconnue et les points de chaque question (mots-clés de voice.py).
 L'option --texte teste seulement la reconnaissance, sans appel à ElevenLabs.
 """
 
@@ -14,6 +15,7 @@ from pathlib import Path
 
 from django.core.management.base import BaseCommand, CommandError
 
+from assistant.faq import match_frequent
 from assistant.voice import TranscriptionUnavailable, match_question, question_scores, transcribe, voice_enabled
 
 AUDIO_EXTENSIONS = {'.mp3', '.m4a', '.mp4', '.aac', '.ogg', '.opus', '.oga', '.wav', '.webm', '.flac'}
@@ -63,9 +65,14 @@ class Command(BaseCommand):
         return files
 
     def report(self, name, transcript):
+        frequent = match_frequent(transcript)
         question = match_question(transcript)
         scores = ', '.join(f"{key} {score}" for key, score in question_scores(transcript).items())
         style = self.style.SUCCESS if question else self.style.WARNING
         self.stdout.write(f"\n{name}")
         self.stdout.write(f"  entendu  : {transcript or '(rien)'}")
+        if frequent:
+            label = self.style.SUCCESS(f"  rapide   : {frequent.clip}")
+            self.stdout.write(f"{label}  (réponse enregistrée, sans l'IA)")
+            return
         self.stdout.write(style(f"  question : {LABELS[question]}") + f"  ({scores})")

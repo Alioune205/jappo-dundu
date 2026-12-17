@@ -10,7 +10,8 @@ GET/POST /api/assistant/voix/ — assistant vocal du donneur (application
 mobile) : question parlée en wolof ou en français (transcrite par ElevenLabs),
 ou suggestion touchée ; l'IA répond avec les données du donneur, dans sa
 langue (voir donor_assistant.py), sinon la question est reconnue par
-mots-clés parmi les quatre questions de l'application (voice.py).
+mots-clés parmi les quatre questions de l'application (voice.py). Les questions
+fréquentes (faq.py) reçoivent aussitôt leur réponse enregistrée, sans l'IA.
 
 GET /api/assistant/voix/audio/<id>/ — voix générée d'une réponse (speech.py).
 
@@ -18,7 +19,11 @@ GET/PATCH/DELETE /api/assistant/voix/memoire/ — ce que l'assistant retient du
 donneur (memory.py) ; DELETE …/memoire/<id>/ efface un souvenir.
 """
 
-from django.http import FileResponse
+from pathlib import Path
+
+from asgiref.sync import sync_to_async
+from django.core.handlers.asgi import ASGIRequest
+from django.http import FileResponse, StreamingHttpResponse
 from django.urls import reverse
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema, inline_serializer
@@ -150,6 +155,11 @@ DonorAnswerSerializer = inline_serializer(
                 'wolof': serializers.CharField(),
                 'francais': serializers.CharField(),
                 'audio': serializers.URLField(allow_null=True, help_text="Voix de la réponse (MP3), si disponible."),
+                'clip': serializers.CharField(
+                    allow_null=True,
+                    help_text="Réponse fréquente : son enregistrement wolof dans l'application "
+                    "(assets/audio/wo/<clip>.mp3), à lire à la place de « audio ».",
+                ),
             },
         ),
         'suggestions': inline_serializer(
@@ -162,7 +172,7 @@ DonorAnswerSerializer = inline_serializer(
             allow_null=True,
             help_text="Avec la carte « where » : id de l'établissement dont parle la réponse (sinon le plus proche).",
         ),
-        'source': serializers.ChoiceField(choices=['gemini', 'grok', 'mots-cles']),
+        'source': serializers.ChoiceField(choices=['gemini', 'grok', 'mots-cles', 'frequente']),
         'retenu': serializers.ListField(
             child=serializers.CharField(), help_text="Ce que l'assistant vient de retenir (à montrer au donneur)."
         ),
@@ -325,14 +335,32 @@ class VoiceAudioView(APIView):
     )
     def get(self, request, key):
         try:
-            path = speech.audio_path(key)
+            voice = speech.audio(key)
         except LookupError:
             return Response({'detail': "Voix introuvable ou expirée."}, status=status.HTTP_404_NOT_FOUND)
         except speech.SpeechUnavailable:
             return Response({'detail': "Voix indisponible pour le moment."}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
-        response = FileResponse(path.open('rb'), content_type='audio/mpeg')
+        if isinstance(voice, Path):
+            response = FileResponse(voice.open('rb'), content_type='audio/mpeg')
+        else:
+            # Première écoute : la voix part au fur et à mesure qu'ElevenLabs la dit.
+            asgi = isinstance(request._request, ASGIRequest)
+            response = StreamingHttpResponse(_async_chunks(voice) if asgi else voice, content_type='audio/mpeg')
+            # Pas de mise en mémoire par un proxy (nginx) : chaque morceau part aussitôt.
+            response['X-Accel-Buffering'] = 'no'
         response['Cache-Control'] = 'private, max-age=3600'
         return response
+
+
+async def _async_chunks(voice):
+    """Sous ASGI (daphne), Django ne relaie au fil de l'eau qu'un itérateur asynchrone :
+    un itérateur ordinaire serait lu en entier avant d'envoyer le premier morceau."""
+    chunks = iter(voice)
+    try:
+        while (chunk := await sync_to_async(next, thread_sensitive=False)(chunks, None)) is not None:
+            yield chunk
+    finally:
+        await sync_to_async(voice.close, thread_sensitive=False)()
 
 
 def _safe_filename(name):

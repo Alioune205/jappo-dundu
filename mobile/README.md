@@ -142,8 +142,9 @@ n'apparaît que si sa voix est enregistrée, et le bouton de l'accueil dès
 qu'une question est disponible. La réponse est relue seulement quand elle
 change (autre centre, nouvelle alerte), pas à chaque rafraîchissement.
 
-Toute autre question (« jusqu'à quelle heure c'est ouvert ? », « et demain ? »,
-« combien de temps dure le don ? ») part à l'IA du serveur, Gemini (Grok en
+Les questions fréquentes posées en wolof (durée du don, douleur, tatouage…)
+ont une réponse rapide, enregistrée (voir plus bas). Toute autre question
+(« jusqu'à quelle heure c'est ouvert ? », « et demain ? ») part à l'IA du serveur, Gemini (Grok en
 secours, `backend/assistant/donor_assistant.py`). Elle répond avec les données
 du donneur (aptitude, prochain don, centres et alertes proches, règles du
 CNTS), sans rien inventer ; pour sa santé, elle renvoie au docteur du centre.
@@ -151,7 +152,11 @@ Sa réponse :
 
 - est écrite en wolof et en français, et dite dans la langue du donneur avec
   la voix « woof » des enregistrements (ElevenLabs, si `ELEVENLABS_VOICE_ID`
-  est renseignée ; sinon elle s'affiche sans voix) ;
+  est renseignée ; sinon elle s'affiche sans voix). La voix commence en une
+  seconde environ : le serveur la relaie pendant qu'ElevenLabs la produit
+  (`ELEVENLABS_TTS_STREAM`), puis la garde pour une réécoute. Si Gemini tarde
+  plus de trois secondes, le modèle de secours part aussi et la première
+  réponse l'emporte (`ASSISTANT_DONOR_HEDGE_SECONDS`) ;
 - montre la carte utile (centre, aptitude, préparation, alerte) ; la carte
   du centre montre celui dont parle la réponse (le centre préféré du
   donneur, par exemple), choisi parmi les centres proches, sinon le plus proche ;
@@ -161,6 +166,19 @@ Sa réponse :
 Une question de base posée en wolof garde son enregistrement : l'IA le
 signale, et l'application lit la voix relue par l'équipe. Sans clé IA, la
 question parlée est reconnue par mots-clés parmi les quatre questions.
+
+Réponse rapide : 27 questions fréquentes posées en wolof (durée du don,
+douleur, manger avant, fatigue, paiement, délai entre deux dons, palu,
+grossesse, tatouage, tension, salut, merci…) sont reconnues par mots-clés sur
+le serveur (`backend/assistant/faq.py`), sans appeler l'IA. Le serveur renvoie
+le texte relu par l'équipe et le nom de son enregistrement (`reponse.clip`,
+par exemple `assistant_douleur`) ; l'application lit
+`assets/audio/wo/<clip>.mp3` au lieu d'attendre une voix générée : la réponse
+arrive en un peu plus d'une seconde au lieu de sept à dix. En cas de doute
+(aucun mot-clé, ou deux réponses possibles), la question part à l'IA. Les
+mots-clés suivent ce qu'ElevenLabs Scribe écrit vraiment (« dereet »,
+« xose » pour joxe, « cmts ») ; pour les essayer :
+`python manage.py tester_assistant_vocal --texte "…"` ou un dossier de vocaux.
 
 La conversation reste sur le téléphone (`src/features/assistant/conversation.ts`)
 et s'efface en quittant l'écran ou avec « Nouvelle » ; ses six derniers

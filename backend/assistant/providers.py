@@ -9,7 +9,10 @@ son assistant local, l'application mobile avec ses réponses enregistrées.
 Deux usages : ``ask`` (supervision, réponse en texte libre) et ``ask_json``
 (assistant du donneur, réponse en JSON : voir donor_assistant.py). L'assistant
 du donneur parle : il essaie des modèles rapides (ASSISTANT_DONOR_GEMINI_MODELS),
-chacun avec un délai court, avant Grok.
+chacun avec un délai court, avant Grok. Il n'attend pas un modèle qui tarde :
+sans réponse après ASSISTANT_DONOR_HEDGE_SECONDS, le suivant part aussi, et la
+première bonne réponse l'emporte (Gemini « lite » répond d'habitude en 1 à 3 s,
+mais reste parfois bloqué jusqu'à son délai).
 
 Réglages (.env du backend) : GEMINI_API_KEY, GEMINI_MODEL, GROK_API_KEY,
 GROK_MODEL, ASSISTANT_TIMEOUT_SECONDS. Les clés ne quittent jamais le serveur.
@@ -20,6 +23,7 @@ import json
 import logging
 import urllib.error
 import urllib.request
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 
 from django.conf import settings
 
@@ -49,6 +53,14 @@ Règles de fond :
 
 class AssistantUnavailable(Exception):
     """Aucun fournisseur n'a pu répondre."""
+
+
+class EmptyAnswer(Exception):
+    """Le modèle a répondu, mais rien d'utilisable."""
+
+
+# Échecs d'un modèle : on passe au suivant (HTTPError, quota ou clé refusée, en fait partie).
+FAILURES = (EmptyAnswer, urllib.error.URLError, TimeoutError, OSError, KeyError, IndexError, ValueError)
 
 
 def _post_json(url, body, headers, timeout=None):
@@ -151,7 +163,15 @@ def ask_json(system, history, prompt):
     Une réponse qui n'est pas un objet JSON compte comme un échec : la question
     part vers le modèle suivant. Retourne (réponse, 'gemini' ou 'grok').
     """
-    answer, name = _first_answer(donor_providers(), system, history, prompt, parse=parse_json_object, json_mode=True)
+    answer, name = _fastest_answer(
+        donor_providers(),
+        system,
+        history,
+        prompt,
+        parse=parse_json_object,
+        json_mode=True,
+        hedge_after=settings.ASSISTANT_DONOR_HEDGE_SECONDS,
+    )
     return answer, name.split(' ', 1)[0]
 
 
@@ -167,25 +187,86 @@ def parse_json_object(text):
     return value
 
 
-def _first_answer(providers, system, history, prompt, *, parse, json_mode=False):
+def _conversation(history):
     history = [turn for turn in history if turn.get('content')]
     # Gemini exige qu'une conversation commence par l'utilisateur.
     while history and history[0]['role'] == 'assistant':
         history.pop(0)
-    for name, key_setting, call in providers:
-        if not getattr(settings, key_setting, ''):
-            continue
-        try:
-            text = (call(system, history, prompt, json_mode=json_mode) or '').strip()
-            answer = parse(text) if text else None
-        except urllib.error.HTTPError as error:
-            # 429 : quota épuisé ; 401/403 : clé refusée. Le corps n'est pas journalisé (il peut citer la clé).
-            logger.warning("Assistant : %s indisponible (HTTP %s), bascule sur le suivant.", name, error.code)
-            continue
-        except (urllib.error.URLError, TimeoutError, OSError, KeyError, IndexError, ValueError) as error:
-            logger.warning("Assistant : %s indisponible (%s), bascule sur le suivant.", name, type(error).__name__)
-            continue
-        if answer:
-            return answer, name
+    return history
+
+
+def _configured(providers):
+    """(nom, appel) des fournisseurs dont la clé est renseignée, dans l'ordre."""
+    return [(name, call) for name, key_setting, call in providers if getattr(settings, key_setting, '')]
+
+
+def _answer(call, system, history, prompt, parse, json_mode):
+    text = (call(system, history, prompt, json_mode=json_mode) or '').strip()
+    answer = parse(text) if text else None
+    if not answer:
+        raise EmptyAnswer
+    return answer
+
+
+def _failed(name, error):
+    if isinstance(error, EmptyAnswer):
         logger.warning("Assistant : réponse vide de %s, bascule sur le suivant.", name)
+    elif isinstance(error, urllib.error.HTTPError):
+        # 429 : quota épuisé ; 401/403 : clé refusée ; 503 : surchargé.
+        # Le corps n'est pas journalisé (il peut citer la clé).
+        logger.warning("Assistant : %s indisponible (HTTP %s), bascule sur le suivant.", name, error.code)
+    else:
+        logger.warning("Assistant : %s indisponible (%s), bascule sur le suivant.", name, type(error).__name__)
+
+
+def _first_answer(providers, system, history, prompt, *, parse, json_mode=False):
+    """Chaque fournisseur à son tour : le suivant seulement si le précédent a échoué."""
+    history = _conversation(history)
+    for name, call in _configured(providers):
+        try:
+            return _answer(call, system, history, prompt, parse, json_mode), name
+        except FAILURES as error:
+            _failed(name, error)
     raise AssistantUnavailable
+
+
+def _fastest_answer(providers, system, history, prompt, *, parse, json_mode, hedge_after):
+    """Comme ``_first_answer``, sans attendre un fournisseur qui tarde.
+
+    Le suivant part dès que le précédent échoue, ou après ``hedge_after``
+    secondes sans réponse (le précédent continue) : la première bonne réponse
+    l'emporte. Un appel abandonné finit seul, borné par son propre délai.
+    """
+    if not hedge_after or hedge_after <= 0:
+        return _first_answer(providers, system, history, prompt, parse=parse, json_mode=json_mode)
+    waiting = _configured(providers)
+    if not waiting:
+        raise AssistantUnavailable
+    history = _conversation(history)
+    pool = ThreadPoolExecutor(max_workers=len(waiting), thread_name_prefix='assistant')
+    running = {}
+
+    def launch():
+        name, call = waiting.pop(0)
+        running[pool.submit(_answer, call, system, history, prompt, parse, json_mode)] = name
+
+    try:
+        launch()
+        while running:
+            done, _ = wait(running, timeout=hedge_after if waiting else None, return_when=FIRST_COMPLETED)
+            if not done:
+                slow = ', '.join(running.values())
+                logger.info("Assistant : %s tarde (plus de %s s), %s part aussi.", slow, hedge_after, waiting[0][0])
+                launch()
+                continue
+            for future in done:
+                name = running.pop(future)
+                try:
+                    return future.result(), name
+                except FAILURES as error:
+                    _failed(name, error)
+                    if waiting:
+                        launch()
+        raise AssistantUnavailable
+    finally:
+        pool.shutdown(wait=False, cancel_futures=True)

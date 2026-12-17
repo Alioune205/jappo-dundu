@@ -35,7 +35,13 @@ const answer = (fields: Partial<VoiceAnswer>): VoiceAnswer => ({
   ...fields,
 })
 
-const HOURS = { langue: 'fr' as const, wolof: 'Dafa ubbi ba juróom ñetti waxtu.', francais: 'Ouvert jusqu’à 17 h.', audio: 'http://api/voix/audio/abc/' }
+const HOURS = {
+  langue: 'fr' as const,
+  wolof: 'Dafa ubbi ba juróom ñetti waxtu.',
+  francais: 'Ouvert jusqu’à 17 h.',
+  audio: 'http://api/voix/audio/abc/',
+  clip: null,
+}
 const NEXT = [{ fr: 'Comment me préparer ?', wo: 'Naka laay waajalu ?' }]
 
 describe('échanges de la conversation', () => {
@@ -103,6 +109,15 @@ describe('échanges de la conversation', () => {
     expect(replyVoice(HOURS)).toEqual([{ uri: HOURS.audio }])
     expect(replyVoice({ ...HOURS, audio: null })).toEqual([])
     expect(replyVoice(null)).toEqual([])
+  })
+
+  it('réponse fréquente : son enregistrement de l’application plutôt que la voix générée', () => {
+    const douleur = { ...HOURS, langue: 'wo' as const, clip: 'assistant_douleur' }
+    expect(replyVoice(douleur, { assistant_douleur: 42 })).toEqual([42])
+    // Enregistrement absent de cette version de l’application : la voix générée.
+    expect(replyVoice(douleur, {})).toEqual([{ uri: HOURS.audio }])
+    // Nom inconnu (pas une réponse fréquente) : jamais lu comme un enregistrement.
+    expect(replyVoice({ ...HOURS, clip: 'peut_donner' }, { peut_donner: 7 })).toEqual([{ uri: HOURS.audio }])
   })
 })
 

@@ -77,7 +77,43 @@ export const CENTER_CLIP = {
   cnts: 'centre_proche_cnts',
 } as const satisfies Record<FacilityClip, string>
 
+/**
+ * Réponses fréquentes de l'assistant (réponse rapide) : le serveur reconnaît la
+ * question par mots-clés (backend/assistant/faq.py) et nomme l'enregistrement à
+ * lire, sans attendre l'IA ni une voix générée.
+ */
+export const FREQUENT_CLIPS = [
+  'assistant_duree',
+  'assistant_douleur',
+  'assistant_manger_avant',
+  'assistant_apres_don',
+  'assistant_fatigue',
+  'assistant_quantite',
+  'assistant_utilite',
+  'assistant_paiement',
+  'assistant_maladie_don',
+  'assistant_frequence',
+  'assistant_delai',
+  'assistant_conditions',
+  'assistant_groupe_inconnu',
+  'assistant_accompagnant',
+  'assistant_cnts',
+  'assistant_palu',
+  'assistant_medicaments',
+  'assistant_enceinte',
+  'assistant_regles',
+  'assistant_tatouage',
+  'assistant_tension',
+  'assistant_malaise',
+  'assistant_docteur',
+  'assistant_alerte',
+  'assistant_appeler',
+  'assistant_merci',
+  'assistant_salut',
+] as const
+
 export type FacilityClip = (typeof FACILITY_CLIPS)[number]
+export type FrequentClip = (typeof FREQUENT_CLIPS)[number]
 export type EligibilityClip = (typeof ELIGIBILITY_CLIPS)[number]
 export type ClipKey =
   | (typeof URGENCY_CLIP)[Urgency]
@@ -88,3 +124,4 @@ export type ClipKey =
   | typeof EXPLANATION_CLIP
   | (typeof ASSISTANT_CLIP)[keyof typeof ASSISTANT_CLIP]
   | (typeof CENTER_CLIP)[FacilityClip]
+  | FrequentClip
