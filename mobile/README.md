@@ -164,6 +164,21 @@ La conversation reste sur le téléphone (`src/features/assistant/conversation.t
 et s'efface en quittant l'écran ou avec « Nouvelle » ; ses six derniers
 échanges partent avec chaque question, pour que l'IA suive (« et demain ? »).
 
+Mémoire de l'assistant : quand le donneur dit une préférence durable (« je
+préfère le CNTS », « je suis libre le samedi », « je viens en bus »), l'IA la
+résume en une phrase et le serveur la garde (dix au plus, `backend/assistant/memory.py`) ;
+elle repart avec les questions suivantes, même après « Nouvelle ». Rien sur la
+santé, les autres personnes ou ce que l'application sait déjà. Sous la
+réponse, une ligne « Retenu : … » le signale. Le bouton ✦ en haut de
+l'assistant ouvre `/assistant-memoire` (« Ce que l'assistant retient ») : la
+liste, avec effacement d'une préférence ou de toutes, et un interrupteur pour
+couper la mémoire (ce qui efface tout). API : `GET|PATCH|DELETE
+/api/assistant/voix/memoire/` et `DELETE /api/assistant/voix/memoire/<id>/`.
+
+À l'ouverture, une des images porte « Pour vous » selon la situation du
+donneur (`featuredQuestion`) : alerte grave proche s'il est apte, sinon « Où
+donner ? » ; « Puis-je donner ? » s'il ne l'est pas encore.
+
 L'écran se lit comme une messagerie : la question du donneur dans une bulle
 sombre à droite, la réponse de l'assistant dans une bulle blanche à gauche
 (phrase dans la langue du donneur, traduction, bouton 🔊 et barres de son
@@ -179,7 +194,8 @@ Micro (`src/features/assistant/VoiceAsk.tsx`), fixé en bas de l'écran :
   garde pas l'audio ;
 - au premier appui, le donneur donne son accord (sa voix part chez
   ElevenLabs, sa question chez l'IA avec son prénom, son aptitude et les
-  centres proches), puis le téléphone demande l'autorisation du micro ;
+  centres proches ; l'assistant peut retenir ses préférences), puis le
+  téléphone demande l'autorisation du micro ;
   l'accord est oublié à la déconnexion ;
 - la phrase entendue s'affiche avec la question comprise ; question non
   reconnue ou panne : message et voix « pas compris » ou « indisponible »,

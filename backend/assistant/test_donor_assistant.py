@@ -15,9 +15,10 @@ from django.utils import timezone
 from sang.tests.helpers import make_donor, make_request
 from users.tests.factories import api_client, make_facility
 
-from . import speech
+from . import memory, speech
 
 URL = '/api/assistant/voix/'
+MEMORY_URL = '/api/assistant/voix/memoire/'
 SETTINGS = {
     'ELEVENLABS_API_KEY': 'cle-elevenlabs',
     'ELEVENLABS_VOICE_ID': '',
@@ -138,6 +139,7 @@ class DonorAssistantTests(TestCase):
                 # Suggestions incomplètes écartées, trois au plus.
                 'suggestions': HOURS['suggestions'][:2] + [HOURS['suggestions'][4]],
                 'source': 'gemini',
+                'retenu': [],
             },
         )
         self.assertEqual(call.call_count, 2)  # transcription, puis Gemini
@@ -370,3 +372,90 @@ class DonorAssistantTests(TestCase):
             self.assertNotEqual(key, speech.audio_id('Jërëjëf', 'wo'))
         with override_settings(ELEVENLABS_VOICE_ID='voix-woof', SECRET_KEY='autre-secret'):
             self.assertNotEqual(key, speech.audio_id('Jërëjëf', 'wo'))
+
+
+@override_settings(**SETTINGS)
+class DonorMemoryTests(TestCase):
+    """Ce que l'assistant retient d'une conversation à l'autre (jamais la santé), et son contrôle par le donneur."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.donor = make_donor('awa', 'O+')
+        cls.other = make_donor('moussa', 'A+')
+
+    def ask(self, text, answer, user=None):
+        with mock.patch('urllib.request.urlopen', side_effect=[gemini(answer)]) as call:
+            response = api_client((user or self.donor).user).post(URL, {'texte': text}, format='json')
+        return response, sent_context(call.call_args.args[0])
+
+    def test_preference_retenue_puis_rappelee(self):
+        answer = {**HOURS, 'a_retenir': ['Préfère donner au CNTS.', 'Libre le samedi matin.', 'Une de trop.']}
+        response, context = self.ask("Moi je donne toujours au CNTS, le samedi matin", answer)
+        self.assertEqual(response.data['retenu'], ['Préfère donner au CNTS.', 'Libre le samedi matin.'])
+        self.assertNotIn('souvenirs_du_donneur', context)
+
+        _, context = self.ask('Fan laa mën a joxe ?', HOURS)
+        self.assertEqual(context['souvenirs_du_donneur'], ['Préfère donner au CNTS.', 'Libre le samedi matin.'])
+        # Chaque donneur a sa propre mémoire.
+        _, context = self.ask('Fan laa mën a joxe ?', HOURS, user=self.other)
+        self.assertNotIn('souvenirs_du_donneur', context)
+
+    def test_jamais_la_sante_ni_les_doublons(self):
+        memory.remember(self.donor.user, ['Préfère donner au CNTS.'])
+        proposed = [
+            'Prend un traitement contre le diabète.',
+            'Est enceinte de trois mois.',
+            'Dafa feebar.',
+            'A un tatouage récent.',
+            'préfère donner au CNTS',  # doublon (casse et ponctuation ignorées)
+            'x' * (memory.MAX_NOTE_CHARS + 1),
+            42,
+            'Vient en bus.',
+        ]
+        # Deux propositions au plus par réponse : ici, les deux parlent de santé, rien n'est gardé.
+        response, _ = self.ask('Ba kañ lay ubbi ?', {**HOURS, 'a_retenir': proposed})
+        self.assertEqual(response.data['retenu'], [])
+        # Filtre seul : seule la phrase sans santé, nouvelle et assez courte, est gardée.
+        self.assertEqual(memory.remember(self.donor.user, proposed), ['Vient en bus.'])
+        self.assertEqual(memory.remembered(self.donor.user), ['Préfère donner au CNTS.', 'Vient en bus.'])
+
+    def test_limite_de_souvenirs(self):
+        for index in range(memory.MAX_NOTES + 3):
+            memory.remember(self.donor.user, [f'Préférence numéro {index}.'])
+        notes = memory.remembered(self.donor.user)
+        self.assertEqual(len(notes), memory.MAX_NOTES)
+        self.assertEqual(notes[-1], f'Préférence numéro {memory.MAX_NOTES + 2}.')  # les plus anciennes partent
+
+    def test_ecran_du_donneur(self):
+        memory.remember(self.donor.user, ['Préfère donner au CNTS.', 'Vient en bus.'])
+        client = api_client(self.donor.user)
+        state = client.get(MEMORY_URL).data
+        self.assertTrue(state['actif'])
+        self.assertEqual([note['texte'] for note in state['souvenirs']], ['Préfère donner au CNTS.', 'Vient en bus.'])
+
+        first = state['souvenirs'][0]['id']
+        state = client.delete(f'{MEMORY_URL}{first}/').data
+        self.assertEqual([note['texte'] for note in state['souvenirs']], ['Vient en bus.'])
+        self.assertEqual(client.delete(f'{MEMORY_URL}{first}/').status_code, 404)
+
+        self.assertEqual(client.delete(MEMORY_URL).data, {'actif': True, 'souvenirs': []})
+
+    def test_memoire_coupee(self):
+        memory.remember(self.donor.user, ['Préfère donner au CNTS.'])
+        client = api_client(self.donor.user)
+        # Couper la mémoire efface tout ce qui était retenu.
+        self.assertEqual(client.patch(MEMORY_URL, {'actif': False}, format='json').data, {'actif': False, 'souvenirs': []})
+        response, context = self.ask('Je viens toujours en bus', {**HOURS, 'a_retenir': ['Vient en bus.']})
+        self.assertEqual(response.data['retenu'], [])
+        self.assertNotIn('souvenirs_du_donneur', context)
+        self.assertEqual(client.patch(MEMORY_URL, {'actif': True}, format='json').data['actif'], True)
+        self.assertEqual(client.patch(MEMORY_URL, {}, format='json').status_code, 400)
+
+    def test_reserve_au_donneur(self):
+        from security.roles import Role
+        from users.tests.factories import make_user
+
+        admin = make_user('superviseur', Role.ADMIN)
+        self.assertEqual(api_client().get(MEMORY_URL).status_code, 401)
+        self.assertEqual(api_client(admin).get(MEMORY_URL).status_code, 403)
+        self.assertEqual(api_client(admin).delete(MEMORY_URL).status_code, 403)

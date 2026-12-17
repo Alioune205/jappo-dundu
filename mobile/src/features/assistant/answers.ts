@@ -42,6 +42,20 @@ export const ASSISTANT_LINES = {
 
 const has = (clips: Clips, key: keyof Clips) => clips[key] != null
 
+/**
+ * À l'ouverture, la question mise en avant (« Pour vous ») d'après la situation
+ * du donneur : apte et une demande urgente près de lui → Alertes ; apte →
+ * Où donner ? ; pas encore apte → Puis-je donner ? (date du prochain don).
+ */
+export function featuredQuestion(
+  donor: Pick<DonorProfile, 'is_eligible'>,
+  urgent: Pick<NearbyRequest, 'urgency'> | null,
+  available: readonly Question[]
+): Question | null {
+  const pick: Question = donor.is_eligible ? (urgent && urgent.urgency !== 'normal' ? 'alerts' : 'where') : 'eligibility'
+  return available.includes(pick) ? pick : null
+}
+
 /** Une question est proposée quand sa réponse peut être dite. */
 export function isAvailable(question: Question, clips: Clips = WOLOF_CLIPS) {
   switch (question) {

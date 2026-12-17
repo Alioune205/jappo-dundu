@@ -4,6 +4,7 @@ import {
   answerFor,
   availableQuestions,
   centerClip,
+  featuredQuestion,
   mostUrgent,
   whereVoice,
 } from '@/features/assistant/answers'
@@ -40,6 +41,22 @@ describe('questions proposées', () => {
   it('une question apparaît dès que sa réponse peut être dite', () => {
     expect(availableQuestions(clips('peut_donner', 'urgent')).map((q) => q.id)).toEqual(['eligibility', 'alerts'])
     expect(availableQuestions(clips('centre_proche_autre', 'assistant_preparation')).map((q) => q.id)).toEqual(['where', 'prepare'])
+  })
+})
+
+describe('« Pour vous » à l’ouverture', () => {
+  const ALL = ['where', 'eligibility', 'prepare', 'alerts'] as const
+  const eligible = { is_eligible: true }
+
+  it('selon la situation du donneur : alerte proche, sinon où donner, sinon quand redonner', () => {
+    expect(featuredQuestion(eligible, request(1, 'critical'), ALL)).toBe('alerts')
+    expect(featuredQuestion(eligible, request(1, 'normal'), ALL)).toBe('where')
+    expect(featuredQuestion(eligible, null, ALL)).toBe('where')
+    expect(featuredQuestion({ is_eligible: false }, request(1, 'critical'), ALL)).toBe('eligibility')
+  })
+
+  it('rien de marqué si la question choisie ne peut pas être dite', () => {
+    expect(featuredQuestion(eligible, null, ['prepare', 'alerts'])).toBeNull()
   })
 })
 

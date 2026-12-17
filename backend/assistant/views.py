@@ -13,6 +13,9 @@ langue (voir donor_assistant.py), sinon la question est reconnue par
 mots-clés parmi les quatre questions de l'application (voice.py).
 
 GET /api/assistant/voix/audio/<id>/ — voix générée d'une réponse (speech.py).
+
+GET/PATCH/DELETE /api/assistant/voix/memoire/ — ce que l'assistant retient du
+donneur (memory.py) ; DELETE …/memoire/<id>/ efface un souvenir.
 """
 
 from django.http import FileResponse
@@ -31,7 +34,7 @@ from sang.views import current_donor
 from security.permissions import IsAdmin, role_permission
 from security.roles import Role
 
-from . import speech
+from . import memory, speech
 from .donor_assistant import ai_enabled, locate, reply
 from .providers import AssistantUnavailable, ask
 from .snapshot import network_snapshot
@@ -156,6 +159,9 @@ DonorAnswerSerializer = inline_serializer(
             help_text="Questions à proposer ensuite (à renvoyer en texte si le donneur en touche une).",
         ),
         'source': serializers.ChoiceField(choices=['gemini', 'grok', 'mots-cles']),
+        'retenu': serializers.ListField(
+            child=serializers.CharField(), help_text="Ce que l'assistant vient de retenir (à montrer au donneur)."
+        ),
     },
 )
 
@@ -222,16 +228,82 @@ class VoiceQuestionView(APIView):
         if not question.strip():
             # Rien entendu : l'application le dit, sans appeler l'IA.
             answer = {'carte': None, 'enregistree': False, 'reponse': None, 'suggestions': [], 'source': 'mots-cles'}
+            proposed = []
         else:
             point, position = locate(donor, data.get('latitude'), data.get('longitude'))
             answer = reply(
-                donor, question[:MAX_QUESTION_CHARS], history=data.get('historique', []), point=point, position=position
+                donor,
+                question[:MAX_QUESTION_CHARS],
+                history=data.get('historique', []),
+                point=point,
+                position=position,
+                memories=memory.remembered(request.user),
             )
+            proposed = answer.pop('a_retenir')
+        answer['retenu'] = memory.remember(request.user, proposed) if proposed else []
         said = answer['reponse']
         if said is not None:
             key = speech.prepare(said['wolof'] if said['langue'] == 'wo' else said['francais'], said['langue'])
             said['audio'] = request.build_absolute_uri(reverse('assistant-voice-audio', args=[key])) if key else None
         return Response({'transcript': transcript, **answer})
+
+
+class MemorySerializer(serializers.Serializer):
+    actif = serializers.BooleanField(help_text="Faux : l'assistant ne retient plus rien (et tout est effacé).")
+
+
+MemoryState = inline_serializer(
+    'DonorAssistantMemory',
+    fields={
+        'actif': serializers.BooleanField(),
+        'souvenirs': inline_serializer(
+            'DonorAssistantMemoryNote',
+            many=True,
+            fields={'id': serializers.CharField(), 'texte': serializers.CharField(), 'date': serializers.DateField()},
+        ),
+    },
+)
+
+
+def _memory_state(user):
+    state = memory.memory_of(user)
+    return {'actif': state.enabled, 'souvenirs': state.notes}
+
+
+class VoiceMemoryView(APIView):
+    """Ce que l'assistant retient du donneur : le voir, l'effacer, couper la mémoire."""
+
+    permission_classes = [IsDonor]
+
+    @extend_schema(summary="Ce que l'assistant retient du donneur", responses=MemoryState)
+    def get(self, request):
+        return Response(_memory_state(request.user))
+
+    @extend_schema(summary="Activer ou couper la mémoire de l'assistant", request=MemorySerializer, responses=MemoryState)
+    def patch(self, request):
+        serializer = MemorySerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        memory.set_enabled(request.user, serializer.validated_data['actif'])
+        return Response(_memory_state(request.user))
+
+    @extend_schema(summary="Effacer tout ce que l'assistant retient", responses=MemoryState)
+    def delete(self, request):
+        memory.forget(request.user)
+        return Response(_memory_state(request.user))
+
+
+class VoiceMemoryNoteView(APIView):
+    permission_classes = [IsDonor]
+
+    @extend_schema(
+        summary="Effacer un souvenir de l'assistant",
+        operation_id='assistant_voix_memoire_souvenir_destroy',
+        responses={200: MemoryState, 404: None},
+    )
+    def delete(self, request, note_id):
+        if not memory.forget(request.user, note_id):
+            return Response({'detail': "Souvenir introuvable."}, status=status.HTTP_404_NOT_FOUND)
+        return Response(_memory_state(request.user))
 
 
 class VoiceAudioView(APIView):

@@ -45,6 +45,8 @@ export interface VoiceAnswer {
   reponse: AssistantReply | null
   suggestions: Suggestion[]
   source: 'gemini' | 'grok' | 'mots-cles'
+  /** Ce que l'assistant vient de retenir (préférences dites par le donneur), à lui montrer. */
+  retenu: string[]
 }
 
 /** Un échange précédent de la conversation, envoyé avec la question suivante. */
@@ -76,6 +78,28 @@ export const MAX_EXCHANGES = 6
 
 /** Ce que le serveur sait faire. Sans transcription, le micro est masqué. */
 export const voiceStatus = () => api.get<AssistantStatus>(VOICE_PATH)
+
+/** Une préférence retenue par l'assistant (jamais la santé : le serveur l'écarte). */
+export interface MemoryNote {
+  id: string
+  texte: string
+  /** Date (AAAA-MM-JJ) où elle a été retenue. */
+  date: string
+}
+
+/** Ce que l'assistant retient du donneur d'une conversation à l'autre. */
+export interface AssistantMemory {
+  actif: boolean
+  souvenirs: MemoryNote[]
+}
+
+export const MEMORY_PATH = `${VOICE_PATH}memoire/`
+export const getMemory = () => api.get<AssistantMemory>(MEMORY_PATH)
+/** Couper la mémoire efface aussi tout ce qui était retenu. */
+export const setMemoryActive = (actif: boolean) => api.patch<AssistantMemory>(MEMORY_PATH, { actif })
+/** Efface un souvenir, ou tous sans `id`. */
+export const forgetMemory = (id?: string) =>
+  api.delete<AssistantMemory>(id ? `${MEMORY_PATH}${encodeURIComponent(id)}/` : MEMORY_PATH)
 
 /** Nom du fichier envoyé : l'extension indique le format (webm ou mp4 sur le web, m4a sur téléphone). */
 export function audioFileName(mimeType: string) {

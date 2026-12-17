@@ -92,6 +92,7 @@ class VoiceQuestionTests(TestCase):
                 'reponse': None,
                 'suggestions': [],
                 'source': 'mots-cles',
+                'retenu': [],
             },
         )
         request = call.call_args.args[0]

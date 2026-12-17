@@ -32,6 +32,8 @@ export interface Turn {
   /** Réponse rédigée par l'IA. */
   reply: AssistantReply | null
   suggestions: Suggestion[]
+  /** Ce que l'assistant a retenu à cet échange (préférences du donneur). */
+  remembered: string[]
   /** Question non comprise : ce qui a été entendu ('' : rien) ; panne : le message à afficher. */
   note: string
 }
@@ -46,6 +48,7 @@ const turn = (id: number, asked: Asked | null, fields: Partial<Turn>): Turn => (
   recorded: false,
   reply: null,
   suggestions: [],
+  remembered: [],
   note: '',
   ...fields,
 })
@@ -70,10 +73,11 @@ export function pendingTurn(id: number, text: string): Turn {
 /** Réponse du serveur : celle de l'IA, l'enregistrement d'une question de base, ou « pas compris ». */
 export function answeredTurn(id: number, answer: VoiceAnswer, available: readonly Question[], asked: Asked | null): Turn {
   const { suggestions } = answer
-  if (answer.reponse) return turn(id, asked, { card: answer.carte, reply: answer.reponse, suggestions })
+  const remembered = answer.retenu ?? []
+  if (answer.reponse) return turn(id, asked, { card: answer.carte, reply: answer.reponse, suggestions, remembered })
   if (answer.enregistree && answer.carte && available.includes(answer.carte)) {
     const shown = asked?.voice ? { ...asked, caption: `Compris : ${meta(answer.carte).label}` } : asked
-    return turn(id, shown, { card: answer.carte, recorded: true, suggestions })
+    return turn(id, shown, { card: answer.carte, recorded: true, suggestions, remembered })
   }
   return turn(id, asked, { status: 'missed', note: answer.transcript ?? '' })
 }

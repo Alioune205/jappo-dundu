@@ -1,6 +1,7 @@
 import React, { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { ActivityIndicator, Pressable, ScrollView, type ScrollViewInstance, StyleSheet, View } from 'react-native'
 import type { AudioSource } from 'expo-audio'
+import { useQueryClient } from '@tanstack/react-query'
 import { useRouter } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import Animated, { FadeInDown } from 'react-native-reanimated'
@@ -13,6 +14,7 @@ import {
   answerFor,
   ASSISTANT_LINES,
   availableQuestions,
+  featuredQuestion,
   mostUrgent,
   notUnderstoodVoice,
   QUESTIONS,
@@ -41,7 +43,7 @@ import { VoiceButton } from '@/features/voice/VoiceButton'
 import { ApiError } from '@/lib/api'
 import { formatDate } from '@/lib/dates'
 import { formatDistance, openSettings, useDeviceLocation, type LocationStatus } from '@/lib/location'
-import { useDonor, useNearby, useNearbyCenters, useSharedOrigin, useVoiceAssistant } from '@/lib/queries'
+import { QK, useDonor, useNearby, useNearbyCenters, useSharedOrigin, useVoiceAssistant } from '@/lib/queries'
 import { motion, radius, space, useTheme } from '@/theme'
 import type { DonorProfile, NearbyFacility, NearbyRequest } from '@/types/api'
 
@@ -68,7 +70,10 @@ const PREPARE: { icon: IconName; text: string }[] = [
  *   base ; les images restent toujours disponibles.
  *
  * Le micro n'apparaît que si le serveur peut transcrire (clé ElevenLabs). La
- * conversation reste sur le téléphone et s'efface en quittant l'écran.
+ * conversation reste sur le téléphone et s'efface en quittant l'écran ; seules
+ * les préférences dites par le donneur (centre, jours libres…) sont gardées par
+ * le serveur, visibles et effaçables dans « Ce que l'assistant retient ».
+ * À l'ouverture, une image est marquée « Pour vous » selon sa situation.
  * Mêmes données que les écrans Centres et Alertes (mêmes requêtes, même cache).
  *
  * Responsable du domaine : Pape Alioune Sene (application mobile)
@@ -91,6 +96,7 @@ function Assistant({ donor }: { donor: DonorProfile }) {
   const available = questions.map((q) => q.id)
   const status = useVoiceAssistant()
   const micOn = status.data?.enabled === true && questions.length > 0
+  const queryClient = useQueryClient()
 
   // Origine des distances : position du téléphone, sinon celle du profil (comme Centres et Alertes).
   const location = useDeviceLocation()
@@ -101,6 +107,7 @@ function Assistant({ donor }: { donor: DonorProfile }) {
   const nearest = centers.data?.[0] ?? null
   const nearby = useNearby(location.coords, { enabled: origin !== null, live: false })
   const urgent = useMemo(() => mostUrgent(nearby.data ?? []), [nearby.data])
+  const featured = featuredQuestion(donor, urgent, available)
 
   const known = {
     hasOrigin: origin !== null,
@@ -163,6 +170,10 @@ function Assistant({ donor }: { donor: DonorProfile }) {
     else if (turn.status === 'error') playVoice(voiceId(turn), unavailableVoice())
   }
   const context = (): AskContext => ({ historique: exchanges(turns), position: location.coords })
+  /** L'assistant vient de retenir une préférence : l'écran « Ce que l'assistant retient » se met à jour. */
+  const recall = (turn: Turn) => {
+    if (turn.remembered.length > 0) void queryClient.invalidateQueries({ queryKey: QK.memory })
+  }
 
   const ask = (question: Question) => {
     stopVoice()
@@ -186,12 +197,14 @@ function Assistant({ donor }: { donor: DonorProfile }) {
     reveal.current = id
     setTurns((list) => list.map((item) => (item.id === id ? turn : item)))
     say(turn)
+    recall(turn)
   }
 
   const onVoiceAnswer = (answer: VoiceAnswer) => {
     const turn = answeredTurn(newId(), answer, available, voiceAsked(answer.transcript))
     add(turn)
     say(turn)
+    recall(turn)
   }
   const onVoiceFailure = (message: string) => {
     const turn = failedTurn(newId(), null, message)
@@ -204,6 +217,7 @@ function Assistant({ donor }: { donor: DonorProfile }) {
     setTurns([])
   }
   const goBack = () => (router.canGoBack() ? router.back() : router.replace('/home'))
+  const openMemory = () => router.navigate('/assistant-memoire')
 
   const enter = FadeInDown.duration(motion.base).easing(motion.easeOut)
 
@@ -253,6 +267,7 @@ function Assistant({ donor }: { donor: DonorProfile }) {
         <>
           <Spoken id={voiceId(turn)} sources={replyVoice(turn.reply)} text={text} translation={translation} />
           {turn.card ? card(turn.card) : null}
+          {turn.remembered.length > 0 ? <Remembered notes={turn.remembered} onOpen={openMemory} /> : null}
         </>
       )
     }
@@ -289,14 +304,17 @@ function Assistant({ donor }: { donor: DonorProfile }) {
         >
           <Icon name="back" size={20} />
         </Pressable>
-        <View style={[styles.avatar, { backgroundColor: colors.brand }]}>
-          <Icon name="drop" size={20} color="onBrand" strokeWidth={2} />
-        </View>
+        {/* Pendant la conversation, la goutte laisse la place à « Nouvelle » : le titre reste sur une ligne. */}
+        {turns.length === 0 ? (
+          <View style={[styles.avatar, { backgroundColor: colors.brand }]}>
+            <Icon name="drop" size={20} color="onBrand" strokeWidth={2} />
+          </View>
+        ) : null}
         <View style={styles.flex}>
-          <Text variant="heading" accessibilityRole="header">
+          <Text variant="heading" accessibilityRole="header" numberOfLines={1}>
             Assistant vocal
           </Text>
-          <Text variant="caption" tone="muted">
+          <Text variant="caption" tone="muted" numberOfLines={1}>
             Laaj ma ci wolof
           </Text>
         </View>
@@ -312,6 +330,15 @@ function Assistant({ donor }: { donor: DonorProfile }) {
             <Text variant="label">Nouvelle</Text>
           </Pressable>
         ) : null}
+        <Pressable
+          onPress={openMemory}
+          accessibilityRole="button"
+          accessibilityLabel="Ce que l’assistant retient"
+          hitSlop={8}
+          style={({ pressed }) => [styles.round, { backgroundColor: colors.surface, borderColor: colors.line, opacity: pressed ? 0.8 : 1 }]}
+        >
+          <Icon name="sparkle" size={18} />
+        </Pressable>
       </View>
 
       <ScrollView
@@ -371,14 +398,23 @@ function Assistant({ donor }: { donor: DonorProfile }) {
                   <Pressable
                     onPress={() => ask(q.id)}
                     accessibilityRole="button"
-                    accessibilityLabel={q.label}
+                    accessibilityLabel={q.id === featured ? `${q.label} (pour vous)` : q.label}
                     style={({ pressed }) => [
                       styles.tile,
-                      { backgroundColor: colors.surface, borderColor: colors.line, opacity: pressed ? 0.85 : 1 },
+                      { backgroundColor: colors.surface, borderColor: q.id === featured ? colors.brand : colors.line, opacity: pressed ? 0.85 : 1 },
                     ]}
                   >
-                    <View style={[styles.tileIcon, { backgroundColor: colors.brandSoft }]}>
-                      <Icon name={q.icon} size={24} color="brand" strokeWidth={2} />
+                    <View style={styles.tileTop}>
+                      <View style={[styles.tileIcon, { backgroundColor: colors.brandSoft }]}>
+                        <Icon name={q.icon} size={24} color="brand" strokeWidth={2} />
+                      </View>
+                      {q.id === featured ? (
+                        <View style={[styles.featured, { backgroundColor: colors.brand }]}>
+                          <Text variant="eyebrow" style={{ color: colors.onBrand }}>
+                            Pour vous
+                          </Text>
+                        </View>
+                      ) : null}
                     </View>
                     <Text variant="bodyStrong">{q.label}</Text>
                     <Text variant="caption" tone="muted">
@@ -516,6 +552,25 @@ function Suggestions({
 }
 
 /** Bouton 🔊, avec des barres de son pendant que l'assistant parle. */
+/** Préférence que l'assistant vient de retenir ; mène à l'écran où on l'efface. */
+function Remembered({ notes, onOpen }: { notes: readonly string[]; onOpen: () => void }) {
+  const { colors } = useTheme()
+  return (
+    <Pressable
+      onPress={onOpen}
+      accessibilityRole="button"
+      accessibilityLabel={`Retenu : ${notes.join(' ')} Voir ce que l’assistant retient`}
+      style={({ pressed }) => [styles.remembered, { backgroundColor: colors.raised, opacity: pressed ? 0.8 : 1 }]}
+    >
+      <Icon name="sparkle" size={16} color="brand" />
+      <Text variant="caption" tone="muted" style={styles.flex}>
+        {`Retenu : ${notes.join(' ')}`}
+      </Text>
+      <Icon name="chevron" size={14} color="subtle" />
+    </Pressable>
+  )
+}
+
 function Speaker({ id, sources }: { id: string; sources: readonly AudioSource[] }) {
   const { colors } = useTheme()
   const playing = useVoicePlaying(id)
@@ -711,7 +766,10 @@ const styles = StyleSheet.create({
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: space.md },
   cell: { flexBasis: '45%', flexGrow: 1 },
   tile: { minHeight: 128, padding: space.lg, gap: space.xs, borderRadius: radius.lg, borderWidth: 1 },
-  tileIcon: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', marginBottom: space.sm },
+  tileTop: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: space.sm, marginBottom: space.sm },
+  tileIcon: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
+  featured: { paddingVertical: 2, paddingHorizontal: space.sm, borderRadius: radius.pill },
+  remembered: { flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingVertical: space.sm, paddingHorizontal: space.md, borderRadius: radius.md },
   answerHead: { flexDirection: 'row', alignItems: 'center', gap: space.md },
   icon: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center' },
   place: { gap: 2, padding: space.md, borderRadius: radius.md },

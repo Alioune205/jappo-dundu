@@ -9,7 +9,15 @@ import {
   tappedTurn,
   voiceAsked,
 } from '@/features/assistant/conversation'
-import { askByText, contextFields, MAX_EXCHANGES, type VoiceAnswer } from '@/features/assistant/voiceQuestion'
+import {
+  askByText,
+  contextFields,
+  forgetMemory,
+  getMemory,
+  MAX_EXCHANGES,
+  setMemoryActive,
+  type VoiceAnswer,
+} from '@/features/assistant/voiceQuestion'
 
 jest.mock('@/lib/session', () => ({ session: { getAccess: () => 'jeton', getRefresh: () => null } }))
 
@@ -22,6 +30,7 @@ const answer = (fields: Partial<VoiceAnswer>): VoiceAnswer => ({
   reponse: null,
   suggestions: [],
   source: 'gemini',
+  retenu: [],
   ...fields,
 })
 
@@ -39,6 +48,13 @@ describe('échanges de la conversation', () => {
     const turn = answeredTurn(2, answer({ reponse: HOURS, carte: 'where', suggestions: NEXT }), ALL, voiceAsked('Ba kañ lay ubbi ?'))
     expect(turn).toMatchObject({ status: 'done', card: 'where', recorded: false, reply: HOURS, suggestions: NEXT })
     expect(turn.asked).toMatchObject({ text: '« Ba kañ lay ubbi ? »', caption: 'Message vocal', voice: true })
+  })
+
+  it('préférence retenue par l’assistant : gardée avec l’échange, rien sinon', () => {
+    const turn = answeredTurn(6, answer({ reponse: HOURS, retenu: ['Préfère donner au CNTS.'] }), ALL, voiceAsked('Maa ngi bëgg CNTS'))
+    expect(turn.remembered).toEqual(['Préfère donner au CNTS.'])
+    expect(tappedTurn(7, 'where').remembered).toEqual([])
+    expect(failedTurn(8, null, 'Hors ligne').remembered).toEqual([])
   })
 
   it('question de base en wolof : l’enregistrement, avec la question comprise', () => {
@@ -112,5 +128,29 @@ describe('envoi de la question', () => {
       latitude: 14.69,
       longitude: -17.45,
     })
+  })
+})
+
+describe('ce que l’assistant retient', () => {
+  const STATE = { actif: true, souvenirs: [{ id: 'a1', texte: 'Préfère donner au CNTS.', date: '2026-12-17' }] }
+
+  it('lit, coupe et efface la mémoire du donneur', async () => {
+    const fetchMock = jest.fn(async () => ({ ok: true, status: 200, text: async () => JSON.stringify(STATE) }))
+    globalThis.fetch = fetchMock as unknown as typeof fetch
+    await expect(getMemory()).resolves.toEqual(STATE)
+    await setMemoryActive(false)
+    await forgetMemory('a1')
+    await forgetMemory()
+    const calls = (fetchMock.mock.calls as unknown as [string, RequestInit][]).map(([url, init]) => [
+      init.method ?? 'GET',
+      url.replace(/^.*\/api\//, '/api/'),
+      init.body ?? null,
+    ])
+    expect(calls).toEqual([
+      ['GET', '/api/assistant/voix/memoire/', null],
+      ['PATCH', '/api/assistant/voix/memoire/', JSON.stringify({ actif: false })],
+      ['DELETE', '/api/assistant/voix/memoire/a1/', null],
+      ['DELETE', '/api/assistant/voix/memoire/', null],
+    ])
   })
 })

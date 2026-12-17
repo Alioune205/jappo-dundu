@@ -22,7 +22,7 @@ import type {
   ResponseStatus,
 } from '@/types/api'
 import { toDonationDrive, type ApiBloodDrive } from '@/features/donor/content'
-import { voiceStatus } from '@/features/assistant/voiceQuestion'
+import { forgetMemory, getMemory, setMemoryActive, voiceStatus } from '@/features/assistant/voiceQuestion'
 import { api, ApiError } from './api'
 import { currentOrigin, moveOrigin, preciseCoords, subscribeOrigin, type Coords } from './location'
 
@@ -34,6 +34,7 @@ export const QK = {
   gamification: ['gamification'] as const,
   drives: ['drives'] as const,
   voice: ['assistant-voice'] as const,
+  memory: ['assistant-memory'] as const,
 }
 
 /** Le compte n'a pas encore de profil donneur (404 de /donors/me/). */
@@ -209,6 +210,21 @@ export function useNearbyCenters(origin: Coords | null, facilityType: FacilityTy
       }),
     enabled: origin !== null,
     staleTime: 5 * 60_000,
+  })
+}
+
+/** Ce que l'assistant retient du donneur (écran « Ce que l'assistant retient »). */
+export function useAssistantMemory() {
+  return useQuery({ queryKey: QK.memory, queryFn: getMemory })
+}
+
+/** Couper ou rallumer la mémoire, effacer un souvenir (`forget: id`) ou tous (`forget: null`). */
+export function useChangeMemory() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (change: { actif: boolean } | { forget: string | null }) =>
+      'actif' in change ? setMemoryActive(change.actif) : forgetMemory(change.forget ?? undefined),
+    onSuccess: (memory) => client.setQueryData(QK.memory, memory),
   })
 }
 
