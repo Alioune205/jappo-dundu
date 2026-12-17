@@ -1,11 +1,16 @@
 /**
- * Question parlée à l'assistant : l'enregistrement part au serveur, qui le
- * fait transcrire par ElevenLabs puis reconnaît l'une des quatre questions
- * (backend/assistant/voice.py). La réponse reste celle des images : un
- * enregistrement wolof choisi d'après les données de l'application.
+ * Question à l'assistant, parlée (micro) ou écrite (suggestion touchée).
+ * L'enregistrement part au serveur, qui le fait transcrire par ElevenLabs ;
+ * l'IA du serveur (Gemini) répond ensuite avec les données du donneur, dans
+ * sa langue, et propose des questions de suivi (backend/assistant/
+ * donor_assistant.py). Les quatre questions de base posées en wolof gardent
+ * leur réponse enregistrée ; sans IA, le serveur les reconnaît par mots-clés.
  *
- * L'accord du donneur est demandé une fois (sa voix quitte le téléphone) et
- * gardé sur l'appareil jusqu'à la déconnexion.
+ * La conversation reste sur le téléphone : ses derniers échanges sont joints
+ * à chaque question (« et demain ? »), le serveur ne les garde pas.
+ *
+ * L'accord du donneur est demandé une fois (sa voix et sa question quittent
+ * le téléphone) et gardé sur l'appareil jusqu'à la déconnexion.
  *
  * Responsable du domaine : Pape Alioune Sene (application mobile)
  */
@@ -14,18 +19,63 @@ import { Platform } from 'react-native'
 import { api } from '@/lib/api'
 import type { Question } from './answers'
 
+/** Question proposée après une réponse, en français et en wolof. */
+export interface Suggestion {
+  fr: string
+  wo: string
+}
+
+/** Réponse rédigée par l'IA, dans la langue du donneur (l'autre langue sert de traduction). */
+export interface AssistantReply {
+  langue: 'wo' | 'fr'
+  wolof: string
+  francais: string
+  /** Voix de la réponse (MP3), ou null si le serveur n'a pas de voix configurée. */
+  audio: string | null
+}
+
 export interface VoiceAnswer {
-  /** Question reconnue, ou null si le serveur ne l'a pas comprise. */
-  question: Question | null
-  /** Ce qu'ElevenLabs a entendu. */
-  transcript: string
+  /** Ce qu'ElevenLabs a entendu (null pour une question écrite). */
+  transcript: string | null
+  /** Carte de l'application à afficher (centre, aptitude, préparation, alerte). */
+  carte: Question | null
+  /** Vrai : lire la réponse enregistrée de la carte (question de base posée en wolof). */
+  enregistree: boolean
+  /** Réponse de l'IA ; null si la réponse enregistrée suffit ou si la question n'est pas comprise. */
+  reponse: AssistantReply | null
+  suggestions: Suggestion[]
+  source: 'gemini' | 'grok' | 'mots-cles'
+}
+
+/** Un échange précédent de la conversation, envoyé avec la question suivante. */
+export interface Exchange {
+  question: string
+  reponse: string
+}
+
+/** Ce qui accompagne une question : la conversation et la position du téléphone. */
+export interface AskContext {
+  historique: readonly Exchange[]
+  position: { latitude: number; longitude: number } | null
+}
+
+export interface AssistantStatus {
+  /** Micro disponible (transcription ElevenLabs). */
+  enabled: boolean
+  /** Réponses de l'IA ; sinon seulement les quatre questions de base. */
+  ia: boolean
+  /** Réponses de l'IA dites à voix haute. */
+  voix: boolean
 }
 
 export const VOICE_PATH = '/api/assistant/voix/'
-const CONSENT_KEY = 'jappo.assistant.voiceConsent'
+/** « v2 » : l'accord couvre aussi l'envoi de la question à l'IA (l'ancien ne couvrait que la voix). */
+const CONSENT_KEY = 'jappo.assistant.voiceConsent.v2'
+/** Échanges joints à une question : assez pour suivre la conversation, sans l'alourdir. */
+export const MAX_EXCHANGES = 6
 
-/** Le serveur a-t-il une clé de transcription ? Sans elle, le micro est masqué. */
-export const voiceStatus = () => api.get<{ enabled: boolean }>(VOICE_PATH)
+/** Ce que le serveur sait faire. Sans transcription, le micro est masqué. */
+export const voiceStatus = () => api.get<AssistantStatus>(VOICE_PATH)
 
 /** Nom du fichier envoyé : l'extension indique le format (webm ou mp4 sur le web, m4a sur téléphone). */
 export function audioFileName(mimeType: string) {
@@ -38,7 +88,7 @@ export function audioFileName(mimeType: string) {
 }
 
 /** Formulaire d'envoi : sur le web l'enregistrement est un blob, sur téléphone un fichier local. */
-export async function voiceForm(uri: string, platform = Platform.OS): Promise<FormData> {
+export async function voiceForm(uri: string, platform = Platform.OS, context?: AskContext): Promise<FormData> {
   const form = new FormData()
   if (platform === 'web') {
     const blob = await (await fetch(uri)).blob()
@@ -47,11 +97,34 @@ export async function voiceForm(uri: string, platform = Platform.OS): Promise<Fo
     // React Native lit le fichier depuis son chemin au moment de l'envoi.
     form.append('audio', { uri, name: 'question.m4a', type: 'audio/mp4' } as unknown as Blob)
   }
+  for (const [name, value] of Object.entries(contextFields(context))) form.append(name, value)
   return form
 }
 
-export async function askByVoice(uri: string): Promise<VoiceAnswer> {
-  return api.upload<VoiceAnswer>(VOICE_PATH, await voiceForm(uri))
+/** Champs joints à la question (les valeurs d'un formulaire sont du texte : l'historique part en JSON). */
+export function contextFields(context?: AskContext): Record<string, string> {
+  if (!context) return {}
+  const fields: Record<string, string> = {}
+  const history = context.historique.slice(-MAX_EXCHANGES)
+  if (history.length > 0) fields.historique = JSON.stringify(history)
+  if (context.position) {
+    fields.latitude = String(context.position.latitude)
+    fields.longitude = String(context.position.longitude)
+  }
+  return fields
+}
+
+export async function askByVoice(uri: string, context?: AskContext): Promise<VoiceAnswer> {
+  return api.upload<VoiceAnswer>(VOICE_PATH, await voiceForm(uri, Platform.OS, context))
+}
+
+/** Question écrite : une suggestion touchée par le donneur. */
+export function askByText(texte: string, context: AskContext): Promise<VoiceAnswer> {
+  return api.post<VoiceAnswer>(VOICE_PATH, {
+    texte,
+    historique: context.historique.slice(-MAX_EXCHANGES),
+    ...(context.position ?? {}),
+  })
 }
 
 export async function hasVoiceConsent() {

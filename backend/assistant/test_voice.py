@@ -1,4 +1,4 @@
-"""Assistant vocal du donneur : transcription ElevenLabs, reconnaissance des questions, accès."""
+"""Assistant vocal du donneur : transcription ElevenLabs, reconnaissance par mots-clés (sans IA), accès."""
 
 import io
 import json
@@ -8,13 +8,15 @@ from unittest import mock
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import SimpleTestCase, TestCase, override_settings
 
+from sang.tests.helpers import make_donor
 from security.roles import Role
 from users.tests.factories import api_client, make_user
 
 from .voice import match_question, normalize
 
 URL = '/api/assistant/voix/'
-KEY = {'ELEVENLABS_API_KEY': 'cle-elevenlabs'}
+# Transcription seule : sans clé IA, la question est reconnue par mots-clés.
+KEY = {'ELEVENLABS_API_KEY': 'cle-elevenlabs', 'ELEVENLABS_VOICE_ID': '', 'GEMINI_API_KEY': '', 'GROK_API_KEY': ''}
 AUDIO = b'\x00\x00\x00\x18ftypM4A enregistrement'
 
 
@@ -70,7 +72,7 @@ class MatchQuestionTests(SimpleTestCase):
 class VoiceQuestionTests(TestCase):
     @classmethod
     def setUpTestData(cls):
-        cls.donor = make_user('awa', Role.DONOR)
+        cls.donor = make_donor('awa').user
         cls.admin = make_user('superviseur', Role.ADMIN)
 
     def post(self, user=None, **files):
@@ -81,7 +83,17 @@ class VoiceQuestionTests(TestCase):
         with mock.patch('urllib.request.urlopen', return_value=transcription(' Fan laa mën a joxe deret ? ')) as call:
             response = self.post()
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.data, {'question': 'where', 'transcript': 'Fan laa mën a joxe deret ?'})
+        self.assertEqual(
+            response.data,
+            {
+                'transcript': 'Fan laa mën a joxe deret ?',
+                'carte': 'where',
+                'enregistree': True,
+                'reponse': None,
+                'suggestions': [],
+                'source': 'mots-cles',
+            },
+        )
         request = call.call_args.args[0]
         self.assertEqual(request.full_url, 'https://api.elevenlabs.io/v1/speech-to-text')
         self.assertEqual(request.headers['Xi-api-key'], 'cle-elevenlabs')
@@ -96,7 +108,7 @@ class VoiceQuestionTests(TestCase):
     def test_langue_detectee_si_non_imposee(self):
         with mock.patch('urllib.request.urlopen', return_value=transcription('Ndax mën naa joxe ?')) as call:
             response = self.post()
-        self.assertEqual(response.data['question'], 'eligibility')
+        self.assertEqual(response.data['carte'], 'eligibility')
         self.assertNotIn(b'language_code', call.call_args.args[0].data)
 
     @override_settings(**KEY)
@@ -104,17 +116,20 @@ class VoiceQuestionTests(TestCase):
         with mock.patch('urllib.request.urlopen', return_value=transcription('Salaam aleekum')):
             response = self.post()
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.data, {'question': None, 'transcript': 'Salaam aleekum'})
+        self.assertEqual(response.data['transcript'], 'Salaam aleekum')
+        self.assertIsNone(response.data['carte'])
+        self.assertFalse(response.data['enregistree'])
+        self.assertIsNone(response.data['reponse'])
 
     @override_settings(**KEY)
     def test_format_web_accepte(self):
         audio = upload(name='blob.webm', content_type='audio/webm;codecs=opus')
         with mock.patch('urllib.request.urlopen', return_value=transcription('Ana alerte yi ?')) as call:
             response = self.post(audio=audio)
-        self.assertEqual(response.data['question'], 'alerts')
+        self.assertEqual(response.data['carte'], 'alerts')
         self.assertIn(b'filename="question.webm"\r\nContent-Type: audio/webm\r\n', call.call_args.args[0].data)
 
-    @override_settings(ELEVENLABS_API_KEY='')
+    @override_settings(**{**KEY, 'ELEVENLABS_API_KEY': ''})
     def test_503_sans_cle(self):
         with mock.patch('urllib.request.urlopen') as call:
             response = self.post()
@@ -152,8 +167,17 @@ class VoiceQuestionTests(TestCase):
             self.assertEqual(api_client(self.admin).get(URL).status_code, 403)
         call.assert_not_called()
 
+    @override_settings(**KEY)
+    def test_profil_donneur_obligatoire(self):
+        # Compte donneur sans profil (inscription inachevée) : rien n'est envoyé à ElevenLabs.
+        with mock.patch('urllib.request.urlopen') as call:
+            self.assertEqual(self.post(user=make_user('moussa', Role.DONOR)).status_code, 404)
+        call.assert_not_called()
+
     def test_disponibilite(self):
         with override_settings(**KEY):
-            self.assertEqual(api_client(self.donor).get(URL).data, {'enabled': True})
-        with override_settings(ELEVENLABS_API_KEY=''):
-            self.assertEqual(api_client(self.donor).get(URL).data, {'enabled': False})
+            self.assertEqual(api_client(self.donor).get(URL).data, {'enabled': True, 'ia': False, 'voix': False})
+        with override_settings(**{**KEY, 'ELEVENLABS_API_KEY': ''}):
+            self.assertEqual(api_client(self.donor).get(URL).data, {'enabled': False, 'ia': False, 'voix': False})
+        with override_settings(**{**KEY, 'GEMINI_API_KEY': 'cle-gemini', 'ELEVENLABS_VOICE_ID': 'voix-woof'}):
+            self.assertEqual(api_client(self.donor).get(URL).data, {'enabled': True, 'ia': True, 'voix': True})

@@ -6,12 +6,13 @@
  *   WhatsApp). Un simple toucher marche aussi : l'écoute continue jusqu'au
  *   toucher suivant. Arrêt automatique après MAX_MS.
  * - Première fois : accord du donneur (sa voix part chez ElevenLabs pour être
- *   transcrite), puis autorisation du micro par le téléphone.
+ *   transcrite, sa question chez l'IA du serveur pour la réponse), puis
+ *   autorisation du micro par le téléphone.
  * - La lecture en cours est coupée avant d'enregistrer : l'assistant ne
  *   s'entend pas lui-même.
  *
- * Le résultat (question reconnue ou non, panne) remonte à l'écran, qui lit la
- * réponse enregistrée.
+ * Le résultat (réponse de l'IA, question de base reconnue, rien compris,
+ * panne) remonte à l'écran, qui l'ajoute à la conversation.
  *
  * Responsable du domaine : Pape Alioune Sene (application mobile)
  */
@@ -45,7 +46,7 @@ import { ApiError } from '@/lib/api'
 import { openSettings } from '@/lib/location'
 import { space, useTheme } from '@/theme'
 import { consentVoice } from './answers'
-import { askByVoice, giveVoiceConsent, hasVoiceConsent, type VoiceAnswer } from './voiceQuestion'
+import { askByVoice, type AskContext, giveVoiceConsent, hasVoiceConsent, type VoiceAnswer } from './voiceQuestion'
 
 /** Voix seule : mono, 64 kb/s (une question de 5 s pèse environ 40 Ko). */
 const RECORDING: RecordingOptions = {
@@ -79,6 +80,8 @@ interface VoiceAskProps {
   onStart: () => void
   onAnswer: (answer: VoiceAnswer) => void
   onFailure: (message: string) => void
+  /** Conversation et position jointes à la question, lues au moment de l'envoi. */
+  context?: () => AskContext
 }
 
 export function VoiceAsk(props: VoiceAskProps) {
@@ -173,7 +176,7 @@ export function VoiceAsk(props: VoiceAskProps) {
       return go('idle')
     }
     try {
-      const answer = await askByVoice(uri)
+      const answer = await askByVoice(uri, handlers.current.context?.())
       if (mounted.current) handlers.current.onAnswer(answer)
     } catch (error) {
       if (mounted.current)
@@ -306,8 +309,10 @@ function Consent({ onAccept, onDecline }: { onAccept: () => void; onDecline: () 
         <VoiceButton id={CONSENT_ID} sources={consentVoice()} />
       </View>
       <Text variant="body" tone="muted">
-        Pour comprendre votre question, l’enregistrement de votre voix est envoyé à ElevenLabs, un service qui
-        transforme la voix en texte. Jappo Dundu ne garde pas l’enregistrement.
+        Pour comprendre votre question, votre voix est envoyée à ElevenLabs, qui la transforme en texte. Pour y
+        répondre, ce texte part chez un service d’IA (Google Gemini, ou Grok en secours) avec votre prénom, votre
+        aptitude au don et les centres proches. Jappo Dundu ne garde pas votre enregistrement ; la conversation
+        reste sur votre téléphone.
       </Text>
       <Button label="J’accepte" onPress={onAccept} />
       <Button label="Non merci" variant="ghost" onPress={onDecline} />

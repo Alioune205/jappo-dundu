@@ -1,5 +1,5 @@
 import React, { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
-import { Pressable, ScrollView, type ScrollViewInstance, StyleSheet, View } from 'react-native'
+import { ActivityIndicator, Pressable, ScrollView, type ScrollViewInstance, StyleSheet, View } from 'react-native'
 import type { AudioSource } from 'expo-audio'
 import { useRouter } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -20,12 +20,25 @@ import {
   unavailableVoice,
   welcomeVoice,
 } from '@/features/assistant/answers'
-import { VoiceAsk } from '@/features/assistant/VoiceAsk'
-import type { VoiceAnswer } from '@/features/assistant/voiceQuestion'
+import {
+  answeredTurn,
+  conversationLanguage,
+  exchanges,
+  failedTurn,
+  pendingTurn,
+  replyVoice,
+  spoken,
+  tappedTurn,
+  type Turn,
+  voiceAsked,
+} from '@/features/assistant/conversation'
+import { VOICE_MESSAGES, VoiceAsk } from '@/features/assistant/VoiceAsk'
+import { askByText, type AskContext, type Suggestion, type VoiceAnswer } from '@/features/assistant/voiceQuestion'
 import { LIVES_PER_DONATION } from '@/features/donor/content'
 import { playVoice, stopVoice, useVoicePlaying } from '@/features/voice/player'
 import { SoundBars } from '@/features/voice/SoundBars'
 import { VoiceButton } from '@/features/voice/VoiceButton'
+import { ApiError } from '@/lib/api'
 import { formatDate } from '@/lib/dates'
 import { formatDistance, openSettings, useDeviceLocation, type LocationStatus } from '@/lib/location'
 import { useDonor, useNearby, useNearbyCenters, useSharedOrigin, useVoiceAssistant } from '@/lib/queries'
@@ -33,11 +46,8 @@ import { motion, radius, space, useTheme } from '@/theme'
 import type { DonorProfile, NearbyFacility, NearbyRequest } from '@/types/api'
 
 const WELCOME_ID = 'assistant-accueil'
-const ANSWER_ID = 'assistant-reponse'
-const MIC_ID = 'assistant-micro'
-
-/** Ce que le micro a donné : question entendue, non comprise, ou panne. */
-type Notice = { kind: 'heard' | 'missed' | 'error'; text: string }
+/** Bouton 🔊 de chaque réponse de la conversation. */
+const voiceId = (turn: Pick<Turn, 'id'>) => `assistant-reponse-${turn.id}`
 
 const PREPARE: { icon: IconName; text: string }[] = [
   { icon: 'check', text: 'Mangez bien avant de venir.' },
@@ -47,10 +57,18 @@ const PREPARE: { icon: IconName; text: string }[] = [
 ]
 
 /**
- * Assistant vocal : le donneur pose sa question de vive voix (micro, wolof ou
- * français) ou touche une image ; la réponse est lue en wolof et l'action
- * utile s'affiche (itinéraire, alerte). Le micro n'apparaît que si le serveur
- * peut transcrire (clé ElevenLabs) ; les images restent toujours disponibles.
+ * Assistant vocal : une conversation. Le donneur pose sa question de vive
+ * voix (micro, wolof ou français), touche une image ou une suggestion.
+ *
+ * - Avec l'IA du serveur (Gemini), la réponse est rédigée d'après ses données
+ *   (aptitude, centres et alertes proches), dite dans sa langue avec la voix
+ *   « woof », suivie de deux ou trois questions à poser ensuite. Les quatre
+ *   questions de base posées en wolof gardent leurs enregistrements.
+ * - Sans IA, la question parlée est reconnue parmi les quatre questions de
+ *   base ; les images restent toujours disponibles.
+ *
+ * Le micro n'apparaît que si le serveur peut transcrire (clé ElevenLabs). La
+ * conversation reste sur le téléphone et s'efface en quittant l'écran.
  * Mêmes données que les écrans Centres et Alertes (mêmes requêtes, même cache).
  *
  * Responsable du domaine : Pape Alioune Sene (application mobile)
@@ -64,12 +82,15 @@ function Assistant({ donor }: { donor: DonorProfile }) {
   const router = useRouter()
   const insets = useSafeAreaInsets()
   const { colors } = useTheme()
-  const [question, setQuestion] = useState<Question | null>(null)
-  const [notice, setNotice] = useState<Notice | null>(null)
-  const [turn, setTurn] = useState(0)
+  const [turns, setTurns] = useState<Turn[]>([])
+  const nextId = useRef(1)
+  // Change à chaque nouvelle conversation : une réponse arrivée après coup est ignorée.
+  const generation = useRef(0)
+  const alive = useRef(true)
   const questions = availableQuestions()
-  const voice = useVoiceAssistant()
-  const micOn = voice.data?.enabled === true && questions.length > 0
+  const available = questions.map((q) => q.id)
+  const status = useVoiceAssistant()
+  const micOn = status.data?.enabled === true && questions.length > 0
 
   // Origine des distances : position du téléphone, sinon celle du profil (comme Centres et Alertes).
   const location = useDeviceLocation()
@@ -81,78 +102,180 @@ function Assistant({ donor }: { donor: DonorProfile }) {
   const nearby = useNearby(location.coords, { enabled: origin !== null, live: false })
   const urgent = useMemo(() => mostUrgent(nearby.data ?? []), [nearby.data])
 
-  const answer = question
-    ? answerFor(question, {
-        hasOrigin: origin !== null,
-        locating: location.status === 'checking' || location.locating,
-        centersLoading: centers.isLoading,
-        nearest,
-        alertsLoading: nearby.isLoading,
-        urgent,
-        donor,
-      })
-    : null
+  const known = {
+    hasOrigin: origin !== null,
+    locating: location.status === 'checking' || location.locating,
+    centersLoading: centers.isLoading,
+    nearest,
+    alertsLoading: nearby.isLoading,
+    urgent,
+    donor,
+  }
+  const last = turns.at(-1) ?? null
+  const language = conversationLanguage(turns)
+  // Réponse enregistrée en cours : celle du dernier échange.
+  const current = last?.status === 'done' && last.recorded && last.card ? { turn: last, answer: answerFor(last.card, known) } : null
 
   // Message d'accueil dès que l'on sait si le micro est là (il change l'accueil) ;
   // tout s'arrête en quittant l'écran.
-  const voiceKnown = !voice.isPending
+  const statusKnown = !status.isPending
   const greet = useEffectEvent(() => playVoice(WELCOME_ID, welcomeVoice(undefined, micOn)))
   useEffect(() => {
-    if (voiceKnown) greet()
-  }, [voiceKnown])
-  useEffect(() => () => stopVoice(), [])
+    if (statusKnown) greet()
+  }, [statusKnown])
+  useEffect(() => {
+    alive.current = true
+    return () => {
+      alive.current = false
+      stopVoice()
+    }
+  }, [])
 
-  // La réponse est lue quand elle est prête, et relue seulement si elle change
-  // (autre centre, nouvelle alerte), pas à chaque rafraîchissement des données.
+  // La réponse enregistrée est lue quand elle est prête, et relue seulement si
+  // elle change (autre centre, nouvelle alerte), pas à chaque rafraîchissement.
   const speak = useEffectEvent(() => {
-    if (answer?.key) playVoice(ANSWER_ID, answer.sources)
+    if (current?.answer.key) playVoice(voiceId(current.turn), current.answer.sources)
   })
-  const answerKey = answer?.key ?? null
+  const answerKey = current?.answer.key ? `${current.turn.id}:${current.answer.key}` : null
   useEffect(() => {
     speak()
   }, [answerKey])
 
-  const choose = (next: Question | null) => {
-    if (next === null) stopVoice(ANSWER_ID)
-    setQuestion(next)
-  }
-  // Chaque échange (image touchée, question entendue, panne) arrive comme un nouveau message.
-  const nextTurn = () => setTurn((n) => n + 1)
-  const ask = (next: Question) => {
-    setNotice(null)
-    nextTurn()
-    choose(next)
+  // Nouvel échange (ou réponse arrivée) : la conversation descend jusqu'au début de cet
+  // échange, pour lire la question et le début de la réponse sans remonter.
+  const scroll = useRef<ScrollViewInstance>(null)
+  const reveal = useRef<number | null>(null)
+  const onTurnLayout = (id: number, y: number) => {
+    if (reveal.current !== id) return
+    reveal.current = null
+    scroll.current?.scrollTo({ y: Math.max(y - space.md, 0), animated: true })
   }
 
-  const onVoiceAnswer = ({ question: heard, transcript }: VoiceAnswer) => {
-    nextTurn()
-    if (heard && questions.some((q) => q.id === heard)) {
-      setNotice({ kind: 'heard', text: transcript })
-      // Même question qu'à l'écran : sa réponse est relue (sa clé ne change pas).
-      if (heard !== question) choose(heard)
-      else if (answer?.key) playVoice(ANSWER_ID, answer.sources)
-    } else {
-      setNotice({ kind: 'missed', text: transcript })
-      choose(null)
-      playVoice(MIC_ID, notUnderstoodVoice())
+  const newId = () => nextId.current++
+  const add = (turn: Turn) => {
+    reveal.current = turn.id
+    setTurns((list) => [...list, turn])
+  }
+  /** Lit la réponse qui vient d'arriver (les réponses enregistrées sont lues par l'effet ci-dessus). */
+  const say = (turn: Turn) => {
+    if (turn.status === 'done' && turn.reply) playVoice(voiceId(turn), replyVoice(turn.reply))
+    else if (turn.status === 'missed') playVoice(voiceId(turn), notUnderstoodVoice())
+    else if (turn.status === 'error') playVoice(voiceId(turn), unavailableVoice())
+  }
+  const context = (): AskContext => ({ historique: exchanges(turns), position: location.coords })
+
+  const ask = (question: Question) => {
+    stopVoice()
+    add(tappedTurn(newId(), question))
+  }
+
+  const suggest = async (text: string) => {
+    stopVoice()
+    const id = newId()
+    const pending = pendingTurn(id, text)
+    const sent = context()
+    const round = generation.current
+    add(pending)
+    let turn: Turn
+    try {
+      turn = answeredTurn(id, await askByText(text, sent), available, pending.asked)
+    } catch (error) {
+      turn = failedTurn(id, pending.asked, error instanceof ApiError && error.status === 0 ? VOICE_MESSAGES.offline : VOICE_MESSAGES.unavailable)
     }
+    if (!alive.current || round !== generation.current) return
+    reveal.current = id
+    setTurns((list) => list.map((item) => (item.id === id ? turn : item)))
+    say(turn)
+  }
+
+  const onVoiceAnswer = (answer: VoiceAnswer) => {
+    const turn = answeredTurn(newId(), answer, available, voiceAsked(answer.transcript))
+    add(turn)
+    say(turn)
   }
   const onVoiceFailure = (message: string) => {
-    nextTurn()
-    setNotice({ kind: 'error', text: message })
-    choose(null)
-    playVoice(MIC_ID, unavailableVoice())
+    const turn = failedTurn(newId(), null, message)
+    add(turn)
+    say(turn)
+  }
+  const restart = () => {
+    generation.current += 1
+    stopVoice()
+    setTurns([])
   }
   const goBack = () => (router.canGoBack() ? router.back() : router.replace('/home'))
-  const meta = QUESTIONS.find((q) => q.id === question)
-
-  // Nouvel échange : on revient en haut de la conversation.
-  const scroll = useRef<ScrollViewInstance>(null)
-  useEffect(() => {
-    scroll.current?.scrollTo({ y: 0, animated: false })
-  }, [turn])
 
   const enter = FadeInDown.duration(motion.base).easing(motion.easeOut)
+
+  const card = (question: Question) =>
+    question === 'where' ? (
+      <WhereAnswer
+        hasOrigin={origin !== null}
+        status={location.status}
+        onLocate={() => void location.request()}
+        loading={centers.isLoading}
+        failed={centers.isError}
+        onRetry={() => void centers.refetch()}
+        center={nearest}
+        onAll={() => router.navigate('/centers')}
+      />
+    ) : question === 'eligibility' ? (
+      <EligibilityAnswer donor={donor} onWhere={() => ask('where')} />
+    ) : question === 'prepare' ? (
+      <PrepareAnswer />
+    ) : (
+      <AlertsAnswer
+        hasOrigin={origin !== null}
+        status={location.status}
+        onLocate={() => void location.request()}
+        loading={nearby.isLoading}
+        request={urgent}
+        onOpen={(id) => router.navigate({ pathname: '/alerts', params: { request: String(id) } })}
+      />
+    )
+
+  const answerOf = (turn: Turn) => {
+    if (turn.status === 'pending') return <Thinking />
+    if (turn.status === 'missed')
+      return (
+        <Spoken
+          id={voiceId(turn)}
+          sources={notUnderstoodVoice()}
+          text={ASSISTANT_LINES.notUnderstood.wolof}
+          translation={turn.note ? ASSISTANT_LINES.notUnderstood.french : NOTHING_HEARD}
+        />
+      )
+    if (turn.status === 'error')
+      return <Spoken id={voiceId(turn)} sources={unavailableVoice()} text={ASSISTANT_LINES.unavailable.wolof} translation={turn.note} />
+    if (turn.reply) {
+      const { text, translation } = spoken(turn.reply)
+      return (
+        <>
+          <Spoken id={voiceId(turn)} sources={replyVoice(turn.reply)} text={text} translation={translation} />
+          {turn.card ? card(turn.card) : null}
+        </>
+      )
+    }
+    if (!turn.card) return null
+    const meta = QUESTIONS.find((q) => q.id === turn.card)!
+    return (
+      <>
+        <View style={styles.answerHead}>
+          <View style={[styles.icon, { backgroundColor: colors.brandSoft }]}>
+            <Icon name={meta.icon} size={22} color="brand" />
+          </View>
+          <View style={styles.flex}>
+            <Text variant="bodyStrong">{meta.label}</Text>
+            <Text variant="caption" tone="muted">
+              {meta.wolof}
+            </Text>
+          </View>
+          <Speaker id={voiceId(turn)} sources={answerFor(turn.card, known).sources} />
+        </View>
+        {card(turn.card)}
+      </>
+    )
+  }
 
   return (
     <View style={[styles.screen, { backgroundColor: colors.canvas }]}>
@@ -177,6 +300,18 @@ function Assistant({ donor }: { donor: DonorProfile }) {
             Laaj ma ci wolof
           </Text>
         </View>
+        {turns.length > 0 ? (
+          <Pressable
+            onPress={restart}
+            accessibilityRole="button"
+            accessibilityLabel="Nouvelle conversation"
+            hitSlop={8}
+            style={({ pressed }) => [styles.restart, { backgroundColor: colors.surface, borderColor: colors.line, opacity: pressed ? 0.8 : 1 }]}
+          >
+            <Icon name="edit" size={16} />
+            <Text variant="label">Nouvelle</Text>
+          </Pressable>
+        ) : null}
       </View>
 
       <ScrollView
@@ -185,84 +320,38 @@ function Assistant({ donor }: { donor: DonorProfile }) {
         contentContainerStyle={[styles.content, { paddingBottom: micOn ? space.xl : insets.bottom + space.xxl }]}
         showsVerticalScrollIndicator={false}
       >
-        {meta ? (
-          <Animated.View key={turn} entering={enter} style={styles.thread}>
-            {notice?.kind === 'heard' ? (
-              <UserBubble text={notice.text ? `« ${notice.text} »` : meta.label} caption={`Compris : ${meta.label}`} voice />
-            ) : (
-              <UserBubble text={meta.label} caption={meta.wolof} />
-            )}
-            <Bubble>
-              <View style={styles.answerHead}>
-                <View style={[styles.icon, { backgroundColor: colors.brandSoft }]}>
-                  <Icon name={meta.icon} size={22} color="brand" />
-                </View>
-                <View style={styles.flex}>
-                  <Text variant="bodyStrong">{meta.label}</Text>
-                  <Text variant="caption" tone="muted">
-                    {meta.wolof}
-                  </Text>
-                </View>
-                <Speaker id={ANSWER_ID} sources={answer?.sources ?? []} />
-              </View>
-              {meta.id === 'where' ? (
-                <WhereAnswer
-                  hasOrigin={origin !== null}
-                  status={location.status}
-                  onLocate={() => void location.request()}
-                  loading={centers.isLoading}
-                  failed={centers.isError}
-                  onRetry={() => void centers.refetch()}
-                  center={nearest}
-                  onAll={() => router.navigate('/centers')}
-                />
-              ) : meta.id === 'eligibility' ? (
-                <EligibilityAnswer donor={donor} onWhere={() => ask('where')} />
-              ) : meta.id === 'prepare' ? (
-                <PrepareAnswer />
-              ) : (
-                <AlertsAnswer
-                  hasOrigin={origin !== null}
-                  status={location.status}
-                  onLocate={() => void location.request()}
-                  loading={nearby.isLoading}
-                  request={urgent}
-                  onOpen={(id) => router.navigate({ pathname: '/alerts', params: { request: String(id) } })}
-                />
-              )}
-            </Bubble>
-            <OtherQuestions questions={questions.filter((q) => q.id !== meta.id)} onAsk={ask} />
+        <Animated.View entering={enter}>
+          <Bubble>
+            <Spoken
+              id={WELCOME_ID}
+              sources={welcomeVoice(undefined, micOn)}
+              text={ASSISTANT_LINES.greeting.wolof}
+              translation={ASSISTANT_LINES.greeting.french}
+            />
+          </Bubble>
+        </Animated.View>
+
+        {turns.map((turn) => (
+          <Animated.View
+            key={turn.id}
+            entering={enter}
+            style={styles.thread}
+            onLayout={(event) => onTurnLayout(turn.id, event.nativeEvent.layout.y)}
+          >
+            {turn.asked ? <UserBubble text={turn.asked.text} caption={turn.asked.caption} voice={turn.asked.voice} /> : null}
+            <Bubble>{answerOf(turn)}</Bubble>
           </Animated.View>
-        ) : (
+        ))}
+
+        {last && last.status !== 'pending' ? (
           <>
-            {notice ? (
-              <Animated.View key={turn} entering={enter} style={styles.thread}>
-                {notice.kind === 'missed' && notice.text ? <UserBubble text={`« ${notice.text} »`} caption="Message vocal" voice /> : null}
-                <Bubble>
-                  {notice.kind === 'missed' ? (
-                    <Spoken
-                      id={MIC_ID}
-                      sources={notUnderstoodVoice()}
-                      wolof={ASSISTANT_LINES.notUnderstood.wolof}
-                      french={notice.text ? ASSISTANT_LINES.notUnderstood.french : NOTHING_HEARD}
-                    />
-                  ) : (
-                    <Spoken id={MIC_ID} sources={unavailableVoice()} wolof={ASSISTANT_LINES.unavailable.wolof} french={notice.text} />
-                  )}
-                </Bubble>
-              </Animated.View>
-            ) : (
-              <Animated.View entering={enter}>
-                <Bubble>
-                  <Spoken
-                    id={WELCOME_ID}
-                    sources={welcomeVoice(undefined, micOn)}
-                    wolof={ASSISTANT_LINES.greeting.wolof}
-                    french={ASSISTANT_LINES.greeting.french}
-                  />
-                </Bubble>
-              </Animated.View>
-            )}
+            <Suggestions suggestions={last.suggestions} language={language} onSuggest={(text) => void suggest(text)} />
+            <OtherQuestions questions={questions.filter((q) => q.id !== last.card)} onAsk={ask} />
+          </>
+        ) : null}
+
+        {turns.length === 0 ? (
+          <>
             {questions.length > 0 ? (
               <View style={styles.divider}>
                 <View style={[styles.rule, { backgroundColor: colors.line }]} />
@@ -307,12 +396,12 @@ function Assistant({ donor }: { donor: DonorProfile }) {
               </Card>
             ) : null}
           </>
-        )}
+        ) : null}
       </ScrollView>
 
       {micOn ? (
         <View style={[styles.dock, { backgroundColor: colors.surface, borderColor: colors.line, paddingBottom: insets.bottom + space.lg }]}>
-          <VoiceAsk onStart={() => setNotice(null)} onAnswer={onVoiceAnswer} onFailure={onVoiceFailure} />
+          <VoiceAsk onStart={() => stopVoice()} onAnswer={onVoiceAnswer} onFailure={onVoiceFailure} context={context} />
         </View>
       ) : null}
     </View>
@@ -347,17 +436,81 @@ function UserBubble({ text, caption, voice = false }: { text: string; caption: s
   )
 }
 
-/** Phrase dite par l'assistant : le wolof, la traduction, et le bouton pour la réécouter. */
-function Spoken({ id, sources, wolof, french }: { id: string; sources: readonly AudioSource[]; wolof: string; french: string }) {
+/** Phrase dite par l'assistant (dans la langue du donneur), sa traduction, et le bouton pour la réécouter. */
+function Spoken({ id, sources, text, translation }: { id: string; sources: readonly AudioSource[]; text: string; translation: string }) {
   return (
     <View style={styles.spoken} accessibilityLiveRegion="polite">
       <View style={styles.flex}>
-        <Text variant="bodyStrong">{wolof}</Text>
-        <Text variant="caption" tone="muted">
-          {french}
-        </Text>
+        <Text variant="bodyStrong">{text}</Text>
+        {translation ? (
+          <Text variant="caption" tone="muted">
+            {translation}
+          </Text>
+        ) : null}
       </View>
       <Speaker id={id} sources={sources} />
+    </View>
+  )
+}
+
+/** L'assistant cherche la réponse (question envoyée à l'IA). */
+function Thinking() {
+  const { colors } = useTheme()
+  return (
+    <View style={styles.spoken} accessibilityLiveRegion="polite">
+      <ActivityIndicator color={colors.brand} />
+      <View style={styles.flex}>
+        <Text variant="bodyStrong">Xaaral tuuti…</Text>
+        <Text variant="caption" tone="muted">
+          Je cherche la réponse…
+        </Text>
+      </View>
+    </View>
+  )
+}
+
+/** Questions proposées par l'IA après sa réponse, dans la langue de la conversation (traduction dessous). */
+function Suggestions({
+  suggestions,
+  language,
+  onSuggest,
+}: {
+  suggestions: readonly Suggestion[]
+  language: 'wo' | 'fr'
+  onSuggest: (text: string) => void
+}) {
+  const { colors } = useTheme()
+  if (suggestions.length === 0) return null
+  return (
+    <View style={styles.others}>
+      <Text variant="caption" tone="muted">
+        Vous pouvez demander · Mën nga laaj
+      </Text>
+      {suggestions.map((suggestion) => {
+        const text = language === 'wo' ? suggestion.wo : suggestion.fr
+        const other = language === 'wo' ? suggestion.fr : suggestion.wo
+        return (
+          <Pressable
+            key={`${suggestion.fr}|${suggestion.wo}`}
+            onPress={() => onSuggest(text)}
+            accessibilityRole="button"
+            accessibilityLabel={text}
+            accessibilityHint={other}
+            style={({ pressed }) => [styles.suggestion, { backgroundColor: colors.surface, borderColor: colors.line, opacity: pressed ? 0.8 : 1 }]}
+          >
+            <View style={[styles.chipIcon, { backgroundColor: colors.brandSoft }]}>
+              <Icon name="sparkle" size={16} color="brand" strokeWidth={2} />
+            </View>
+            <View style={styles.flex}>
+              <Text variant="label">{text}</Text>
+              <Text variant="caption" tone="muted">
+                {other}
+              </Text>
+            </View>
+            <Icon name="chevron" size={16} color="subtle" />
+          </Pressable>
+        )
+      })}
     </View>
   )
 }
@@ -544,6 +697,7 @@ const styles = StyleSheet.create({
   topBar: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.xl, paddingBottom: space.md, borderBottomWidth: StyleSheet.hairlineWidth },
   round: { width: 40, height: 40, borderRadius: 20, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
   avatar: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
+  restart: { flexDirection: 'row', alignItems: 'center', gap: space.xs, paddingVertical: 8, paddingHorizontal: space.md, borderRadius: radius.pill, borderWidth: 1 },
   flex: { flex: 1 },
   content: { paddingHorizontal: space.xl, paddingTop: space.lg, gap: space.lg },
   thread: { gap: space.md },
@@ -568,6 +722,7 @@ const styles = StyleSheet.create({
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
   chip: { flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingVertical: 6, paddingLeft: 6, paddingRight: space.lg, borderRadius: radius.pill, borderWidth: 1 },
   chipIcon: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
+  suggestion: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: space.sm, paddingLeft: space.sm, paddingRight: space.md, borderRadius: radius.lg, borderWidth: 1 },
   dock: {
     paddingTop: space.lg,
     paddingHorizontal: space.xl,

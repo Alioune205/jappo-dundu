@@ -39,5 +39,8 @@ staticfiles/
 # Docker
 postgres_data/
 
+# Voix générées par l'assistant du donneur (assistant/speech.py)
+cache/
+
 # Logs
 *.log

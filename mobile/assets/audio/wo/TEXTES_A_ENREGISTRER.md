@@ -138,10 +138,17 @@ change, il faut les refaire.
 ### Micro
 
 Le donneur maintient le micro rouge, pose sa question (wolof ou français) et
-relâche. Sa voix est transcrite par ElevenLabs, puis le serveur reconnaît la
-question (`backend/assistant/voice.py`) ; la réponse est l'enregistrement
-habituel. Le micro n'apparaît que si `ELEVENLABS_API_KEY` est renseignée dans
+relâche. Sa voix est transcrite par ElevenLabs. Pour les quatre questions de
+base posées en wolof, la réponse est l'enregistrement habituel ; les autres
+réponses sont rédigées par l'IA du serveur et dites par la voix « woof »
+générée à la demande (`backend/assistant/speech.py`), sans fichier dans ce
+dossier. Le micro n'apparaît que si `ELEVENLABS_API_KEY` est renseignée dans
 `backend/.env`.
+
+À refaire : `assistant_consentement` ne parle que d'ElevenLabs. Le texte
+affiché à l'écran dit aussi que la question part chez un service d'IA
+(Google Gemini, ou Grok en secours) avec le prénom, l'aptitude et les centres
+proches ; l'enregistrement doit le dire aussi.
 
 | Fichier | Texte wolof | Sens en français | Quand il est lu |
 |---|---|---|---|

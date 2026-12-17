@@ -1,0 +1,372 @@
+"""Assistant du donneur avec l'IA : contexte envoyé, réponse dans la langue du donneur, voix générée, replis."""
+
+import io
+import json
+import shutil
+import tempfile
+import urllib.error
+from datetime import timedelta
+from unittest import mock
+
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import TestCase, override_settings
+from django.utils import timezone
+
+from sang.tests.helpers import make_donor, make_request
+from users.tests.factories import api_client, make_facility
+
+from . import speech
+
+URL = '/api/assistant/voix/'
+SETTINGS = {
+    'ELEVENLABS_API_KEY': 'cle-elevenlabs',
+    'ELEVENLABS_VOICE_ID': '',
+    'GEMINI_API_KEY': 'cle-gemini',
+    'GROK_API_KEY': '',
+    'ASSISTANT_DONOR_GEMINI_MODELS': 'gemini-rapide',
+    'ASSISTANT_DONOR_TIMEOUT_SECONDS': 12,
+}
+
+
+def http_reply(payload):
+    response = mock.MagicMock()
+    response.__enter__.return_value = io.BytesIO(json.dumps(payload).encode())
+    return response
+
+
+def transcription(text):
+    return http_reply({'text': text, 'language_code': 'wol'})
+
+
+def gemini(answer):
+    text = answer if isinstance(answer, str) else json.dumps(answer, ensure_ascii=False)
+    return http_reply({'candidates': [{'content': {'parts': [{'text': text}]}}]})
+
+
+def grok(answer):
+    return http_reply({'choices': [{'message': {'content': json.dumps(answer, ensure_ascii=False)}}]})
+
+
+def mp3(data=b'ID3 voix'):
+    response = mock.MagicMock()
+    response.__enter__.return_value = io.BytesIO(data)
+    return response
+
+
+HOURS = {
+    'langue': 'fr',
+    'wolof': 'Hôpital A dafa ubbi ba juróom ñetti waxtu.',
+    'francais': "L'hôpital A est ouvert jusqu'à 17 h.",
+    'carte': 'where',
+    'standard': False,
+    'suggestions': [
+        {'fr': 'Comment me préparer ?', 'wo': 'Naka laay waajalu ?'},
+        {'fr': 'Quand puis-je redonner ?', 'wo': 'Kañ laa mën a joxaat ?'},
+        {'fr': '', 'wo': 'incomplète'},
+        'pas un objet',
+        {'fr': 'Une de trop ?', 'wo': 'Benn bu ëpp ?'},
+        {'fr': 'Encore une ?', 'wo': 'Beneen ?'},
+    ],
+}
+
+WHERE_WOLOF = {
+    'langue': 'wo',
+    'wolof': 'Centre bi la gën a jege, mooy hôpital A.',
+    'francais': "Le centre le plus proche est l'hôpital A.",
+    'carte': 'where',
+    'standard': True,
+    'suggestions': [{'fr': 'Puis-je donner ?', 'wo': 'Ndax mën naa joxe ?'}],
+}
+
+
+def sent_context(request):
+    """Données jointes à la question envoyée à Gemini."""
+    prompt = json.loads(request.data)['contents'][-1]['parts'][0]['text']
+    return json.loads(prompt.split('\n', 1)[1].rsplit('\n\nQuestion du donneur', 1)[0])
+
+
+def audio(content=b'\x00\x00\x00\x18ftypM4A question'):
+    return SimpleUploadedFile('question.m4a', content, content_type='audio/mp4')
+
+
+@override_settings(**SETTINGS)
+class DonorAssistantTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.near = make_facility("Hôpital A", east_km=2, opening_hours='8 h - 17 h', phone_number='+221338000000')
+        cls.far = make_facility("Hôpital B", east_km=40)
+        make_facility("Hôpital fermé", east_km=1, is_active=False)
+        make_request(cls.near, blood_group='O+', units_needed=3, urgency='critical')
+        make_request(cls.near, blood_group='O-', units_needed=1)  # un donneur O+ ne peut pas donner à O-
+        cls.donor = make_donor('awa', 'O+', sex='F')
+
+    def setUp(self):
+        self.cache_dir = tempfile.mkdtemp()
+        patcher = override_settings(ASSISTANT_TTS_CACHE_DIR=self.cache_dir)
+        patcher.enable()
+        self.addCleanup(patcher.disable)
+        self.addCleanup(shutil.rmtree, self.cache_dir, ignore_errors=True)
+
+    def ask_voice(self, *responses, **fields):
+        with mock.patch('urllib.request.urlopen', side_effect=list(responses)) as call:
+            response = api_client(self.donor.user).post(URL, {'audio': audio(), **fields}, format='multipart')
+        return response, call
+
+    def ask_text(self, text, *responses, **fields):
+        with mock.patch('urllib.request.urlopen', side_effect=list(responses)) as call:
+            response = api_client(self.donor.user).post(URL, {'texte': text, **fields}, format='json')
+        return response, call
+
+    # --- Réponse de l'IA -----------------------------------------------------
+
+    def test_question_libre_en_francais(self):
+        response, call = self.ask_voice(transcription("Jusqu'à quelle heure c'est ouvert ?"), gemini(HOURS))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.data,
+            {
+                'transcript': "Jusqu'à quelle heure c'est ouvert ?",
+                'carte': 'where',
+                'enregistree': False,
+                'reponse': {
+                    'langue': 'fr',
+                    'wolof': HOURS['wolof'],
+                    'francais': HOURS['francais'],
+                    # Pas d'ELEVENLABS_VOICE_ID : la réponse s'affiche sans voix.
+                    'audio': None,
+                },
+                # Suggestions incomplètes écartées, trois au plus.
+                'suggestions': HOURS['suggestions'][:2] + [HOURS['suggestions'][4]],
+                'source': 'gemini',
+            },
+        )
+        self.assertEqual(call.call_count, 2)  # transcription, puis Gemini
+
+    def test_donnees_envoyees_a_gemini(self):
+        self.donor.last_donation_date = timezone.localdate() - timedelta(days=30)
+        self.donor.save()
+        _, call = self.ask_voice(transcription('Kañ laa mën a joxaat ?'), gemini(HOURS))
+        request = call.call_args_list[1].args[0]
+        self.assertIn('gemini', request.full_url)
+        self.assertEqual(request.headers['X-goog-api-key'], 'cle-gemini')
+        body = json.loads(request.data)
+        self.assertEqual(body['generationConfig']['responseMimeType'], 'application/json')
+        self.assertIn('Tu es Jappo', body['systemInstruction']['parts'][0]['text'])
+        prompt = body['contents'][-1]['parts'][0]['text']
+        self.assertTrue(prompt.endswith('Question du donneur : Kañ laa mën a joxaat ?'))
+        context = sent_context(request)
+        self.assertEqual(context['donneur']['prenom'], 'Awa')
+        self.assertEqual(context['donneur']['groupe_sanguin'], 'O+')
+        self.assertFalse(context['donneur']['peut_donner_aujourd_hui'])
+        # Femme : quatre mois (120 jours) après le dernier don.
+        expected = (timezone.localdate() + timedelta(days=90)).strftime('%d/%m/%Y')
+        self.assertEqual(context['donneur']['prochain_don_possible'], expected)
+        self.assertEqual(context['position'], 'profil')
+        # Établissements actifs les plus proches, avec ce que l'écran affiche.
+        self.assertEqual([c['nom'] for c in context['centres_proches']], ['Hôpital A', 'Hôpital B'])
+        self.assertEqual(context['centres_proches'][0]['horaires'], '8 h - 17 h')
+        self.assertEqual(context['centres_proches'][0]['distance_km'], 2.0)
+        # Seules les demandes compatibles avec un donneur O+.
+        self.assertEqual(len(context['alertes_proches']), 1)
+        self.assertEqual(context['alertes_proches'][0]['groupe_demande'], 'O+')
+        self.assertEqual(context['alertes_proches'][0]['poches_manquantes'], 3)
+
+    def test_position_du_telephone_puis_inconnue(self):
+        _, call = self.ask_text('Fan laa mën a joxe ?', gemini(HOURS), latitude=10.0, longitude=-12.0)
+        context = sent_context(call.call_args.args[0])
+        self.assertEqual(context['position'], 'téléphone')
+        self.assertEqual(context['centres_proches'], [])  # aucun centre à 150 km de ce point
+
+        self.donor.latitude = self.donor.longitude = None
+        self.donor.save()
+        _, call = self.ask_text('Fan laa mën a joxe ?', gemini(HOURS))
+        context = sent_context(call.call_args.args[0])
+        self.assertEqual((context['position'], context['centres_proches']), ('inconnue', []))
+
+    def test_question_de_base_en_wolof_garde_l_enregistrement(self):
+        response, _ = self.ask_voice(transcription('Fan laa mën a joxe deret ?'), gemini(WHERE_WOLOF))
+        self.assertEqual(response.data['carte'], 'where')
+        self.assertTrue(response.data['enregistree'])
+        self.assertIsNone(response.data['reponse'])
+        self.assertEqual(response.data['suggestions'], WHERE_WOLOF['suggestions'])
+
+    def test_question_de_base_en_francais_repond_en_francais(self):
+        answer = {**WHERE_WOLOF, 'langue': 'fr'}
+        response, _ = self.ask_voice(transcription('Où donner mon sang ?'), gemini(answer))
+        self.assertFalse(response.data['enregistree'])
+        self.assertEqual(response.data['reponse']['francais'], WHERE_WOLOF['francais'])
+
+    def test_historique_de_la_conversation(self):
+        history = [
+            {'question': 'Fan laa mën a joxe ?', 'reponse': "Le centre le plus proche est l'hôpital A."},
+            {'question': '', 'reponse': 'échange incomplet, ignoré'},
+        ]
+        _, call = self.ask_text('Ba kañ lay ubbi ?', gemini(HOURS), historique=history)
+        contents = json.loads(call.call_args.args[0].data)['contents']
+        self.assertEqual(
+            [(turn['role'], turn['parts'][0]['text']) for turn in contents[:2]],
+            [('user', 'Fan laa mën a joxe ?'), ('model', "Le centre le plus proche est l'hôpital A.")],
+        )
+        self.assertEqual(len(contents), 3)
+
+    def test_historique_en_multipart(self):
+        history = json.dumps([{'question': 'Ndax mën naa joxe ?', 'reponse': 'Oui.'}])
+        response, call = self.ask_voice(transcription('Te ëllëg ?'), gemini(HOURS), historique=history)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(json.loads(call.call_args.args[0].data)['contents']), 3)
+
+    # --- Replis ----------------------------------------------------------------
+
+    @override_settings(ASSISTANT_DONOR_GEMINI_MODELS='gemini-rapide, gemini-secours:minimal')
+    def test_modele_surcharge_puis_modele_de_secours(self):
+        overloaded = urllib.error.HTTPError(URL, 503, 'surchargé', {}, None)
+        with mock.patch('urllib.request.urlopen', side_effect=[overloaded, gemini(HOURS)]) as call:
+            response = api_client(self.donor.user).post(URL, {'texte': 'Ba kañ lay ubbi ?'}, format='json')
+        self.assertEqual(response.data['source'], 'gemini')
+        first, second = (c.args[0] for c in call.call_args_list)
+        self.assertIn('/models/gemini-rapide:generateContent', first.full_url)
+        self.assertNotIn('thinkingConfig', json.loads(first.data)['generationConfig'])
+        self.assertIn('/models/gemini-secours:generateContent', second.full_url)
+        self.assertEqual(json.loads(second.data)['generationConfig']['thinkingConfig'], {'thinkingLevel': 'minimal'})
+        # Délai court : l'assistant parle, il ne doit pas faire attendre.
+        self.assertEqual([c.kwargs['timeout'] for c in call.call_args_list], [12, 12])
+
+    @override_settings(GROK_API_KEY='cle-grok')
+    def test_reponse_illisible_de_gemini_puis_grok(self):
+        response, call = self.ask_text('Ba kañ lay ubbi ?', gemini('pas du JSON'), grok(HOURS))
+        self.assertEqual(response.data['source'], 'grok')
+        self.assertEqual(json.loads(call.call_args.args[0].data)['response_format'], {'type': 'json_object'})
+
+    def test_bloc_de_code_accepte(self):
+        response, _ = self.ask_text('Ba kañ lay ubbi ?', gemini('```json\n' + json.dumps(HOURS) + '\n```'))
+        self.assertEqual(response.data['source'], 'gemini')
+
+    def test_ia_indisponible_mots_cles(self):
+        failures = (
+            urllib.error.HTTPError(URL, 429, 'quota', {}, None),
+            gemini('pas du JSON'),
+            gemini(['une liste']),
+            gemini({**HOURS, 'langue': 'fr', 'francais': ''}),  # rien à dire dans la langue du donneur
+        )
+        for failure in failures:
+            with self.subTest(failure=failure):
+                response, _ = self.ask_voice(transcription('Ndax mën naa joxe ?'), failure)
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.data['source'], 'mots-cles')
+                self.assertEqual(response.data['carte'], 'eligibility')
+                self.assertTrue(response.data['enregistree'])
+
+    def test_valeurs_inattendues_corrigees(self):
+        answer = {**HOURS, 'langue': 'en', 'carte': 'ailleurs', 'wolof': '  Waaw.  ', 'suggestions': 'aucune'}
+        response, _ = self.ask_text('Ba kañ lay ubbi ?', gemini(answer))
+        self.assertEqual(response.data['reponse']['langue'], 'wo')
+        self.assertEqual(response.data['reponse']['wolof'], 'Waaw.')
+        self.assertIsNone(response.data['carte'])
+        self.assertEqual(response.data['suggestions'], [])
+
+    def test_rien_entendu_sans_appel_a_l_ia(self):
+        response, call = self.ask_voice(transcription('  '))
+        self.assertEqual(response.data['transcript'], '')
+        self.assertIsNone(response.data['carte'])
+        self.assertIsNone(response.data['reponse'])
+        self.assertEqual(call.call_count, 1)
+
+    def test_question_ecrite_sans_micro(self):
+        # Suggestion touchée : pas besoin de la transcription.
+        with override_settings(ELEVENLABS_API_KEY=''):
+            response, call = self.ask_text('Naka laay waajalu ?', gemini(HOURS))
+        self.assertEqual(response.status_code, 200)
+        self.assertIsNone(response.data['transcript'])
+        self.assertEqual(call.call_count, 1)
+
+    def test_audio_ou_texte(self):
+        client = api_client(self.donor.user)
+        with mock.patch('urllib.request.urlopen') as call:
+            self.assertEqual(client.post(URL, {}, format='json').status_code, 400)
+            both = client.post(URL, {'audio': audio(), 'texte': 'Fan ?'}, format='multipart')
+            self.assertEqual(both.status_code, 400)
+            self.assertEqual(client.post(URL, {'texte': 'x' * 301}, format='json').status_code, 400)
+            bad_history = client.post(URL, {'texte': 'Fan ?', 'historique': {'question': 'a'}}, format='json')
+            self.assertEqual(bad_history.status_code, 400)
+            half_position = client.post(URL, {'texte': 'Fan ?', 'latitude': 14.7}, format='json')
+            self.assertEqual(half_position.status_code, 400)
+        call.assert_not_called()
+
+    # --- Voix générée ------------------------------------------------------------
+
+    @override_settings(ELEVENLABS_VOICE_ID='voix-woof')
+    def test_voix_generee_a_la_premiere_ecoute_puis_gardee(self):
+        response, _ = self.ask_text('Ba kañ lay ubbi ?', gemini(HOURS))
+        url = response.data['reponse']['audio']
+        self.assertRegex(url, r'^http://testserver/api/assistant/voix/audio/[0-9a-f]{64}/$')
+        path = url.removeprefix('http://testserver')
+
+        with mock.patch('urllib.request.urlopen', return_value=mp3()) as call:
+            first = self.client.get(path)  # sans connexion : le lecteur audio n'envoie pas de jeton
+            self.assertEqual(first.status_code, 200)
+            self.assertEqual(first['Content-Type'], 'audio/mpeg')
+            self.assertEqual(b''.join(first.streaming_content), b'ID3 voix')
+            first.close()
+            again = self.client.get(path)
+            self.assertEqual(again.status_code, 200)
+            again.close()
+        self.assertEqual(call.call_count, 1)  # deuxième écoute : lue sur le disque
+        request = call.call_args.args[0]
+        self.assertEqual(
+            request.full_url, 'https://api.elevenlabs.io/v1/text-to-speech/voix-woof?output_format=mp3_44100_64'
+        )
+        self.assertEqual(request.headers['Xi-api-key'], 'cle-elevenlabs')
+        body = json.loads(request.data)
+        # Langue du donneur : le texte français est dit en français.
+        self.assertEqual(body['text'], HOURS['francais'])
+        self.assertEqual(body['language_code'], 'fr')
+        self.assertEqual(body['model_id'], 'eleven_v4')
+        self.assertEqual(body['voice_settings'], {'stability': 0.5, 'similarity_boost': 0.75})
+
+    @override_settings(ELEVENLABS_VOICE_ID='voix-woof')
+    def test_voix_en_wolof(self):
+        answer = {**HOURS, 'langue': 'wo'}
+        response, _ = self.ask_text('Ba kañ lay ubbi ?', gemini(answer))
+        with mock.patch('urllib.request.urlopen', return_value=mp3()) as call:
+            self.client.get(response.data['reponse']['audio'].removeprefix('http://testserver')).close()
+        body = json.loads(call.call_args.args[0].data)
+        self.assertEqual((body['text'], body['language_code']), (HOURS['wolof'], 'wo'))
+
+    @override_settings(ELEVENLABS_VOICE_ID='voix-woof')
+    def test_pas_de_voix_pour_une_reponse_enregistree(self):
+        response, _ = self.ask_voice(transcription('Fan laa mën a joxe deret ?'), gemini(WHERE_WOLOF))
+        self.assertIsNone(response.data['reponse'])
+        self.assertEqual(list(speech._cache_dir().glob('*')), [])
+
+    @override_settings(ELEVENLABS_VOICE_ID='voix-woof')
+    def test_voix_inconnue_ou_indisponible(self):
+        self.assertEqual(self.client.get('/api/assistant/voix/audio/inconnue/').status_code, 404)
+        self.assertEqual(self.client.get(f'/api/assistant/voix/audio/{"0" * 64}/').status_code, 404)
+        response, _ = self.ask_text('Ba kañ lay ubbi ?', gemini(HOURS))
+        path = response.data['reponse']['audio'].removeprefix('http://testserver')
+        error = urllib.error.HTTPError(URL, 422, 'langue refusée', {}, None)
+        with mock.patch('urllib.request.urlopen', side_effect=error):
+            self.assertEqual(self.client.get(path).status_code, 503)
+        # Le texte reste en attente : une nouvelle écoute retente la synthèse.
+        with mock.patch('urllib.request.urlopen', return_value=mp3()):
+            ok = self.client.get(path)
+            self.assertEqual(ok.status_code, 200)
+            ok.close()
+
+    @override_settings(ELEVENLABS_VOICE_ID='voix-woof', ASSISTANT_TTS_CACHE_HOURS=0)
+    def test_anciennes_voix_effacees(self):
+        old = speech._cache_dir() / f'{"a" * 64}.mp3'
+        old.parent.mkdir(parents=True, exist_ok=True)
+        old.write_bytes(b'ancienne voix')
+        self.ask_text('Ba kañ lay ubbi ?', gemini(HOURS))
+        self.assertFalse(old.exists())
+
+    def test_empreinte_signee_et_liee_aux_reglages(self):
+        with override_settings(ELEVENLABS_VOICE_ID='voix-woof'):
+            key = speech.audio_id('Jërëjëf', 'wo')
+            self.assertEqual(key, speech.audio_id('Jërëjëf', 'wo'))
+            self.assertNotEqual(key, speech.audio_id('Jërëjëf', 'fr'))
+        with override_settings(ELEVENLABS_VOICE_ID='autre-voix'):
+            self.assertNotEqual(key, speech.audio_id('Jërëjëf', 'wo'))
+        with override_settings(ELEVENLABS_VOICE_ID='voix-woof', SECRET_KEY='autre-secret'):
+            self.assertNotEqual(key, speech.audio_id('Jërëjëf', 'wo'))

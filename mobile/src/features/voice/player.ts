@@ -31,7 +31,11 @@ function start(source: AudioSource) {
 }
 
 function onStatus(status: AudioStatus) {
-  if (!status.didJustFinish || playingId === null) return
+  if (playingId === null) return
+  // Morceau illisible (voix générée indisponible, connexion coupée) : on passe au suivant
+  // au lieu de rester bloqué sur « en lecture ». Le champ `error` n'est pas typé par expo-audio.
+  const failed = Boolean((status as AudioStatus & { error?: string }).error)
+  if (!status.didJustFinish && !failed) return
   const next = queue.shift()
   if (next === undefined) setPlaying(null)
   else start(next)

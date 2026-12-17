@@ -123,8 +123,11 @@ arrière-plan).
 ### Assistant vocal
 
 Un bouton rond en bas de l'accueil ouvre `/assistant` (« Laaj ma ci wolof ») :
-quatre questions, posées au micro (wolof ou français) ou en touchant une image ;
-la réponse est lue en wolof et l'action utile s'affiche.
+une conversation avec l'assistant. Le donneur pose sa question au micro (wolof
+ou français), touche une des quatre images ou une suggestion ; la réponse est
+dite dans sa langue et l'action utile s'affiche (itinéraire, alerte…).
+
+Quatre questions de base répondent sans IA, avec les enregistrements wolof :
 
 | Question | Données | Réponse lue | À l'écran |
 |---|---|---|---|
@@ -133,32 +136,58 @@ la réponse est lue en wolof et l'action utile s'affiche.
 | Me préparer | aucune | conseils avant le don | la liste des conseils |
 | Alertes | demandes proches, la plus grave d'abord (hors déclinées) | l'alerte, ou « aucune alerte » | Voir l'alerte |
 
-Aucune réponse n'est inventée : données de l'application et phrases
+Ces réponses ne sont jamais inventées : données de l'application et phrases
 enregistrées seulement (`src/features/assistant/answers.ts`). Une question
 n'apparaît que si sa voix est enregistrée, et le bouton de l'accueil dès
 qu'une question est disponible. La réponse est relue seulement quand elle
 change (autre centre, nouvelle alerte), pas à chaque rafraîchissement.
 
+Toute autre question (« jusqu'à quelle heure c'est ouvert ? », « et demain ? »,
+« combien de temps dure le don ? ») part à l'IA du serveur, Gemini (Grok en
+secours, `backend/assistant/donor_assistant.py`). Elle répond avec les données
+du donneur (aptitude, prochain don, centres et alertes proches, règles du
+CNTS), sans rien inventer ; pour sa santé, elle renvoie au docteur du centre.
+Sa réponse :
+
+- est écrite en wolof et en français, et dite dans la langue du donneur avec
+  la voix « woof » des enregistrements (ElevenLabs, si `ELEVENLABS_VOICE_ID`
+  est renseignée ; sinon elle s'affiche sans voix) ;
+- montre la carte utile (centre, aptitude, préparation, alerte) ;
+- propose deux ou trois questions à poser ensuite (« Vous pouvez demander ») :
+  les toucher les envoie à l'IA.
+
+Une question de base posée en wolof garde son enregistrement : l'IA le
+signale, et l'application lit la voix relue par l'équipe. Sans clé IA, la
+question parlée est reconnue par mots-clés parmi les quatre questions.
+
+La conversation reste sur le téléphone (`src/features/assistant/conversation.ts`)
+et s'efface en quittant l'écran ou avec « Nouvelle » ; ses six derniers
+échanges partent avec chaque question, pour que l'IA suive (« et demain ? »).
+
 L'écran se lit comme une messagerie : la question du donneur dans une bulle
 sombre à droite, la réponse de l'assistant dans une bulle blanche à gauche
-(phrase en wolof, traduction, bouton 🔊 et barres de son pendant la lecture),
-puis les autres questions en petites images.
+(phrase dans la langue du donneur, traduction, bouton 🔊 et barres de son
+pendant la lecture), puis les suggestions et les autres questions.
 
 Micro (`src/features/assistant/VoiceAsk.tsx`), fixé en bas de l'écran :
 
 - maintenir le bouton rouge enregistre, le relâcher envoie (un simple toucher
   écoute jusqu'au toucher suivant ; arrêt automatique à 15 s, avec une jauge) ;
-- l'enregistrement part à `POST /api/assistant/voix/`, qui le fait transcrire
-  par ElevenLabs Scribe (wolof) puis reconnaît la question par mots-clés
-  (`backend/assistant/voice.py`) ; le serveur ne garde pas l'audio ;
+- l'enregistrement part à `POST /api/assistant/voix/` avec la conversation et
+  la position du téléphone ; le serveur le fait transcrire par ElevenLabs
+  Scribe (wolof et français), puis répond (IA, ou mots-clés sans IA) ; il ne
+  garde pas l'audio ;
 - au premier appui, le donneur donne son accord (sa voix part chez
-  ElevenLabs), puis le téléphone demande l'autorisation du micro ; l'accord
-  est oublié à la déconnexion ;
+  ElevenLabs, sa question chez l'IA avec son prénom, son aptitude et les
+  centres proches), puis le téléphone demande l'autorisation du micro ;
+  l'accord est oublié à la déconnexion ;
 - la phrase entendue s'affiche avec la question comprise ; question non
   reconnue ou panne : message et voix « pas compris » ou « indisponible »,
   les images restent là ;
 - le micro n'apparaît que si le serveur a une clé (`GET /api/assistant/voix/`
-  renvoie `enabled`) : `ELEVENLABS_API_KEY` dans `backend/.env`.
+  renvoie `enabled`, avec `ia` et `voix`) : `ELEVENLABS_API_KEY` dans
+  `backend/.env` ; l'IA demande `GEMINI_API_KEY` (ou `GROK_API_KEY`), la voix
+  des réponses `ELEVENLABS_VOICE_ID` (voir `backend/.env.example`).
 
 L'autorisation du micro est déclarée dans `app.json` (plugin `expo-audio`) :
 Expo Go l'a déjà, mais un build installé (APK, build de développement) doit

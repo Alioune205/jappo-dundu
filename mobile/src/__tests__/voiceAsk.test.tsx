@@ -33,8 +33,21 @@ const pressOut = async () => {
   await flush()
 }
 
+const CONTEXT = {
+  historique: [{ question: 'Fan laa mën a joxe ?', reponse: "(Réponse de l'application : carte « Où donner ? »)" }],
+  position: { latitude: 14.69, longitude: -17.45 },
+}
+const ANSWER = {
+  transcript: 'Fan laa mën a joxe deret ?',
+  carte: 'where',
+  enregistree: true,
+  reponse: null,
+  suggestions: [],
+  source: 'gemini',
+}
+
 async function setup() {
-  const props = { onStart: jest.fn(), onAnswer: jest.fn(), onFailure: jest.fn() }
+  const props = { onStart: jest.fn(), onAnswer: jest.fn(), onFailure: jest.fn(), context: jest.fn(() => CONTEXT) }
   await render(<VoiceAsk {...props} />)
   await flush()
   return props
@@ -45,7 +58,7 @@ beforeEach(() => {
   jest.clearAllMocks()
   const audio = jest.requireMock('expo-audio')
   if (audio.__recorder) audio.__recorder.uri = null
-  askMock.mockResolvedValue({ question: 'where', transcript: 'Fan laa mën a joxe deret ?' })
+  askMock.mockResolvedValue(ANSWER)
 })
 
 afterEach(async () => {
@@ -58,7 +71,9 @@ describe('micro de l’assistant', () => {
     ;(hasVoiceConsent as jest.Mock).mockResolvedValueOnce(false)
     await setup()
     await pressIn()
-    expect(screen.getByText(/envoyé à ElevenLabs/)).toBeTruthy()
+    // L'accord dit où partent la voix (ElevenLabs) et la question (IA du serveur).
+    expect(screen.getByText(/envoyée à ElevenLabs/)).toBeTruthy()
+    expect(screen.getByText(/Google Gemini/)).toBeTruthy()
     expect(recorder().record).not.toHaveBeenCalled()
 
     await fireEvent.press(screen.getByText('J’accepte'))
@@ -78,8 +93,9 @@ describe('micro de l’assistant', () => {
     await wait(2000)
     await pressOut()
     expect(recorder().stop).toHaveBeenCalled()
-    expect(askByVoice).toHaveBeenCalledWith('file:///cache/question.m4a')
-    expect(props.onAnswer).toHaveBeenCalledWith({ question: 'where', transcript: 'Fan laa mën a joxe deret ?' })
+    // La conversation et la position, lues au moment de l'envoi, partent avec la question.
+    expect(askByVoice).toHaveBeenCalledWith('file:///cache/question.m4a', CONTEXT)
+    expect(props.onAnswer).toHaveBeenCalledWith(ANSWER)
     expect(screen.getByText('Maintenez et parlez')).toBeTruthy()
   })
 
