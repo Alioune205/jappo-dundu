@@ -1,16 +1,27 @@
 """
-ASGI config for core project.
+ASGI config for Jappo Dundu backend.
 
-It exposes the ASGI callable as a module-level variable named ``application``.
+Route le HTTP vers Django et les WebSockets vers Django Channels
+(authentification JWT, voir realtime/auth.py).
 
-For more information on this file, see
-https://docs.djangoproject.com/en/6.1/howto/deployment/asgi/
+Auteur initial : Pape Alioune Sene (structure)
+Configuration Channels/WebSocket : El Hadji Massogui Diop
 """
 
 import os
 
+from channels.routing import ProtocolTypeRouter, URLRouter
 from django.core.asgi import get_asgi_application
 
 os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'core.settings')
 
-application = get_asgi_application()
+# Initialiser Django AVANT d'importer les modules applicatifs
+django_asgi_app = get_asgi_application()
+
+from realtime.auth import JWTAuthMiddlewareStack  # noqa: E402
+from realtime.routing import websocket_urlpatterns  # noqa: E402
+
+application = ProtocolTypeRouter({
+    'http': django_asgi_app,
+    'websocket': JWTAuthMiddlewareStack(URLRouter(websocket_urlpatterns)),
+})

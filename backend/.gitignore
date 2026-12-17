@@ -12,6 +12,12 @@ ENV/
 # Fichiers de base de données
 db.sqlite3
 *.db
+jappo_db
+# Base des tests de bout en bout (profil SQLite, npm run test:e2e:local)
+jappo_e2e.sqlite3*
+
+# Scripts de test manuels (numéros de téléphone réels)
+test_sms.py
 
 # OS
 .DS_Store
@@ -20,3 +26,21 @@ Thumbs.db
 # IDEs
 .vscode/
 .idea/
+
+# Machine Learning (El Hadji Massogui Diop)
+ml/trained_models/*.pkl
+ml/trained_models/*.joblib
+ml/trained_models/*.tmp
+ml/datasets/
+
+# Django (El Hadji Massogui Diop)
+staticfiles/
+
+# Docker
+postgres_data/
+
+# Voix générées par l'assistant du donneur (assistant/speech.py)
+cache/
+
+# Logs
+*.log

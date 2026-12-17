@@ -1,0 +1,360 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jappo Dundu — Présentation</title>
+<style>
+  :root {
+    --bg: #f7f5f2; --surface: #ffffff; --ink: #1d1b19; --muted: #5f5a54; --line: #e4dfd8;
+    --brand: #b3261e; --brand-soft: #fbe9e7; --ok: #2e7d4f; --ok-soft: #e6f4ec; --warn: #8a5a00; --warn-soft: #fff4dc;
+    --code: #f1eee9;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #161412; --surface: #201d1a; --ink: #f2eee9; --muted: #b0a89f; --line: #37322d;
+      --brand: #ff8a80; --brand-soft: #3a1f1c; --ok: #7fd3a2; --ok-soft: #1c3226; --warn: #f2c46b; --warn-soft: #362a12;
+      --code: #2a2622;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #161412; --surface: #201d1a; --ink: #f2eee9; --muted: #b0a89f; --line: #37322d;
+    --brand: #ff8a80; --brand-soft: #3a1f1c; --ok: #7fd3a2; --ok-soft: #1c3226; --warn: #f2c46b; --warn-soft: #362a12;
+    --code: #2a2622;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 920px; margin: 0 auto; padding: 32px 16px 80px; }
+  header.hero { border-bottom: 1px solid var(--line); padding-bottom: 24px; margin-bottom: 8px; }
+  .kicker { color: var(--brand); font-weight: 700; letter-spacing: .06em; text-transform: uppercase; font-size: 13px; }
+  h1 { font-size: clamp(28px, 5vw, 40px); line-height: 1.15; margin: 8px 0 12px; }
+  h2 { font-size: 24px; margin: 48px 0 12px; padding-top: 8px; }
+  h3 { font-size: 18px; margin: 24px 0 8px; }
+  p { margin: 8px 0; }
+  .lead { font-size: 18px; color: var(--muted); max-width: 70ch; }
+  nav.toc { display: flex; flex-wrap: wrap; gap: 8px; margin: 20px 0 0; }
+  nav.toc a { text-decoration: none; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 999px; padding: 4px 12px; font-size: 14px; }
+  nav.toc a:hover { border-color: var(--brand); }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 16px 20px; margin: 12px 0; }
+  .grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+  .grid .card { margin: 0; }
+  .card h3 { margin-top: 0; }
+  .tag { display: inline-block; font-size: 12px; font-weight: 600; border-radius: 6px; padding: 1px 8px; background: var(--brand-soft); color: var(--brand); }
+  .note { border-left: 4px solid var(--warn); background: var(--warn-soft); border-radius: 8px; padding: 12px 16px; margin: 16px 0; }
+  .good { border-left: 4px solid var(--ok); background: var(--ok-soft); border-radius: 8px; padding: 12px 16px; margin: 16px 0; }
+  code { font-family: ui-monospace, "Cascadia Code", Consolas, monospace; font-size: .92em; background: var(--code); padding: 1px 5px; border-radius: 4px; }
+  pre { background: var(--code); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; overflow-x: auto; font-size: 14px; line-height: 1.5; }
+  pre code { background: none; padding: 0; }
+  table { width: 100%; border-collapse: collapse; font-size: 15px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 13px; text-transform: uppercase; letter-spacing: .04em; }
+  .table-wrap { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; }
+  ol.steps { list-style: none; counter-reset: s; padding: 0; margin: 12px 0; }
+  ol.steps > li { counter-increment: s; position: relative; padding: 4px 0 14px 44px; }
+  ol.steps > li::before { content: counter(s); position: absolute; left: 0; top: 2px; width: 30px; height: 30px; border-radius: 50%; background: var(--brand); color: #fff; display: grid; place-items: center; font-weight: 700; font-size: 14px; }
+  .flow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 12px 0; }
+  .flow span { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; font-size: 14px; }
+  .flow b { color: var(--brand); }
+  .time { float: right; color: var(--muted); font-size: 14px; font-weight: 600; }
+  ul.check { list-style: none; padding: 0; }
+  ul.check li { padding: 4px 0 4px 28px; position: relative; }
+  ul.check li::before { content: "☐"; position: absolute; left: 0; color: var(--brand); }
+  footer { margin-top: 56px; color: var(--muted); font-size: 14px; border-top: 1px solid var(--line); padding-top: 16px; }
+  @media print { nav.toc { display: none; } h2 { break-before: auto; } .card, pre { break-inside: avoid; } }
+</style>
+</head>
+<body>
+<main>
+
+<header class="hero">
+  <div class="kicker">Jappo Dundu · Version de présentation</div>
+  <h1>Ce qu’on présente, comment l’installer, comment le montrer</h1>
+  <p class="lead">Ce document accompagne la branche <code>finalisation-soutenance</code>. Il explique la partie
+  du projet que nous présentons, comment chaque membre de l’équipe l’installe pour la tester, et le
+  déroulé exact de la soutenance.</p>
+  <nav class="toc" aria-label="Sommaire">
+    <a href="#idee">1. L’idée</a>
+    <a href="#perimetre">2. Ce qui est présenté</a>
+    <a href="#pilote">3. Phase pilote Dakar</a>
+    <a href="#masque">4. Ce qui est masqué</a>
+    <a href="#installation">5. Installation</a>
+    <a href="#comptes">6. Comptes</a>
+    <a href="#tests">7. Ce que chacun teste</a>
+    <a href="#deroule">8. Déroulé de la présentation</a>
+    <a href="#jury">9. Questions du jury</a>
+    <a href="#veille">10. Check-list de la veille</a>
+  </nav>
+</header>
+
+<section id="idee">
+  <h2>1. L’idée en une phrase</h2>
+  <p>Au Sénégal, quand une urgence arrive, deux informations manquent au même moment : <strong>où trouver
+  du sang compatible</strong> et <strong>quel hôpital a un lit libre</strong>. Jappo Dundu réunit ces deux
+  informations sur une seule plateforme, en temps réel, et prévient les pénuries de sang avant qu’elles n’arrivent.</p>
+  <div class="good"><strong>Message à retenir pour le jury :</strong> on ne remplace pas les hôpitaux ni le CNTS.
+  On les connecte, pour qu’aucune minute ne soit perdue à téléphoner pour chercher une information.</div>
+  <p>La plateforme a trois parties :</p>
+  <div class="grid">
+    <div class="card"><h3>Backend (API)</h3><p>Django. Stocke les données, calcule les distances, envoie les alertes en temps réel, prévoit les pénuries.</p></div>
+    <div class="card"><h3>Site web</h3><p>React. Utilisé par les hôpitaux, le CNTS et l’administrateur général.</p></div>
+    <div class="card"><h3>Application mobile</h3><p>Expo / React Native. Utilisée par les donneurs de sang.</p></div>
+  </div>
+</section>
+
+<section id="perimetre">
+  <h2>2. Ce qui est présenté : le cœur du sujet</h2>
+  <p>Cette version n’affiche que l’essentiel : deux parcours, la prévision des pénuries et le tableau de bord.</p>
+
+  <h3><span class="tag">Module 1</span> Banque de sang</h3>
+  <div class="flow"><span>Le CNTS / l’hôpital crée une demande</span><b>→</b><span>les donneurs compatibles et proches sont alertés, par vagues</span><b>→</b><span>un donneur accepte</span><b>→</b><span>le don est confirmé</span></div>
+  <p>Le système choisit les donneurs selon le <strong>groupe sanguin compatible</strong>, la
+  <strong>distance</strong> et l’<strong>éligibilité</strong> (délai depuis le dernier don). Si personne ne répond,
+  la vague suivante part et le rayon de recherche s’élargit.</p>
+
+  <h3><span class="tag">Module 2</span> Lits d’hôpital</h3>
+  <div class="flow"><span>L’hôpital met à jour ses lits par service</span><b>→</b><span>admissions et sorties</span><b>→</b><span>réservation d’un lit</span><b>→</b><span>le tableau de bord se met à jour</span></div>
+  <p>Chaque service (urgences, réanimation, maternité…) affiche ses lits libres. Le tableau de bord voit
+  immédiatement les hôpitaux saturés.</p>
+
+  <h3><span class="tag">Transversal</span> Prévision des pénuries et tableau de bord national</h3>
+  <p>Chaque matin, le modèle d’apprentissage automatique prévoit, pour chaque banque de sang et chaque groupe,
+  le stock des 7 prochains jours ; les groupes en <strong>vigilance</strong> ou <strong>critiques</strong> apparaissent
+  sur l’accueil. Le <strong>tableau de bord national</strong> montre les lits, les demandes de sang et les réserves
+  par région, mis à jour en direct.</p>
+  <div class="note"><strong>Et les ambulances ?</strong> Le module de coordination des ambulances (SAMU) a été
+  <strong>retiré</strong> du prototype sur demande de l’encadreur. C’est la prochaine étape du projet : à présenter
+  dans les perspectives, jamais dans la démonstration.</div>
+</section>
+
+<section id="pilote">
+  <h2>3. Phase pilote : la région de Dakar</h2>
+  <p>On ne déploie pas un système d’urgence dans tout le pays d’un coup. Jappo Dundu commence par un
+  <strong>pilote dans la région de Dakar</strong>, avec un petit nombre d’établissements, avant l’extension nationale.</p>
+  <div class="good"><strong>Phrase clé pour le jury :</strong> « l’architecture est nationale, le déploiement commence
+  par Dakar ». Les régions, les filtres et la supervision nationale existent déjà dans le code : étendre le pilote
+  consiste à inscrire de nouveaux établissements, sans modifier le code.</div>
+
+  <h3>Pourquoi Dakar</h3>
+  <ul>
+    <li>Le CNTS y est installé : les deux modules (sang et lits) peuvent être testés ensemble.</li>
+    <li>C’est la région qui concentre le plus d’hôpitaux et d’urgences.</li>
+    <li>Un périmètre réduit permet de former les équipes, de mesurer et de corriger avant d’étendre.</li>
+  </ul>
+
+  <h3>Établissements du pilote (données de démonstration)</h3>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Établissement</th><th>Commune</th><th>Rôle dans le pilote</th></tr></thead>
+    <tbody>
+      <tr><td>Hôpital Principal de Dakar</td><td>Dakar Plateau</td><td>Lits, demandes de sang</td></tr>
+      <tr><td>Centre Hospitalier Universitaire de Fann</td><td>Fann</td><td>Lits, demandes de sang</td></tr>
+      <tr><td>Hôpital Général Idrissa Pouye</td><td>Grand Yoff</td><td>Lits (urgences, chirurgie)</td></tr>
+      <tr><td>Hôpital Dalal Jamm</td><td>Guédiawaye</td><td>Lits, demandes de sang</td></tr>
+      <tr><td>Centre Hospitalier National de Pikine</td><td>Pikine</td><td>Lits (urgences, maternité), demandes de sang</td></tr>
+      <tr><td>Centre National de Transfusion Sanguine (CNTS)</td><td>Fann</td><td>Banque de sang de référence</td></tr>
+    </tbody>
+  </table></div>
+  <div class="note"><strong>À valider :</strong> la liste des hôpitaux est une proposition, à confirmer avec l’encadrant.
+  Les nombres de lits, les stocks et les positions GPS sont des données de démonstration, pas des chiffres officiels.</div>
+
+  <h3>Critères de réussite du pilote</h3>
+  <ul>
+    <li>Délai entre une demande de sang et la mobilisation des premiers donneurs.</li>
+    <li>Part des services qui mettent leurs lits à jour chaque jour.</li>
+    <li>Pénuries annoncées à l’avance par la prévision, comparées à celles réellement constatées.</li>
+  </ul>
+
+  <h3>Étapes du déploiement</h3>
+  <div class="flow"><span>Pilote : région de Dakar</span><b>→</b><span>Extension : Thiès et Diourbel (Touba)</span><b>→</b><span>Niveau national</span></div>
+  <p>Pendant le pilote, l’administrateur général reste « national » : il ne voit que Dakar parce que seuls ces
+  établissements sont actifs. Il <strong>supervise en lecture seule</strong> : il consulte toutes les données mais
+  n’effectue pas d’opération métier (demande de sang, réservation de lit, calcul de prévision). Il garde
+  l’administration des comptes et des établissements.</p>
+</section>
+
+<section id="masque">
+  <h2>4. Ce qui est masqué (mais pas supprimé)</h2>
+  <p>Le projet complet contient beaucoup plus de fonctions. Pour une présentation claire, elles sont cachées
+  derrière un interrupteur. <strong>Le code est toujours là et les tests les vérifient toujours.</strong></p>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Module</th><th>Fonctions masquées</th></tr></thead>
+    <tbody>
+      <tr><td>Sang</td><td>Stocks de poches, commandes entre banques, collectes mobiles, choix du produit (plasma, plaquettes), groupes rares, suivi « je suis en route »</td></tr>
+      <tr><td>Lits</td><td>Badge de fraîcheur des données, sorties prévues, plateau technique, transferts</td></tr>
+      <tr><td>Supervision</td><td>Rapport hebdomadaire, alertes critiques, double authentification, accès d’urgence, journal d’audit, interopérabilité (FHIR, DHIS2), demandes d’adhésion, recommandations de l’IA</td></tr>
+      <tr><td>Mobile</td><td>Partage, auto-évaluation avant le don, carte d’impact, parrainage</td></tr>
+    </tbody>
+  </table></div>
+  <p>Pour tout réafficher (si le jury demande « que pourrait-on ajouter ? ») :</p>
+  <ul>
+    <li>Site web : ajouter <code>VITE_FULL_FEATURES=true</code> dans <code>frontend/.env.local</code>, puis relancer <code>npm run dev</code>.</li>
+    <li>Mobile : ajouter <code>EXPO_PUBLIC_FULL_FEATURES=true</code> dans <code>mobile/.env</code>, puis relancer Expo.</li>
+  </ul>
+  <div class="note"><strong>Conseil :</strong> ne réactivez pas tout pendant la démonstration. Mentionnez ces fonctions
+  dans la partie « perspectives » ; c’est plus convaincant qu’un écran surchargé.</div>
+</section>
+
+<section id="installation">
+  <h2>5. Installation pour tester</h2>
+  <p><strong>Prérequis :</strong> Git, Python 3.12 ou plus, Node.js 20 ou plus. Pas besoin de PostgreSQL :
+  en local on utilise SQLite. Les commandes sont pour Windows (PowerShell).</p>
+
+  <h3>Étape 1 — Récupérer la branche</h3>
+<pre><code>git clone -b finalisation-soutenance https://github.com/Alioune205/jappo-dundu.git
+cd jappo-dundu</code></pre>
+  <p>Si vous avez déjà le dépôt :</p>
+<pre><code>git fetch origin
+git checkout finalisation-soutenance
+git pull</code></pre>
+
+  <h3>Étape 2 — Backend (terminal n°1)</h3>
+<pre><code>cd backend
+python -m venv venv
+.\venv\Scripts\activate
+pip install -r requirements.txt
+copy .env.example .env</code></pre>
+  <p>Ouvrez <code>backend\.env</code> et modifiez ces lignes :</p>
+<pre><code>DEBUG=True
+DB_ENGINE=django.db.backends.sqlite3
+REDIS_URL=</code></pre>
+  <p>Puis préparez toute la démonstration en une commande (environ 6 minutes : comptes, établissements,
+  150 donneurs, historique et modèle de prévision) et lancez le serveur :</p>
+<pre><code>python manage.py setup_demo
+python manage.py runserver 0.0.0.0:8000</code></pre>
+  <p>L’API répond sur <code>http://127.0.0.1:8000</code>. Laissez ce terminal ouvert.</p>
+
+  <h3>Étape 3 — Site web (terminal n°2)</h3>
+<pre><code>cd frontend
+npm ci
+npm run dev</code></pre>
+  <p>Ouvrez l’adresse affichée (en général <code>http://localhost:3000</code>).</p>
+
+  <h3>Étape 4 — Application mobile (terminal n°3)</h3>
+<pre><code>cd mobile
+npm ci
+copy .env.example .env</code></pre>
+  <p>Dans <code>mobile\.env</code>, mettez l’adresse du backend :</p>
+  <ul>
+    <li>pour tester dans le navigateur : <code>EXPO_PUBLIC_API_URL=http://127.0.0.1:8000</code> puis <code>npx expo start --web</code> ;</li>
+    <li>pour tester sur un téléphone (même Wi-Fi que le PC) : l’IP du PC, par exemple
+      <code>EXPO_PUBLIC_API_URL=http://192.168.1.20:8000</code> (commande <code>ipconfig</code> pour la trouver), puis
+      <code>npx expo start</code> et scannez le QR code avec Expo Go.</li>
+  </ul>
+
+  <h3>Étape 5 — Vérifier que tout fonctionne (facultatif)</h3>
+<pre><code>cd backend   →  python manage.py test --parallel 1
+cd frontend  →  npm test
+cd mobile    →  npm test</code></pre>
+  <div class="note"><strong>Problèmes fréquents :</strong>
+    <ul>
+      <li><em>« Port déjà utilisé »</em> : un autre serveur tourne déjà. Fermez-le ou changez le port
+        (<code>runserver 0.0.0.0:8002</code>, puis <code>VITE_DEV_BACKEND_URL=http://127.0.0.1:8002</code> dans <code>frontend\.env.local</code>).</li>
+      <li><em>Le téléphone ne se connecte pas</em> : vérifiez l’IP, le même Wi-Fi, et que le backend tourne bien avec <code>0.0.0.0</code>.</li>
+      <li><em>« activate » refusé par PowerShell</em> : lancez <code>Set-ExecutionPolicy -Scope CurrentUser RemoteSigned</code> une fois.</li>
+      <li><em>Première connexion lente</em> : la première connexion d’un ancien compte convertit son mot de passe en Argon2 ; les suivantes sont rapides.</li>
+    </ul>
+  </div>
+</section>
+
+<section id="comptes">
+  <h2>6. Comptes de démonstration</h2>
+  <p>Mot de passe identique pour tous : <code>Password123!</code></p>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Identifiant</th><th>Profil</th><th>Où</th><th>Ce qu’il fait</th></tr></thead>
+    <tbody>
+      <tr><td><code>admin</code></td><td>Administrateur général</td><td>Web</td><td>Supervision en lecture seule : voit tout, sans opération métier ; gère les comptes et les établissements</td></tr>
+      <tr><td><code>cnts.dakar</code></td><td>Gestionnaire du sang — CNTS</td><td>Web</td><td>Crée les demandes de sang, confirme les dons, suit les réserves et les pénuries prévues de la région</td></tr>
+      <tr><td><code>banque.principal</code></td><td>Gestionnaire du sang — Hôpital Principal de Dakar</td><td>Web</td><td>Crée les demandes de sang de l’hôpital, suit les réserves et les pénuries prévues de l’hôpital</td></tr>
+      <tr><td><code>dr.diop</code></td><td>Gestionnaire des lits — Hôpital Principal de Dakar</td><td>Web</td><td>Met à jour les lits, enregistre admissions et sorties, réserve un lit</td></tr>
+      <tr><td><code>awa.ndiaye</code></td><td>Donneuse (groupe O+)</td><td>Mobile</td><td>Reçoit les alertes de don, y répond, présente sa carte donneur</td></tr>
+    </tbody>
+  </table></div>
+  <p>Astuce : ouvrez deux navigateurs différents (ou une fenêtre privée) pour être connecté avec deux comptes en même temps
+  et montrer le temps réel.</p>
+</section>
+
+<section id="tests">
+  <h2>7. Ce que chaque membre teste</h2>
+  <p>Chacun refait son parcours au moins deux fois avant la soutenance et note ce qui bloque.</p>
+  <div class="grid">
+    <div class="card"><h3>Parcours sang</h3>
+      <p><code>cnts.dakar</code> (web) + <code>awa.ndiaye</code> (mobile)</p>
+      <p>Créer une demande O+ → vérifier que l’alerte arrive sur le mobile → accepter → confirmer le don sur le web.</p></div>
+    <div class="card"><h3>Parcours lits</h3>
+      <p><code>dr.diop</code> (web)</p>
+      <p>Changer les lits libres d’un service → enregistrer une admission puis une sortie → vérifier le tableau de bord.</p></div>
+    <div class="card"><h3>Prévision des pénuries</h3>
+      <p><code>cnts.dakar</code> ou <code>banque.principal</code> (web)</p>
+      <p>Ouvrir l’accueil (tuile « Groupes critiques ») → page Prévisions de pénurie → filtrer « Critique » → lancer un calcul.</p></div>
+    <div class="card"><h3>Tableau de bord national</h3>
+      <p><code>admin</code> (web)</p>
+      <p>Vue d’ensemble en lecture seule → vérifier que les actions métier sont absentes (pas de bouton « Calculer », pas de demande).</p></div>
+  </div>
+</section>
+
+<section id="deroule">
+  <h2>8. Déroulé de la présentation (≈ 20 minutes)</h2>
+  <p>Répartissez les étapes entre les membres : chacun présente le module qu’il connaît le mieux et répond aux questions dessus.</p>
+  <ol class="steps">
+    <li><span class="time">2 min</span><strong>Le problème.</strong> Une situation concrète : un accidenté arrive, il faut du sang O− et un lit
+      en réanimation. Aujourd’hui : des appels téléphoniques, un à un. Donner un chiffre de contexte si vous en avez un sourcé.</li>
+    <li><span class="time">2 min</span><strong>La solution et l’architecture.</strong> Une diapositive : backend, site web, mobile ; qui utilise quoi
+      (tableau des profils de la section 6).</li>
+    <li><span class="time">5 min</span><strong>Démo 1 — Sang.</strong> Connecté en <code>cnts.dakar</code>, créer une demande O+. Montrer le téléphone
+      de <code>awa.ndiaye</code> qui reçoit l’alerte, accepter, puis confirmer le don sur le web.
+      <em>Phrase clé : « le système ne prévient que les donneurs compatibles, proches et éligibles, par vagues ».</em></li>
+    <li><span class="time">4 min</span><strong>Démo 2 — Lits.</strong> Connecté en <code>dr.diop</code>, modifier les lits des urgences, enregistrer une
+      admission. Basculer sur le tableau de bord : il a changé sans recharger la page.</li>
+    <li><span class="time">3 min</span><strong>Démo 3 — Prévision des pénuries.</strong> Sur l’accueil du CNTS, montrer les groupes en vigilance ;
+      ouvrir la page Prévisions. <em>Phrase clé : « le modèle détecte 94 % des pénuries contre 86 % pour la méthode naïve,
+      sur des données simulées ; il reste à le réentraîner sur l’historique réel du CNTS ».</em></li>
+    <li><span class="time">2 min</span><strong>Tableau de bord national.</strong> Connecté en <code>admin</code> : vue d’ensemble en lecture seule (badge « Lecture seule — supervision nationale »). Rappeler le périmètre du pilote : la région de Dakar (section 3).</li>
+    <li><span class="time">2 min</span><strong>Bilan et perspectives.</strong> Ce qui marche, ce qui reste à valider sur le terrain (avec le CNTS
+      et les hôpitaux), la coordination des ambulances comme prochaine étape, et les fonctions déjà prototypées (section 4) :
+      stocks, commandes entre banques, interopérabilité.</li>
+  </ol>
+  <div class="note"><strong>Plan B :</strong> enregistrez une vidéo de chaque démo la veille. Si le Wi-Fi ou un serveur tombe,
+  passez la vidéo sans perdre de temps. Préparez aussi des captures d’écran dans les diapositives.</div>
+  <div class="note"><strong>Honnêteté :</strong> dites clairement que la plateforme n’a pas encore été testée avec de vrais
+  utilisateurs, qu’elle n’est pas déployée en production et que le modèle de prévision est entraîné sur des données simulées.
+  Si des outils d’IA ont aidé au développement, mentionnez-le comme demandé par l’école. Un jury apprécie la transparence.</div>
+</section>
+
+<section id="jury">
+  <h2>9. Questions probables du jury</h2>
+  <p>Réponses détaillées, avec les fichiers à citer : <code>GUIDE_SOUTENANCE_QUESTIONS_REPONSES_JAPPO_DUNDU.md</code>.</p>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Question</th><th>Piste de réponse</th></tr></thead>
+    <tbody>
+      <tr><td>Comment choisissez-vous les donneurs à alerter ?</td><td>Compatibilité du groupe, distance, délai minimal depuis le dernier don ; alerte par vagues, rayon élargi si personne ne répond.</td></tr>
+      <tr><td>Comment trouvez-vous les donneurs ou les lits les plus proches ?</td><td>PostGIS en production (index spatial GiST, tri par proximité <code>&lt;-&gt;</code>), sans GeoDjango ; calcul portable équivalent sous SQLite.</td></tr>
+      <tr><td>Comment le temps réel fonctionne-t-il ?</td><td>WebSockets (Django Channels) pour le web, notifications push Expo (et SMS de repli) pour les donneurs.</td></tr>
+      <tr><td>Le modèle de prévision est-il fiable ?</td><td>Évalué contre la méthode naïve « le stock ne bouge pas » : 94 % des pénuries détectées contre 86 %, 94 % d’alertes fondées contre 88 % (<code>evaluate_model</code>). Données simulées : à refaire sur l’historique réel.</td></tr>
+      <tr><td>Et la sécurité des données de santé ?</td><td>Chaque profil ne voit que son périmètre (son hôpital, sa région) ; le contact d’un donneur n’est montré qu’après son engagement ; jetons JWT courts ; mots de passe en Argon2.</td></tr>
+      <tr><td>Que se passe-t-il si un hôpital ne met pas ses lits à jour ?</td><td>C’est la principale limite : la qualité dépend des saisies. Le projet complet prévoit des rappels automatiques et un indicateur de fraîcheur.</td></tr>
+      <tr><td>Pourquoi les ambulances ne sont-elles pas dans la démonstration ?</td><td>Le module a été retiré sur demande de l’encadreur pour se concentrer sur le sang et les lits. C’est la prochaine étape : il réutilisera la recherche géographique, le temps réel et les réservations de lits.</td></tr>
+      <tr><td>Comment l’avez-vous testé ?</td><td>Tests automatisés sur le backend, le web et le mobile ; parcours rejoués de bout en bout ; validation terrain encore à faire.</td></tr>
+      <tr><td>Pourquoi seulement Dakar ?</td><td>C’est une phase pilote : le CNTS y est, et un périmètre réduit permet de mesurer avant d’étendre. Le code gère déjà toutes les régions ; l’extension (Thiès, Diourbel, puis national) consiste à inscrire des établissements.</td></tr>
+      <tr><td>Pourquoi l’administrateur ne peut-il pas créer de demande ?</td><td>Séparation des rôles : le niveau national supervise, les établissements agissent. Une demande créée par l’admin n’aurait pas d’établissement demandeur. Le blocage est fait par le backend (réponse 403), pas seulement en cachant les boutons.</td></tr>
+      <tr><td>Qui a fait quoi ?</td><td>Chaque membre présente sa partie (backend, web, mobile, données / IA).</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section id="veille">
+  <h2>10. Check-list de la veille</h2>
+  <ul class="check">
+    <li>Tout le monde est sur la branche <code>finalisation-soutenance</code> à jour (<code>git pull</code>).</li>
+    <li>La base est remise à neuf : <code>python manage.py setup_demo</code> (la commande peut être relancée sans risque).</li>
+    <li>Les trois serveurs démarrent sur le PC de présentation.</li>
+    <li>Le téléphone de démo est connecté au même réseau et l’application est ouverte sur le bon compte.</li>
+    <li>Les comptes sont déjà connectés dans des onglets séparés (gain de temps, et la première connexion est déjà faite).</li>
+    <li>Les vidéos de secours sont sur le PC <em>et</em> sur une clé USB.</li>
+    <li>Une répétition complète chronométrée a été faite (moins de 20 minutes).</li>
+    <li>Chaque membre sait répondre aux questions de son module.</li>
+  </ul>
+</section>
+
+<footer>Jappo Dundu · Branche <code>finalisation-soutenance</code> · Document de l’équipe pour les tests et la soutenance.</footer>
+</main>
+</body>
+</html>
