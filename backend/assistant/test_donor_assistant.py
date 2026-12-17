@@ -11,6 +11,8 @@ from unittest import mock
 
 from asgiref.sync import async_to_sync
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.core.signals import request_finished
+from django.db import close_old_connections
 from django.test import TestCase, override_settings
 from django.utils import timezone
 
@@ -88,6 +90,22 @@ def sent_context(request):
     """Données jointes à la question envoyée à Gemini."""
     prompt = json.loads(request.data)['contents'][-1]['parts'][0]['text']
     return json.loads(prompt.split('\n', 1)[1].rsplit('\n\nQuestion du donneur', 1)[0])
+
+
+def close_response(response):
+    """Ferme une réponse en flux (la voix) comme le client de test de Django.
+
+    Un ``response.close()`` direct envoie le signal de fin de requête avec
+    close_old_connections branché : sous PostgreSQL (intégration continue), il
+    coupe la connexion ouverte par la transaction du test, et tous les tests
+    suivants échouent (« connection already closed »). SQLite en mémoire
+    ignore cette fermeture, d'où des tests verts en local.
+    """
+    request_finished.disconnect(close_old_connections)
+    try:
+        response.close()
+    finally:
+        request_finished.connect(close_old_connections)
 
 
 def audio(content=b'\x00\x00\x00\x18ftypM4A question'):
@@ -405,10 +423,10 @@ class DonorAssistantTests(TestCase):
             self.assertEqual(first.status_code, 200)
             self.assertEqual(first['Content-Type'], 'audio/mpeg')
             self.assertEqual(b''.join(first.streaming_content), b'ID3 voix')
-            first.close()
+            close_response(first)
             again = self.client.get(path)
             self.assertEqual(again.status_code, 200)
-            again.close()
+            close_response(again)
         self.assertEqual(call.call_count, 1)  # deuxième écoute : lue sur le disque
         request = call.call_args.args[0]
         # Première écoute relayée au fur et à mesure (le son commence avant la fin de la synthèse).
@@ -429,22 +447,26 @@ class DonorAssistantTests(TestCase):
         with mock.patch('urllib.request.urlopen', return_value=mp3()) as call:
             heard = self.client.get(response.data['reponse']['audio'].removeprefix('http://testserver'))
             self.assertEqual(b''.join(heard.streaming_content), b'ID3 voix')
-            heard.close()
+            close_response(heard)
         self.assertTrue(call.call_args.args[0].full_url.endswith('/voix-woof?output_format=mp3_44100_64'))
 
     @override_settings(ELEVENLABS_VOICE_ID='voix-woof')
     def test_ecoute_interrompue_rien_n_est_garde(self):
         response, _ = self.ask_text('Ba kañ lay ubbi ?', gemini(HOURS))
         path = response.data['reponse']['audio'].removeprefix('http://testserver')
+        key = path.rstrip('/').rsplit('/', 1)[-1]
         with mock.patch('urllib.request.urlopen', side_effect=[mp3(b'ID3' + b'x' * 10000), mp3()]) as call:
-            cut = self.client.get(path)
-            next(iter(cut.streaming_content))  # premier morceau, puis le téléphone s'en va
+            # Premier morceau, puis le téléphone s'en va : Django ferme le relais (``close``).
+            # Relais pris directement : une réponse du client de test lue à moitié puis fermée
+            # rebranche close_old_connections avant le signal de fin et coupe la base (PostgreSQL).
+            cut = speech.audio(key)
+            next(iter(cut))
             cut.close()
             self.assertEqual(list(speech._cache_dir().glob('*.mp3')), [])
             self.assertEqual(list(speech._cache_dir().glob('*.part')), [])
             again = self.client.get(path)  # la voix est redemandée en entier
             self.assertEqual(b''.join(again.streaming_content), b'ID3 voix')
-            again.close()
+            close_response(again)
         self.assertEqual(call.call_count, 2)
         self.assertEqual(len(list(speech._cache_dir().glob('*.mp3'))), 1)
 
@@ -469,7 +491,7 @@ class DonorAssistantTests(TestCase):
         answer = {**HOURS, 'langue': 'wo'}
         response, _ = self.ask_text('Ba kañ lay ubbi ?', gemini(answer))
         with mock.patch('urllib.request.urlopen', return_value=mp3()) as call:
-            self.client.get(response.data['reponse']['audio'].removeprefix('http://testserver')).close()
+            close_response(self.client.get(response.data['reponse']['audio'].removeprefix('http://testserver')))
         body = json.loads(call.call_args.args[0].data)
         self.assertEqual((body['text'], body['language_code']), (HOURS['wolof'], 'wo'))
 
@@ -492,7 +514,7 @@ class DonorAssistantTests(TestCase):
         with mock.patch('urllib.request.urlopen', return_value=mp3()):
             ok = self.client.get(path)
             self.assertEqual(ok.status_code, 200)
-            ok.close()
+            close_response(ok)
 
     @override_settings(ELEVENLABS_VOICE_ID='voix-woof', ASSISTANT_TTS_CACHE_HOURS=0)
     def test_anciennes_voix_effacees(self):
