@@ -27,6 +27,8 @@ export interface Turn {
   status: TurnStatus
   /** Carte de l'application affichée sous la réponse. */
   card: Question | null
+  /** Carte « where » : l'établissement nommé par l'IA (null : le plus proche). */
+  center: number | null
   /** Vrai : la réponse est l'enregistrement wolof de la carte. */
   recorded: boolean
   /** Réponse rédigée par l'IA. */
@@ -45,6 +47,7 @@ const turn = (id: number, asked: Asked | null, fields: Partial<Turn>): Turn => (
   asked,
   status: 'done',
   card: null,
+  center: null,
   recorded: false,
   reply: null,
   suggestions: [],
@@ -74,7 +77,8 @@ export function pendingTurn(id: number, text: string): Turn {
 export function answeredTurn(id: number, answer: VoiceAnswer, available: readonly Question[], asked: Asked | null): Turn {
   const { suggestions } = answer
   const remembered = answer.retenu ?? []
-  if (answer.reponse) return turn(id, asked, { card: answer.carte, reply: answer.reponse, suggestions, remembered })
+  if (answer.reponse)
+    return turn(id, asked, { card: answer.carte, center: answer.centre ?? null, reply: answer.reponse, suggestions, remembered })
   if (answer.enregistree && answer.carte && available.includes(answer.carte)) {
     const shown = asked?.voice ? { ...asked, caption: `Compris : ${meta(answer.carte).label}` } : asked
     return turn(id, shown, { card: answer.carte, recorded: true, suggestions, remembered })

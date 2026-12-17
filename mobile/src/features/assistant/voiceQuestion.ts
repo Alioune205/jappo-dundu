@@ -39,6 +39,8 @@ export interface VoiceAnswer {
   transcript: string | null
   /** Carte de l'application à afficher (centre, aptitude, préparation, alerte). */
   carte: Question | null
+  /** Avec la carte « where » : l'établissement dont parle la réponse (null : le plus proche). */
+  centre: number | null
   /** Vrai : lire la réponse enregistrée de la carte (question de base posée en wolof). */
   enregistree: boolean
   /** Réponse de l'IA ; null si la réponse enregistrée suffit ou si la question n'est pas comprise. */

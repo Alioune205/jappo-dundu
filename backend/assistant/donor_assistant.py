@@ -44,7 +44,7 @@ from .voice import QUESTIONS, match_question
 
 # Rayon de l'écran « Où donner ? » de l'application (mobile/src/lib/queries.ts).
 CENTERS_RADIUS_KM = 150
-MAX_CENTERS = 3
+MAX_CENTERS = 5
 MAX_ALERTS = 3
 MAX_SUGGESTIONS = 3
 MAX_TEXT = 600
@@ -77,6 +77,7 @@ STYLE
 
 DONNÉES
 - Appuie-toi UNIQUEMENT sur les données fournies avec la question (donneur, règles, centres, alertes, date du jour). N'invente jamais un centre, une adresse, un horaire, un numéro de téléphone, une date ou une alerte. Si l'information manque, dis-le simplement.
+- "centres_proches" est trié du plus proche au plus loin : seul le premier est « le plus proche ». Pour un autre centre (le centre préféré du donneur, par exemple), donne sa distance.
 - Position inconnue : explique qu'il faut partager sa position pour trouver les centres ou les alertes proches (la carte affichée propose le bouton).
 - Tu ne peux rien faire à la place du donneur (pas de rendez-vous, pas de réponse à une alerte, pas de changement de profil) : dis-lui quel bouton toucher dans l'application. Ne prétends jamais avoir agi.
 
@@ -88,15 +89,16 @@ SANTÉ ET LIMITES
 
 MÉMOIRE
 - "souvenirs_du_donneur" (dans les données, s'il y en a) : ce que le donneur t'a dit lors de conversations précédentes. Sers-t'en quand c'est utile (par exemple son centre préféré ou ses jours libres), sans les réciter.
-- "a_retenir" : le plus souvent []. Une ou deux phrases courtes en français (12 mots au plus, à la troisième personne : « Préfère donner au CNTS. », « Libre le samedi matin. »), seulement si le donneur vient de dire de lui-même une préférence durable utile pour ses prochains dons : centre préféré, jours ou heures où il est libre, moyen de transport, langue préférée. Jamais sa santé (maladie, médicament, grossesse, traitement, tatouage, opération…), jamais une autre personne, rien que l'application sait déjà (groupe, aptitude, dates de don), rien de déjà retenu.
+- "a_retenir" : le plus souvent []. Une ou deux phrases courtes en français (12 mots au plus, à la troisième personne : « Préfère donner au CNTS. », « Libre le samedi matin. »), seulement si le donneur vient d'affirmer de lui-même une préférence durable utile pour ses prochains dons : centre préféré, jours ou heures où il est libre, moyen de transport, langue préférée. Une question n'est pas une préférence : « Où donner samedi ? » ne se retient pas, « Je suis libre le samedi » oui. Jamais sa santé (maladie, médicament, grossesse, traitement, tatouage, opération…), jamais une autre personne, rien que l'application sait déjà (groupe, aptitude, dates de don), rien de déjà retenu.
 
 CARTE ET SUGGESTIONS
-- "carte" : la carte de l'application à afficher sous ta réponse, si elle aide : "where" (centre le plus proche, itinéraire, appel), "eligibility" (peut-il donner, prochain don), "prepare" (se préparer au don), "alerts" (alerte la plus grave près de lui) ; sinon null.
+- "carte" : la carte de l'application à afficher sous ta réponse, si elle aide : "where" (un centre, avec itinéraire et appel), "eligibility" (peut-il donner, prochain don), "prepare" (se préparer au don), "alerts" (alerte la plus grave près de lui) ; sinon null.
+- "centre" : avec la carte "where", l'"id" (nombre) du centre de "centres_proches" dont parle ta réponse (par exemple le centre préféré du donneur) ; null si tu parles du plus proche ou d'aucun centre précis. La carte montre ce centre : ne conseille jamais un centre absent de "centres_proches".
 - "standard" : true seulement si la question est simplement l'une des quatre questions de base (où donner, puis-je donner, comment me préparer, y a-t-il des alertes) et que la carte suffit à y répondre ; false si le donneur demande autre chose ou une précision (horaires, téléphone, pourquoi, combien de temps, une date, sa santé, un autre centre…).
 - "suggestions" : deux ou trois questions courtes (8 mots au plus) que le donneur pourrait poser ensuite, dites par lui, utiles après ta réponse, sans répéter la question qu'il vient de poser. Chacune en français ("fr") et en wolof ("wo"). Quand l'une de ces questions convient, reprends son wolof tel quel : « Fan laa mën a joxe deret ? » (Où donner ?), « Ndax mën naa joxe ? » (Puis-je donner ?), « Kañ laa mën a joxaat ? » (Quand puis-je redonner ?), « Naka laay waajalee ? » (Comment me préparer ?), « Ana alerte yi ? » (Y a-t-il des alertes ?).
 
 FORMAT : un seul objet JSON, sans texte autour :
-{"langue": "wo" ou "fr", "wolof": "…", "francais": "…", "carte": "where" | "eligibility" | "prepare" | "alerts" | null, "standard": true ou false, "suggestions": [{"fr": "…", "wo": "…"}], "a_retenir": []}"""
+{"langue": "wo" ou "fr", "wolof": "…", "francais": "…", "carte": "where" | "eligibility" | "prepare" | "alerts" | null, "centre": null, "standard": true ou false, "suggestions": [{"fr": "…", "wo": "…"}], "a_retenir": []}"""
 
 
 def ai_enabled():
@@ -162,6 +164,7 @@ def donor_context(donor, point, *, position, memories=(), now=None):
     )
     context['centres_proches'] = [
         {
+            'id': center.pk,
             'nom': center.name,
             'type': center.get_facility_type_display(),
             'ville': center.city,
@@ -225,6 +228,7 @@ def keyword_reply(question):
     card = match_question(question)
     return {
         'carte': card,
+        'centre': None,
         'enregistree': card is not None,
         'reponse': None,
         'suggestions': [],
@@ -233,11 +237,21 @@ def keyword_reply(question):
     }
 
 
+def _center(value, card, context):
+    """Centre nommé par la réponse : seulement un des centres proches envoyés au modèle."""
+    known = {center['id'] for center in context['centres_proches']}
+    if card != 'where' or isinstance(value, bool) or not isinstance(value, int):
+        return None
+    return value if value in known else None
+
+
 def reply(donor, question, *, history=(), point=None, position='inconnue', memories=(), now=None):
     """Réponse de l'assistant à ``question`` (texte), prête pour l'API.
 
     ``enregistree`` : l'application lit sa réponse enregistrée pour ``carte``.
     Sinon ``reponse`` porte le texte à dire ({langue, wolof, francais}).
+    ``centre`` : avec la carte « where », le centre proche dont parle la réponse
+    (sinon None : l'application montre le plus proche).
     ``a_retenir`` : souvenirs proposés par l'IA (à filtrer par memory.remember).
     """
     if not ai_enabled():
@@ -261,6 +275,7 @@ def reply(donor, question, *, history=(), point=None, position='inconnue', memor
         return keyword_reply(question)
     return {
         'carte': card,
+        'centre': None if recorded else _center(answer.get('centre'), card, context),
         'enregistree': recorded,
         'reponse': None if recorded else {'langue': language, 'wolof': wolof, 'francais': french},
         'suggestions': _suggestions(answer.get('suggestions')),

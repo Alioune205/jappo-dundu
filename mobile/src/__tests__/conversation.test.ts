@@ -26,6 +26,7 @@ const ALL = ['where', 'eligibility', 'prepare', 'alerts'] as const
 const answer = (fields: Partial<VoiceAnswer>): VoiceAnswer => ({
   transcript: 'Ba kañ lay ubbi ?',
   carte: null,
+  centre: null,
   enregistree: false,
   reponse: null,
   suggestions: [],
@@ -46,7 +47,9 @@ describe('échanges de la conversation', () => {
 
   it('réponse de l’IA : texte, carte et suggestions', () => {
     const turn = answeredTurn(2, answer({ reponse: HOURS, carte: 'where', suggestions: NEXT }), ALL, voiceAsked('Ba kañ lay ubbi ?'))
-    expect(turn).toMatchObject({ status: 'done', card: 'where', recorded: false, reply: HOURS, suggestions: NEXT })
+    expect(turn).toMatchObject({ status: 'done', card: 'where', center: null, recorded: false, reply: HOURS, suggestions: NEXT })
+    // Centre nommé par l'IA (son centre préféré, par exemple) : la carte le montre.
+    expect(answeredTurn(9, answer({ reponse: HOURS, carte: 'where', centre: 12 }), ALL, null).center).toBe(12)
     expect(turn.asked).toMatchObject({ text: '« Ba kañ lay ubbi ? »', caption: 'Message vocal', voice: true })
   })
 

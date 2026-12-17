@@ -96,7 +96,7 @@ class DonorAssistantTests(TestCase):
     def setUpTestData(cls):
         cls.near = make_facility("Hôpital A", east_km=2, opening_hours='8 h - 17 h', phone_number='+221338000000')
         cls.far = make_facility("Hôpital B", east_km=40)
-        make_facility("Hôpital fermé", east_km=1, is_active=False)
+        cls.closed = make_facility("Hôpital fermé", east_km=1, is_active=False)
         make_request(cls.near, blood_group='O+', units_needed=3, urgency='critical')
         make_request(cls.near, blood_group='O-', units_needed=1)  # un donneur O+ ne peut pas donner à O-
         cls.donor = make_donor('awa', 'O+', sex='F')
@@ -128,6 +128,7 @@ class DonorAssistantTests(TestCase):
             {
                 'transcript': "Jusqu'à quelle heure c'est ouvert ?",
                 'carte': 'where',
+                'centre': None,
                 'enregistree': False,
                 'reponse': {
                     'langue': 'fr',
@@ -257,6 +258,19 @@ class DonorAssistantTests(TestCase):
                 self.assertEqual(response.data['source'], 'mots-cles')
                 self.assertEqual(response.data['carte'], 'eligibility')
                 self.assertTrue(response.data['enregistree'])
+
+    def test_centre_nomme_par_la_reponse(self):
+        # La carte montre le centre dont parle l'IA, pourvu qu'il soit parmi les centres proches envoyés.
+        response, call = self.ask_text('Et au plus loin ?', gemini({**HOURS, 'centre': self.far.pk}))
+        self.assertEqual(response.data['centre'], self.far.pk)
+        self.assertEqual([c['id'] for c in sent_context(call.call_args.args[0])['centres_proches']], [self.near.pk, self.far.pk])
+        for value in (self.closed.pk, 999999, str(self.far.pk), True, None):
+            with self.subTest(centre=value):
+                response, _ = self.ask_text('Et au plus loin ?', gemini({**HOURS, 'centre': value}))
+                self.assertIsNone(response.data['centre'])
+        # Pas de centre sans la carte « where ».
+        response, _ = self.ask_text('Et au plus loin ?', gemini({**HOURS, 'carte': 'prepare', 'centre': self.far.pk}))
+        self.assertIsNone(response.data['centre'])
 
     def test_valeurs_inattendues_corrigees(self):
         answer = {**HOURS, 'langue': 'en', 'carte': 'ailleurs', 'wolof': '  Waaw.  ', 'suggestions': 'aucune'}

@@ -158,6 +158,10 @@ DonorAnswerSerializer = inline_serializer(
             fields={'fr': serializers.CharField(), 'wo': serializers.CharField()},
             help_text="Questions à proposer ensuite (à renvoyer en texte si le donneur en touche une).",
         ),
+        'centre': serializers.IntegerField(
+            allow_null=True,
+            help_text="Avec la carte « where » : id de l'établissement dont parle la réponse (sinon le plus proche).",
+        ),
         'source': serializers.ChoiceField(choices=['gemini', 'grok', 'mots-cles']),
         'retenu': serializers.ListField(
             child=serializers.CharField(), help_text="Ce que l'assistant vient de retenir (à montrer au donneur)."
@@ -227,7 +231,7 @@ class VoiceQuestionView(APIView):
             question = data['texte']
         if not question.strip():
             # Rien entendu : l'application le dit, sans appeler l'IA.
-            answer = {'carte': None, 'enregistree': False, 'reponse': None, 'suggestions': [], 'source': 'mots-cles'}
+            answer = {'carte': None, 'centre': None, 'enregistree': False, 'reponse': None, 'suggestions': [], 'source': 'mots-cles'}
             proposed = []
         else:
             point, position = locate(donor, data.get('latitude'), data.get('longitude'))

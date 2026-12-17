@@ -221,7 +221,8 @@ function Assistant({ donor }: { donor: DonorProfile }) {
 
   const enter = FadeInDown.duration(motion.base).easing(motion.easeOut)
 
-  const card = (question: Question) =>
+  /** `center` : l'établissement nommé par l'IA (parmi les centres chargés), sinon le plus proche. */
+  const card = (question: Question, center: number | null = null) =>
     question === 'where' ? (
       <WhereAnswer
         hasOrigin={origin !== null}
@@ -230,7 +231,7 @@ function Assistant({ donor }: { donor: DonorProfile }) {
         loading={centers.isLoading}
         failed={centers.isError}
         onRetry={() => void centers.refetch()}
-        center={nearest}
+        center={(center !== null && centers.data?.find((item) => item.id === center)) || nearest}
         onAll={() => router.navigate('/centers')}
       />
     ) : question === 'eligibility' ? (
@@ -266,7 +267,7 @@ function Assistant({ donor }: { donor: DonorProfile }) {
       return (
         <>
           <Spoken id={voiceId(turn)} sources={replyVoice(turn.reply)} text={text} translation={translation} />
-          {turn.card ? card(turn.card) : null}
+          {turn.card ? card(turn.card, turn.center) : null}
           {turn.remembered.length > 0 ? <Remembered notes={turn.remembered} onOpen={openMemory} /> : null}
         </>
       )

@@ -152,7 +152,9 @@ Sa réponse :
 - est écrite en wolof et en français, et dite dans la langue du donneur avec
   la voix « woof » des enregistrements (ElevenLabs, si `ELEVENLABS_VOICE_ID`
   est renseignée ; sinon elle s'affiche sans voix) ;
-- montre la carte utile (centre, aptitude, préparation, alerte) ;
+- montre la carte utile (centre, aptitude, préparation, alerte) ; la carte
+  du centre montre celui dont parle la réponse (le centre préféré du
+  donneur, par exemple), choisi parmi les centres proches, sinon le plus proche ;
 - propose deux ou trois questions à poser ensuite (« Vous pouvez demander ») :
   les toucher les envoie à l'IA.
 
