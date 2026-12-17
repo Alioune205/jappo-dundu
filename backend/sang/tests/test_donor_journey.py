@@ -92,3 +92,37 @@ class ReferralTests(SangFixturesMixin, TestCase):
             '/api/sang/donors/me/', {**body, 'referral_code': 'JD-0000-0000'}, format='json'
         )
         self.assertEqual(bad.status_code, 400)
+
+
+class UnknownBloodGroupTests(SangFixturesMixin, TestCase):
+    """« Je ne sais pas » à l'inscription : profil créé, groupe vide, aucune demande."""
+
+    def test_profile_without_blood_group(self):
+        user = make_user('fatou')
+        client = api_client(user)
+        payload = {
+            'blood_group': '',
+            'sex': 'F',
+            'date_of_birth': str(birth_date_for_age(28, timezone.localdate())),
+            'weight_kg': 62,
+            'is_available': True,
+            'latitude': 14.70,
+            'longitude': -17.45,
+        }
+        response = client.put('/api/sang/donors/me/', payload, format='json')
+        self.assertEqual(response.status_code, 201, response.data)
+        self.assertEqual(response.data['blood_group'], '')
+        # Plus tard, le donneur renseigne son groupe.
+        response = client.patch('/api/sang/donors/me/', {'blood_group': 'B+'}, format='json')
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data['blood_group'], 'B+')
+
+    def test_unknown_group_receives_no_request_and_cannot_accept(self):
+        unknown = make_donor('inconnu', '', north_km=1)
+        request = make_request(self.hospital, 'AB+')
+        self.assertEqual(find_nearby_requests(unknown, GeoPoint(*offset(1, 0)), radius_km=50, limit=5), [])
+        self.assertNotIn(unknown.pk, [d.pk for d in find_matching_donors(request, limit=10)])
+        response = api_client(unknown.user).post(
+            f'/api/sang/requests/{request.pk}/respond/', {'status': 'accepted'}, format='json'
+        )
+        self.assertEqual(response.status_code, 409, response.data)

@@ -1,49 +1,60 @@
 /**
- * Contenu de l'onboarding : l'histoire d'un don en quatre images.
+ * Contenu de l'onboarding : trois affiches (l'appel, le don, le merci).
  *
- * Images : Unsplash et une illustration — crédits et provenance dans
- * mobile/assets/onboarding/CREDITS.md. Chaque promesse du texte correspond à
- * une règle réelle du backend (sang/services.py, sang/eligibility.py).
+ * Chaque photo existe en deux couches alignées au pixel près : la photo
+ * entière, et la personne détourée (haut de l'image seulement). Le grand
+ * titre se glisse entre les deux : il passe derrière la tête de la personne.
  */
 import type { ImageSourcePropType } from 'react-native'
 
-export type SlideKey = 'need' | 'alert' | 'donate' | 'impact'
+export type SlideKey = 'call' | 'donate' | 'thanks'
 
 export interface Slide {
   key: SlideKey
+  /** Photo entière (fond). */
   photo: ImageSourcePropType
-  eyebrow: string
+  /** Personne détourée : le haut de la photo, sur fond transparent. */
+  cutout: ImageSourcePropType
   title: string
   body: string
 }
 
+/** Taille des photos sources (toutes identiques). */
+export const PHOTO = { width: 941, height: 1672 } as const
+
+/** Le détourage couvre le haut de la photo, jusqu'à cette fraction de sa hauteur. */
+export const CUTOUT_FRACTION = 0.5
+
+/**
+ * Bas des lettres du titre, en fraction de la hauteur de la photo : placé
+ * sous le haut de la tête pour que la personne passe devant le titre.
+ */
+export const TITLE_BASELINE: Record<SlideKey, number> = {
+  call: 0.3,
+  donate: 0.3,
+  thanks: 0.29,
+}
+
 export const SLIDES: readonly Slide[] = [
   {
-    key: 'need',
-    photo: require('../../../assets/onboarding/need.jpg'),
-    eyebrow: 'Chaque jour, au Sénégal',
-    title: 'Un hôpital manque de sang.',
-    body: 'Accident, accouchement difficile, anémie sévère : certaines transfusions ne peuvent pas attendre.',
-  },
-  {
-    key: 'alert',
-    photo: require('../../../assets/onboarding/alert.jpg'),
-    eyebrow: 'Vous êtes prévenu',
-    title: 'L’alerte arrive en quelques secondes.',
-    body: 'Seulement si votre groupe est compatible et l’hôpital proche. Votre position n’est jamais transmise aux hôpitaux.',
+    key: 'call',
+    photo: require('../../../assets/onboarding/call.webp'),
+    cutout: require('../../../assets/onboarding/call-cutout.webp'),
+    title: 'L’APPEL',
+    body: 'Soyez prévenu quand votre groupe sanguin est recherché.',
   },
   {
     key: 'donate',
-    photo: require('../../../assets/onboarding/donate.jpg'),
-    eyebrow: 'Vous répondez',
-    title: 'Un geste pour dire « j’arrive ».',
-    body: 'L’hôpital sait aussitôt qu’il peut compter sur vous. Vous avez l’itinéraire et son numéro.',
+    photo: require('../../../assets/onboarding/donate.webp'),
+    cutout: require('../../../assets/onboarding/donate-cutout.webp'),
+    title: 'LE DON',
+    body: 'Choisissez une collecte près de vous.',
   },
   {
-    key: 'impact',
-    photo: require('../../../assets/onboarding/impact.jpg'),
-    eyebrow: 'Votre don',
-    title: 'Une poche, jusqu’à trois vies.',
-    body: 'Globules rouges, plasma, plaquettes : votre don soigne trois patients. Inscription en une minute.',
+    key: 'thanks',
+    photo: require('../../../assets/onboarding/thanks.webp'),
+    cutout: require('../../../assets/onboarding/thanks-cutout.webp'),
+    title: 'LE MERCI',
+    body: 'Chaque don compte. Retrouvez les vôtres dans votre carnet.',
   },
 ] as const

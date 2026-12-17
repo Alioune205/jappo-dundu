@@ -6,17 +6,20 @@ import { formatGroup, spokenGroup } from '@/components/ui/BloodGroup'
 import { Text } from '@/components/ui/Text'
 import { BLOOD_GROUPS } from '@/lib/constants'
 import { fonts, motion, radius, space, useTheme } from '@/theme'
-import type { BloodGroup } from '@/types/api'
+import type { BloodGroup, DonorGroup } from '@/types/api'
 
 interface BloodGroupPickerProps {
-  value: BloodGroup | null
-  onChange: (group: BloodGroup) => void
+  /** null : rien choisi ; '' : « Je ne sais pas ». */
+  value: DonorGroup | null
+  onChange: (group: DonorGroup) => void
   error?: string
 }
 
 /**
  * Les huit groupes en grille 4 × 2 : un seul toucher, tout visible d'un coup
  * d'œil (une liste déroulante cacherait le choix le plus important du profil).
+ * « Je ne sais pas » en dessous : le compte existe, mais aucune demande
+ * n'arrive tant que le groupe n'est pas renseigné.
  */
 export function BloodGroupPicker({ value, onChange, error }: BloodGroupPickerProps) {
   return (
@@ -28,10 +31,16 @@ export function BloodGroupPicker({ value, onChange, error }: BloodGroupPickerPro
         {BLOOD_GROUPS.map((group) => (
           <GroupCell key={group} group={group} selected={group === value} onPress={() => onChange(group)} invalid={!!error} />
         ))}
+        <GroupCell group="" label="Je ne sais pas" wide selected={value === ''} onPress={() => onChange('')} invalid={!!error} />
       </View>
       {error ? (
         <Text variant="caption" tone="brand" accessibilityLiveRegion="polite">
           {error}
+        </Text>
+      ) : value === '' ? (
+        <Text variant="caption" tone="warning">
+          Sans groupe, vous ne recevez pas encore de demandes. Renseignez-le dès que vous le connaissez (carte de donneur,
+          analyse, premier don au CNTS).
         </Text>
       ) : (
         <Text variant="caption" tone="subtle">
@@ -42,13 +51,27 @@ export function BloodGroupPicker({ value, onChange, error }: BloodGroupPickerPro
   )
 }
 
-function GroupCell({ group, selected, invalid, onPress }: { group: BloodGroup; selected: boolean; invalid: boolean; onPress: () => void }) {
+function GroupCell({
+  group,
+  label,
+  wide = false,
+  selected,
+  invalid,
+  onPress,
+}: {
+  group: BloodGroup | ''
+  label?: string
+  wide?: boolean
+  selected: boolean
+  invalid: boolean
+  onPress: () => void
+}) {
   const { colors } = useTheme()
   const scale = useSharedValue(1)
   const style = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }))
 
   return (
-    <Animated.View style={[styles.cell, style]}>
+    <Animated.View style={[wide ? styles.wide : styles.cell, style]}>
       <Pressable
         onPress={() => {
           if (!selected) {
@@ -60,7 +83,7 @@ function GroupCell({ group, selected, invalid, onPress }: { group: BloodGroup; s
         }}
         accessibilityRole="radio"
         accessibilityState={{ checked: selected }}
-        accessibilityLabel={spokenGroup(group)}
+        accessibilityLabel={label ?? spokenGroup(group)}
         style={[
           styles.press,
           {
@@ -69,8 +92,8 @@ function GroupCell({ group, selected, invalid, onPress }: { group: BloodGroup; s
           },
         ]}
       >
-        <Text style={styles.label} tone={selected ? 'onBrand' : 'fg'}>
-          {formatGroup(group)}
+        <Text style={label ? styles.wideLabel : styles.label} tone={selected ? 'onBrand' : 'fg'}>
+          {label ?? formatGroup(group)}
         </Text>
       </Pressable>
     </Animated.View>
@@ -82,6 +105,8 @@ const styles = StyleSheet.create({
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
   // 4 colonnes : (100 % - 3 gouttières) / 4.
   cell: { width: '22.9%', flexGrow: 1 },
+  wide: { width: '100%' },
+  wideLabel: { fontFamily: fonts.medium, fontSize: 16, lineHeight: 22 },
   press: { height: 56, borderRadius: radius.md, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
   label: { fontFamily: fonts.semibold, fontSize: 19, lineHeight: 24, letterSpacing: -0.2 },
 })

@@ -49,6 +49,31 @@ export default function HomeScreen() {
   return donor ? <Home donor={donor} /> : null
 }
 
+/** Groupe inconnu (« Je ne sais pas ») : aucune demande n'arrive tant qu'il n'est pas renseigné. */
+function UnknownGroupEntry() {
+  const { colors } = useTheme()
+  const router = useRouter()
+  return (
+    <Pressable
+      onPress={() => router.push({ pathname: '/donor-setup', params: { mode: 'edit' } })}
+      accessibilityRole="button"
+      accessibilityLabel="Groupe sanguin inconnu : le renseigner pour recevoir les demandes"
+      style={({ pressed }) => [styles.eligibility, { backgroundColor: colors.surface, borderColor: colors.warning, opacity: pressed ? 0.85 : 1 }]}
+    >
+      <View style={[styles.eligibilityIcon, { backgroundColor: colors.raised }]}>
+        <Icon name="drop" size={20} color="warning" />
+      </View>
+      <View style={styles.flex}>
+        <Text variant="bodyStrong">Groupe sanguin à renseigner</Text>
+        <Text variant="caption" tone="muted">
+          Sans lui, aucune demande ne vous est adressée. Touchez pour l’indiquer dès que vous le connaissez.
+        </Text>
+      </View>
+      <Icon name="chevron" size={20} color="muted" />
+    </Pressable>
+  )
+}
+
 function Home({ donor }: { donor: DonorProfile }) {
   const { colors } = useTheme()
   const router = useRouter()
@@ -118,6 +143,8 @@ function Home({ donor }: { donor: DonorProfile }) {
         </View>
 
         <View style={styles.body}>
+          {donor.blood_group === '' ? <UnknownGroupEntry /> : null}
+
           {/* Aptitude */}
           <Animated.View entering={enter(2)} style={[styles.eligibility, { backgroundColor: colors.surface, borderColor: colors.line }]}>
             <View style={[styles.eligibilityIcon, { backgroundColor: donor.is_eligible ? 'rgba(6, 118, 71, 0.12)' : colors.raised }]}>

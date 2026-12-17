@@ -38,7 +38,13 @@ def compatible_donor_groups(recipient_group):
 
 
 def compatible_recipient_groups(donor_group):
-    """Groupes pouvant recevoir de ``donor_group`` (KeyError si inconnu)."""
+    """Groupes pouvant recevoir de ``donor_group``.
+
+    Groupe vide (donneur qui ne connaît pas son groupe) : aucun receveur,
+    donc aucune demande proposée. Groupe invalide : KeyError.
+    """
+    if not donor_group:
+        return ()
     return RECIPIENTS_FOR_DONOR[donor_group]
 
 

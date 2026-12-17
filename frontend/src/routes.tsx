@@ -21,7 +21,7 @@ export const routes = [
     path: '/bienvenue',
     errorElement: <RouteError />,
     element: (
-      <SuspenseWrapper>
+      <SuspenseWrapper bare>
         <Landing />
       </SuspenseWrapper>
     ),
@@ -31,7 +31,7 @@ export const routes = [
     path: '/rejoindre',
     errorElement: <RouteError />,
     element: (
-      <SuspenseWrapper>
+      <SuspenseWrapper bare>
         <JoinNetwork />
       </SuspenseWrapper>
     ),
@@ -40,7 +40,7 @@ export const routes = [
     path: '/login',
     errorElement: <RouteError />,
     element: (
-      <SuspenseWrapper>
+      <SuspenseWrapper bare>
         <Login />
       </SuspenseWrapper>
     ),

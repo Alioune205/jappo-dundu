@@ -94,8 +94,11 @@ class Donor(models.Model):
         related_name='donor_profile',
         verbose_name="Utilisateur",
     )
+    # Vide = « Je ne sais pas » (choix possible à l'inscription) : le donneur
+    # garde un compte et un profil, mais ne reçoit aucune demande tant que le
+    # groupe n'est pas renseigné (compatibility.compatible_recipient_groups).
     blood_group = models.CharField(
-        max_length=3, choices=BLOOD_GROUPS, verbose_name="Groupe sanguin"
+        max_length=3, choices=BLOOD_GROUPS, blank=True, default='', verbose_name="Groupe sanguin"
     )
     sex = models.CharField(
         max_length=1,

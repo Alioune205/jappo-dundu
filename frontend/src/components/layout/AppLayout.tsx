@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useEffect, useState } from 'react'
 import { Link, Outlet, useLocation } from 'react-router'
 import { ShieldAlert } from 'lucide-react'
 import { Sidebar } from './Sidebar'
@@ -11,6 +11,7 @@ import { CriticalAlertsBanner } from './CriticalAlertsBanner'
 import { AssistantProvider } from '@/components/ai/AssistantContext'
 import { canOpen, primaryRoleLabel } from '@/lib/access'
 import { FULL_FEATURES } from '@/lib/features'
+import { clearEntrance, hasEntrance } from '@/lib/entrance'
 
 /** Page hors du rôle (URL saisie à la main, ancien favori). */
 const AccessDenied: React.FC<{ roleLabel: string }> = ({ roleLabel }) => (
@@ -39,6 +40,17 @@ export const AppLayout: React.FC = () => {
   useFallbackPolling()
   // Poste partagé : déconnexion après une longue inactivité (avertissement 2 min avant).
   const idleWarning = useIdleLogout(logout)
+  // Juste après la connexion : arrivée en cascade, une seule fois. Le drapeau
+  // est lu au premier rendu et effacé après coup (StrictMode rend deux fois).
+  // L'attribut est retiré ensuite : les modules ouverts plus tard gardent
+  // l'entrée de page habituelle, sans les délais de l'arrivée.
+  const [entrance, setEntrance] = useState(hasEntrance)
+  useEffect(() => {
+    if (!entrance) return
+    clearEntrance()
+    const timer = window.setTimeout(() => setEntrance(false), 2000)
+    return () => window.clearTimeout(timer)
+  }, [entrance])
 
   return (
     <AssistantProvider>
@@ -46,13 +58,13 @@ export const AppLayout: React.FC = () => {
        * Un seul plan : la navigation et le contenu partagent le même fond
        * clair, seules les cartes blanches s'en détachent.
        */}
-      <div className="flex h-full bg-canvas text-fg print:block">
+      <div className="app-shell flex h-full bg-canvas text-fg print:block" data-entrance={entrance || undefined}>
         <div className="contents print:hidden">
           <Sidebar />
         </div>
 
         <div className="flex min-w-0 flex-1 flex-col overflow-hidden print:overflow-visible">
-          <div className="print:hidden">
+          <div className="app-header print:hidden">
             <Header />
           </div>
           {FULL_FEATURES && <CriticalAlertsBanner />}

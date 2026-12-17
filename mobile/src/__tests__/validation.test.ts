@@ -4,7 +4,6 @@ const VALID = {
   first_name: 'Awa',
   last_name: 'Ndiaye',
   phone_number: '77 123 45 67',
-  region: 'thies' as const,
   password: 'motdepasse-solide',
   confirm: 'motdepasse-solide',
   terms: true,
@@ -17,7 +16,7 @@ describe('validateRegistration', () => {
 
   it('signale chaque champ manquant, conditions comprises', () => {
     expect(Object.keys(validateRegistration(EMPTY_REGISTRATION)).sort()).toEqual(
-      ['first_name', 'last_name', 'password', 'phone_number', 'region', 'terms'].sort()
+      ['first_name', 'last_name', 'password', 'phone_number', 'terms'].sort()
     )
   })
 
@@ -53,5 +52,23 @@ describe('téléphone et mot de passe', () => {
     expect(passwordStrength('motdepasse')).toBe(1)
     expect(passwordStrength('motdepasse1')).toBe(2)
     expect(passwordStrength('Mot-de-passe-2026')).toBe(3)
+  })
+})
+
+describe('validateDonor : groupe sanguin', () => {
+  const { EMPTY_DONOR, validateDonor } = jest.requireActual<typeof import('@/lib/validation')>('@/lib/validation')
+  const donor = (blood_group: '' | 'O+' | null) => ({
+    ...EMPTY_DONOR,
+    blood_group,
+    sex: 'F' as const,
+    date_of_birth: '12/04/1995',
+    weight_kg: '62',
+  })
+
+  it('exige un choix, mais accepte « Je ne sais pas » (groupe vide)', () => {
+    const today = new Date(2026, 11, 15)
+    expect(validateDonor(donor(null), today).blood_group).toBeDefined()
+    expect(validateDonor(donor(''), today).blood_group).toBeUndefined()
+    expect(validateDonor(donor('O+'), today).blood_group).toBeUndefined()
   })
 })

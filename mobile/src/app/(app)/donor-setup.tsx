@@ -17,8 +17,9 @@ import { pushSupported, usePushPermission } from '@/lib/push'
 import { useDonor, useSaveDonor } from '@/lib/queries'
 import { EMPTY_DONOR, validateDonor, type DonorForm } from '@/lib/validation'
 import { space, useTheme } from '@/theme'
-import type { DonorProfile, Sex } from '@/types/api'
+import type { DonorGroup, DonorProfile, Sex } from '@/types/api'
 import { FULL_FEATURES } from '@/lib/features'
+import { BLOOD_GROUPS } from '@/lib/constants'
 
 /** Registre des groupes rares : recherché dans tout le pays quand un patient en a besoin. */
 const RARE_PHENOTYPES = [
@@ -57,7 +58,7 @@ function formOf(donor: DonorProfile | undefined): DonorForm {
  * Responsable du domaine : Pape Alioune Sene (application mobile)
  */
 export default function DonorSetupScreen() {
-  const { mode } = useLocalSearchParams<{ mode?: string }>()
+  const { mode, group } = useLocalSearchParams<{ mode?: string; group?: string }>()
   const editing = mode === 'edit'
   const { data: donor, isPending } = useDonor()
   const { colors } = useTheme()
@@ -69,17 +70,30 @@ export default function DonorSetupScreen() {
       </View>
     )
   }
-  return <DonorFormScreen donor={donor} editing={editing} />
+  // Groupe choisi à l'étape 2 de l'inscription : déjà coché ici.
+  const chosen: DonorGroup | null = group === 'unknown' ? '' : (BLOOD_GROUPS.find((g) => g === group) ?? null)
+  return <DonorFormScreen donor={donor} editing={editing} chosenGroup={chosen} />
 }
 
-function DonorFormScreen({ donor, editing }: { donor: DonorProfile | undefined; editing: boolean }) {
+function DonorFormScreen({
+  donor,
+  editing,
+  chosenGroup,
+}: {
+  donor: DonorProfile | undefined
+  editing: boolean
+  chosenGroup: DonorGroup | null
+}) {
   const router = useRouter()
   const { colors } = useTheme()
   const save = useSaveDonor()
   const location = useDeviceLocation({ auto: false })
   const push = usePushPermission()
 
-  const [form, setForm] = useState<DonorForm>(() => formOf(donor))
+  const [form, setForm] = useState<DonorForm>(() => {
+    const initial = formOf(donor)
+    return !donor && chosenGroup !== null ? { ...initial, blood_group: chosenGroup } : initial
+  })
   const [referral, setReferral] = useState('')
   const [errors, setErrors] = useState<FieldErrors>({})
   const [formError, setFormError] = useState<string | null>(null)

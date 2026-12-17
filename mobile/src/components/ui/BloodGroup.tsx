@@ -1,18 +1,19 @@
 import React from 'react'
 import { StyleSheet, View } from 'react-native'
 import { fonts, radius, useTheme } from '@/theme'
-import type { BloodGroup } from '@/types/api'
+import type { BloodGroup, DonorGroup } from '@/types/api'
 import { Text } from './Text'
 
 /** « O- » → « O− » : vrai signe moins, de la largeur du « + ». */
-export const formatGroup = (group: BloodGroup | string) => group.replace('-', '−')
+export const formatGroup = (group: BloodGroup | string) => (group ? group.replace('-', '−') : '?')
 
 /** Lecture vocale sans ambiguïté (« O négatif » plutôt que « O tiret »). */
 export const spokenGroup = (group: BloodGroup | string) =>
-  `${group.replace(/[+-]$/, '')} ${group.endsWith('-') ? 'négatif' : 'positif'}`
+  group ? `${group.replace(/[+-]$/, '')} ${group.endsWith('-') ? 'négatif' : 'positif'}` : 'inconnu'
 
 interface BloodGroupBadgeProps {
-  group: BloodGroup
+  /** Vide : groupe inconnu, la pastille affiche « ? ». */
+  group: DonorGroup
   size?: number
   muted?: boolean
 }

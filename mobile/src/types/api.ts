@@ -3,6 +3,8 @@
  * (formes des serializers backend : users/serializers.py, sang/serializers.py).
  */
 export type BloodGroup = 'A+' | 'A-' | 'B+' | 'B-' | 'AB+' | 'AB-' | 'O+' | 'O-'
+/** Groupe d'un donneur : vide quand il a répondu « Je ne sais pas » (aucune demande reçue). */
+export type DonorGroup = BloodGroup | ''
 export type Urgency = 'critical' | 'urgent' | 'normal'
 export type ResponseStatus = 'accepted' | 'declined' | 'cancelled' | 'donated' | 'no_show'
 export type RegionCode =
@@ -69,7 +71,7 @@ export interface DonorProfile {
   id: number
   /** Code aléatoire de la carte donneur (« JD-7KQ4-M9PX »), contenu du QR code. */
   card_code: string
-  blood_group: BloodGroup
+  blood_group: DonorGroup
   blood_group_display: string
   sex: Sex
   sex_display: string
@@ -93,7 +95,7 @@ export type RarePhenotype = 'bombay' | 'rh_null' | 'kell_null' | 'duffy_null' | 
 
 /** Corps de PUT /api/sang/donors/me/ (création ou remplacement). */
 export interface DonorInput {
-  blood_group: BloodGroup
+  blood_group: DonorGroup
   sex: Sex
   date_of_birth: string
   weight_kg: number | null
