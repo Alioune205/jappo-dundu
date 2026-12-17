@@ -180,6 +180,14 @@ Fichiers : `assistant_duree`, `assistant_douleur`, `assistant_manger_avant`,
 `assistant_malaise`, `assistant_docteur`, `assistant_alerte`,
 `assistant_appeler`, `assistant_merci`, `assistant_salut`.
 
+Hors sujet : quand l'IA juge que la question ne parle pas du don de sang,
+l'assistant dit cette phrase enregistrée (texte dans `faq.py`, `OFF_TOPIC`)
+au lieu d'un refus rédigé par l'IA.
+
+| Fichier | Wolof | Français |
+|---|---|---|
+| `assistant_hors_sujet` | Jéggalu, ci mbirum maye deret rekk laa lay mën a dimbali. | Désolé, je peux vous aider seulement pour le don de sang. |
+
 Voix « woof », modèle Eleven v4, stabilité 50 %, similarité 75 %, MP3
 44,1 kHz 128 kbps. « Le don » se dit « maye » (« benn maye », « sa maye bu
 jëkk ») ; le verbe reste « joxe ». Après avoir ajouté un fichier :

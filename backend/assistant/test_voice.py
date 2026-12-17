@@ -90,7 +90,11 @@ class VoiceQuestionTests(TestCase):
                 'carte': 'where',
                 'enregistree': True,
                 'reponse': None,
-                'suggestions': [],
+                # Deux autres questions de base à proposer ensuite.
+                'suggestions': [
+                    {'fr': 'Puis-je donner ?', 'wo': 'Ndax mën naa joxe ?'},
+                    {'fr': 'Comment me préparer ?', 'wo': 'Naka laay waajalee ?'},
+                ],
                 'source': 'mots-cles',
                 'retenu': [],
                 'centre': None,

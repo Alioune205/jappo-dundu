@@ -18,6 +18,7 @@ import {
   setMemoryActive,
   type VoiceAnswer,
 } from '@/features/assistant/voiceQuestion'
+import { WOLOF_CLIPS } from '@/features/voice/clips'
 
 jest.mock('@/lib/session', () => ({ session: { getAccess: () => 'jeton', getRefresh: () => null } }))
 
@@ -118,6 +119,11 @@ describe('échanges de la conversation', () => {
     expect(replyVoice(douleur, {})).toEqual([{ uri: HOURS.audio }])
     // Nom inconnu (pas une réponse fréquente) : jamais lu comme un enregistrement.
     expect(replyVoice({ ...HOURS, clip: 'peut_donner' }, { peut_donner: 7 })).toEqual([{ uri: HOURS.audio }])
+  })
+
+  it('hors sujet : la phrase enregistrée, sans voix générée', () => {
+    const offTopic = { ...HOURS, langue: 'wo' as const, clip: 'assistant_hors_sujet', audio: null }
+    expect(replyVoice(offTopic)).toEqual([WOLOF_CLIPS.assistant_hors_sujet])
   })
 })
 

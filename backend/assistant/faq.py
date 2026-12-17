@@ -20,6 +20,13 @@ réponse un peu plus lente.
 Le texte wolof doit rester celui de l'enregistrement : il s'affiche pendant
 que la voix le dit. Pour changer une réponse, refaire aussi son MP3.
 
+Questions de base (où donner, puis-je donner, me préparer, alertes) :
+l'application a déjà leur réponse enregistrée. ``match_base`` les reconnaît
+quand elles sont dites simplement, pour ne pas attendre l'IA (voir plus bas).
+
+Hors sujet : quand l'IA juge qu'une question ne parle pas du don de sang,
+l'assistant dit la phrase enregistrée OFF_TOPIC au lieu d'un refus improvisé.
+
 Essai sur des phrases ou des vocaux : python manage.py tester_assistant_vocal.
 
 Responsable du domaine : Pape Alioune Sene (application mobile)
@@ -303,6 +310,14 @@ FREQUENT = (
     ),
 )
 
+# Question sans lien avec le don de sang (l'IA le signale) : jamais reconnue par mots-clés.
+OFF_TOPIC = Frequent(
+    'hors_sujet',
+    "Jéggalu, ci mbirum maye deret rekk laa lay mën a dimbali.",
+    "Désolé, je peux vous aider seulement pour le don de sang.",
+    cues=(),
+)
+
 BY_ID = {entry.id: entry for entry in FREQUENT}
 
 _COMPILED = {
@@ -341,6 +356,11 @@ def match_frequent(text):
     return BY_ID[winners[0]] if len(winners) == 1 else None
 
 
+def follow_ups(card):
+    """Deux questions de base à proposer ensuite, autres que celle de ``card``."""
+    return [question for key, question in FOLLOW_UPS.items() if key != card][:2]
+
+
 def frequent_reply(entry):
     """Réponse prête pour l'API : le texte enregistré, son MP3 dans l'application, des questions de base."""
     return {
@@ -348,7 +368,55 @@ def frequent_reply(entry):
         'centre': None,
         'enregistree': False,
         'reponse': {'langue': 'wo', 'wolof': entry.wolof, 'francais': entry.francais, 'clip': entry.clip},
-        'suggestions': [question for card, question in FOLLOW_UPS.items() if card != entry.carte][:2],
+        'suggestions': follow_ups(entry.carte),
         'source': 'frequente',
         'a_retenir': [],
     }
+
+
+# --- Questions de base dites simplement ------------------------------------------
+#
+# « Fan laa mën a joxe deret ? », « Kañ laa mën a joxaat ? »… : l'application a
+# déjà la réponse (sa carte et son enregistrement, calculés sur ses données).
+# La question n'attend donc pas l'IA quand chacun de ses mots est un mot de sa
+# question de base (orthographes de Scribe comprises). Un mot de plus, un jour
+# (« ëllëg »), un lieu, un centre précis, « lu tax », une maladie, du français,
+# et la question part vers l'IA, qui sait y répondre.
+
+_BASE_COMMON = (
+    r'laa?y?|a|m[eu]n|ma{1,2}y?|na{1,2}|bi|yi|ndax|man'
+    r'|[jxg]o[xs]e{0,2}'  # joxe ; Scribe : « xose », « goxe »
+    r'|d(?:e{1,2}re{1,2}[tv]?|ee|rett?)|ret'  # deret ; Scribe : « dereet », « dee ret »
+)
+BASE_WORDS = {
+    'where': r'fan|ana|centre|[hl]?opita\w*|gena?|jege|mooy|moy|dama|begg|dem',
+    'eligibility': r'kany|[jxg]o[xs]?(?:aat|eet|eeti|ati)|tey|leegi|ban|bes|jamono|dinaa?',
+    'prepare': r'naka|wa{1,2}j\w*|laata|lan|war+a?|def|ngay|nga',
+    'alerts': r'ana|alertes?|am|ku|soxlaa?|urgence|tey|leegi',
+}
+# En français, seulement pour le secours quand l'IA est en panne : sinon l'IA
+# répond en français (les enregistrements de l'application sont en wolof).
+_BASE_COMMON_FR = r'est|ce|que?|je|j|me|m|mon|le|la|les|l|du|des|de|d|il|y|a|t|on|sang|donner|don|puis|peux'
+BASE_WORDS_FR = {
+    'where': r'ou|aller|trouver|centres?|hopital|quel|plus|proche|pres',
+    'eligibility': r'quand|redonner|prochain|aujourd|hui|maintenant|apte',
+    'prepare': r'comment|preparer|faire|avant|quoi|dois|manger|boire',
+    'alerts': r'alertes?|urgences?|besoin',
+}
+_BASE = {card: re.compile(rf'(?:{_BASE_COMMON}|{words})') for card, words in BASE_WORDS.items()}
+_BASE_OR_FR = {
+    card: re.compile(rf'(?:{_BASE_COMMON}|{words}|{_BASE_COMMON_FR}|{BASE_WORDS_FR[card]})')
+    for card, words in BASE_WORDS.items()
+}
+
+
+def match_base(text, *, french=False):
+    """La question de base dite simplement ('where', 'eligibility', 'prepare', 'alerts'), sinon None.
+
+    ``french`` : accepter aussi la question dite simplement en français (secours sans IA).
+    """
+    card = match_question(text)
+    if card is None:
+        return None
+    words = (_BASE_OR_FR if french else _BASE)[card]
+    return card if all(words.fullmatch(word) for word in normalize(text).split()) else None

@@ -180,6 +180,20 @@ mots-clés suivent ce qu'ElevenLabs Scribe écrit vraiment (« dereet »,
 « xose » pour joxe, « cmts ») ; pour les essayer :
 `python manage.py tester_assistant_vocal --texte "…"` ou un dossier de vocaux.
 
+Les quatre questions de base dites simplement en wolof (« Fan laa mën a joxe
+deret ? », « Kañ laa mën a joxaat ? »…) reçoivent aussi tout de suite la
+réponse enregistrée de l'application, sans l'IA. Un mot de plus (un jour, un
+lieu, un centre, « lu tax ») et la question part à l'IA ; de même pour « où
+donner ? » quand l'assistant connaît le centre préféré du donneur, et pour
+« puis-je donner ? » au milieu d'une conversation. L'IA ne rédige plus ni
+refus ni demande de répéter : hors du don de sang, l'application lit
+`assistant_hors_sujet` ; question incompréhensible, `assistant_pas_compris`.
+Chaque modèle d'IA a six secondes au plus pour répondre
+(`ASSISTANT_DONOR_TIMEOUT_SECONDS`). IA en panne : seule une question de base
+dite simplement (en wolof ou en français) reçoit sa carte, les autres
+reçoivent « pas compris » (un seul mot-clé ne suffit plus : « Qui sera le
+prochain président ? » n'est pas « Quand puis-je redonner ? »).
+
 La conversation reste sur le téléphone (`src/features/assistant/conversation.ts`)
 et s'efface en quittant l'écran ou avec « Nouvelle » ; ses six derniers
 échanges partent avec chaque question, pour que l'IA suive (« et demain ? »).

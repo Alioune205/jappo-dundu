@@ -655,7 +655,8 @@ ASSISTANT_TIMEOUT_SECONDS = config('ASSISTANT_TIMEOUT_SECONDS', default=30, cast
 ASSISTANT_DONOR_GEMINI_MODELS = config(
     'ASSISTANT_DONOR_GEMINI_MODELS', default='gemini-flash-lite-latest,gemini-3.1-flash-lite:minimal'
 )
-ASSISTANT_DONOR_TIMEOUT_SECONDS = config('ASSISTANT_DONOR_TIMEOUT_SECONDS', default=12, cast=float)
+# 6 s par modèle : Gemini répond d'ordinaire en 1 à 4 s ; au-delà, il est bloqué.
+ASSISTANT_DONOR_TIMEOUT_SECONDS = config('ASSISTANT_DONOR_TIMEOUT_SECONDS', default=6, cast=float)
 # Sans réponse après ce délai (secondes), le modèle suivant part aussi : la première
 # bonne réponse l'emporte (0 : attendre chaque modèle jusqu'à son délai).
 ASSISTANT_DONOR_HEDGE_SECONDS = config('ASSISTANT_DONOR_HEDGE_SECONDS', default=3, cast=float)

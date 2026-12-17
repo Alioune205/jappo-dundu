@@ -18,6 +18,7 @@ from sang.tests.helpers import make_donor, make_request
 from users.tests.factories import api_client, make_facility
 
 from . import memory, speech
+from .faq import OFF_TOPIC
 from .views import _async_chunks
 
 URL = '/api/assistant/voix/'
@@ -28,7 +29,7 @@ SETTINGS = {
     'GEMINI_API_KEY': 'cle-gemini',
     'GROK_API_KEY': '',
     'ASSISTANT_DONOR_GEMINI_MODELS': 'gemini-rapide',
-    'ASSISTANT_DONOR_TIMEOUT_SECONDS': 12,
+    'ASSISTANT_DONOR_TIMEOUT_SECONDS': 6,
 }
 
 
@@ -153,7 +154,7 @@ class DonorAssistantTests(TestCase):
     def test_donnees_envoyees_a_gemini(self):
         self.donor.last_donation_date = timezone.localdate() - timedelta(days=30)
         self.donor.save()
-        _, call = self.ask_voice(transcription('Kañ laa mën a joxaat ?'), gemini(HOURS))
+        _, call = self.ask_voice(transcription('Ndax mën naa joxe ëllëg ?'), gemini(HOURS))
         request = call.call_args_list[1].args[0]
         self.assertIn('gemini', request.full_url)
         self.assertEqual(request.headers['X-goog-api-key'], 'cle-gemini')
@@ -161,7 +162,7 @@ class DonorAssistantTests(TestCase):
         self.assertEqual(body['generationConfig']['responseMimeType'], 'application/json')
         self.assertIn('Tu es Jappo', body['systemInstruction']['parts'][0]['text'])
         prompt = body['contents'][-1]['parts'][0]['text']
-        self.assertTrue(prompt.endswith('Question du donneur : Kañ laa mën a joxaat ?'))
+        self.assertTrue(prompt.endswith('Question du donneur : Ndax mën naa joxe ëllëg ?'))
         context = sent_context(request)
         self.assertEqual(context['donneur']['prenom'], 'Awa')
         self.assertEqual(context['donneur']['groupe_sanguin'], 'O+')
@@ -180,19 +181,20 @@ class DonorAssistantTests(TestCase):
         self.assertEqual(context['alertes_proches'][0]['poches_manquantes'], 3)
 
     def test_position_du_telephone_puis_inconnue(self):
-        _, call = self.ask_text('Fan laa mën a joxe ?', gemini(HOURS), latitude=10.0, longitude=-12.0)
+        _, call = self.ask_text('Fan laa mën a joxe ëllëg ?', gemini(HOURS), latitude=10.0, longitude=-12.0)
         context = sent_context(call.call_args.args[0])
         self.assertEqual(context['position'], 'téléphone')
         self.assertEqual(context['centres_proches'], [])  # aucun centre à 150 km de ce point
 
         self.donor.latitude = self.donor.longitude = None
         self.donor.save()
-        _, call = self.ask_text('Fan laa mën a joxe ?', gemini(HOURS))
+        _, call = self.ask_text('Fan laa mën a joxe ëllëg ?', gemini(HOURS))
         context = sent_context(call.call_args.args[0])
         self.assertEqual((context['position'], context['centres_proches']), ('inconnue', []))
 
     def test_question_de_base_en_wolof_garde_l_enregistrement(self):
-        response, _ = self.ask_voice(transcription('Fan laa mën a joxe deret ?'), gemini(WHERE_WOLOF))
+        # Question de base que les mots-clés laissent à l'IA (« xam ») : l'IA la reconnaît.
+        response, _ = self.ask_voice(transcription('Dama bëgg xam fan laa mën a joxe deret.'), gemini(WHERE_WOLOF))
         self.assertEqual(response.data['carte'], 'where')
         self.assertTrue(response.data['enregistree'])
         self.assertIsNone(response.data['reponse'])
@@ -223,6 +225,50 @@ class DonorAssistantTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(len(json.loads(call.call_args.args[0].data)['contents']), 3)
 
+    # --- Réponses enregistrées, sans texte de l'IA -------------------------------
+
+    def test_question_de_base_sans_appel_a_l_ia(self):
+        response, call = self.ask_voice(transcription('Fan laa mën a joxe deret ?'))
+        self.assertEqual(call.call_count, 1)  # la transcription, rien d'autre
+        self.assertEqual(response.data['carte'], 'where')
+        self.assertTrue(response.data['enregistree'])
+        self.assertIsNone(response.data['reponse'])
+        self.assertEqual(response.data['source'], 'mots-cles')
+        suggested = [suggestion['wo'] for suggestion in response.data['suggestions']]
+        self.assertEqual(suggested, ['Ndax mën naa joxe ?', 'Naka laay waajalee ?'])
+
+    def test_question_de_base_avec_un_detail_pour_l_ia(self):
+        response, call = self.ask_text('Fan laa mën a joxe deret ci Thiès ?', gemini(HOURS))
+        self.assertEqual((response.data['source'], call.call_count), ('gemini', 1))
+
+    def test_centre_prefere_ou_conversation_en_cours_pour_l_ia(self):
+        memory.remember(self.donor.user, ['Préfère donner au CNTS.'])
+        response, call = self.ask_text('Fan laa mën a joxe deret ?', gemini(HOURS))
+        self.assertEqual((response.data['source'], call.call_count), ('gemini', 1))
+        history = [{'question': 'Dama am palu.', 'reponse': 'Xaaral ba nga wér.'}]
+        response, call = self.ask_text('Ndax mën naa joxe ?', gemini(HOURS), historique=history)
+        self.assertEqual((response.data['source'], call.call_count), ('gemini', 1))
+
+    def test_hors_sujet_phrase_enregistree(self):
+        # Le refus rédigé par l'IA est remplacé par la phrase relue et enregistrée.
+        answer = {**HOURS, 'hors_sujet': True, 'wolof': 'Man A diisoo…', 'francais': "Je m'occupe…", 'a_retenir': ['x']}
+        response, _ = self.ask_text('Qui a gagné le match hier ?', gemini(answer))
+        reply = response.data['reponse']
+        self.assertEqual((reply['wolof'], reply['clip']), (OFF_TOPIC.wolof, 'assistant_hors_sujet'))
+        self.assertIsNone(reply['audio'])  # l'enregistrement de l'application, pas de voix générée
+        self.assertIsNone(response.data['carte'])
+        self.assertEqual(response.data['source'], 'gemini')
+        self.assertEqual(len(response.data['suggestions']), 2)
+        self.assertEqual(response.data['retenu'], [])
+
+    def test_question_incomprise_pas_compris(self):
+        answer = {**HOURS, 'compris': False, 'wolof': 'Lan nga wax ?'}
+        response, _ = self.ask_voice(transcription('Ba ba yi ndox'), gemini(answer))
+        self.assertEqual(response.data['transcript'], 'Ba ba yi ndox')
+        self.assertIsNone(response.data['carte'])
+        self.assertFalse(response.data['enregistree'])
+        self.assertIsNone(response.data['reponse'])
+
     # --- Replis ----------------------------------------------------------------
 
     @override_settings(ASSISTANT_DONOR_GEMINI_MODELS='gemini-rapide, gemini-secours:minimal')
@@ -237,7 +283,7 @@ class DonorAssistantTests(TestCase):
         self.assertIn('/models/gemini-secours:generateContent', second.full_url)
         self.assertEqual(json.loads(second.data)['generationConfig']['thinkingConfig'], {'thinkingLevel': 'minimal'})
         # Délai court : l'assistant parle, il ne doit pas faire attendre.
-        self.assertEqual([c.kwargs['timeout'] for c in call.call_args_list], [12, 12])
+        self.assertEqual([c.kwargs['timeout'] for c in call.call_args_list], [6, 6])
 
     @override_settings(ASSISTANT_DONOR_GEMINI_MODELS='gemini-bloque,gemini-secours', ASSISTANT_DONOR_HEDGE_SECONDS=0.05)
     def test_modele_qui_tarde_le_suivant_part_aussi(self):
@@ -271,6 +317,7 @@ class DonorAssistantTests(TestCase):
         self.assertEqual(response.data['source'], 'gemini')
 
     def test_ia_indisponible_mots_cles(self):
+        # Question de base dite simplement (ici en français, donc envoyée à l'IA) : sa carte malgré la panne.
         failures = (
             urllib.error.HTTPError(URL, 429, 'quota', {}, None),
             gemini('pas du JSON'),
@@ -279,11 +326,21 @@ class DonorAssistantTests(TestCase):
         )
         for failure in failures:
             with self.subTest(failure=failure):
-                response, _ = self.ask_voice(transcription('Ndax mën naa joxe ?'), failure)
+                response, _ = self.ask_voice(transcription('Est-ce que je peux donner ?'), failure)
                 self.assertEqual(response.status_code, 200)
                 self.assertEqual(response.data['source'], 'mots-cles')
                 self.assertEqual(response.data['carte'], 'eligibility')
                 self.assertTrue(response.data['enregistree'])
+
+    def test_ia_indisponible_un_mot_cle_ne_suffit_pas(self):
+        overloaded = urllib.error.HTTPError(URL, 503, 'surchargé', {}, None)
+        # « prochain » est un mot-clé de « Puis-je donner ? », « ëllëg » un détail que seule l'IA sait traiter.
+        for text in ('Qui sera le prochain président ?', 'Ndax mën naa joxe ëllëg ?'):
+            with self.subTest(text=text):
+                response, _ = self.ask_text(text, overloaded)
+                self.assertEqual(response.data['source'], 'mots-cles')
+                self.assertIsNone(response.data['carte'])
+                self.assertFalse(response.data['enregistree'])
 
     def test_centre_nomme_par_la_reponse(self):
         # La carte montre le centre dont parle l'IA, pourvu qu'il soit parmi les centres proches envoyés.
@@ -316,7 +373,7 @@ class DonorAssistantTests(TestCase):
     def test_question_ecrite_sans_micro(self):
         # Suggestion touchée : pas besoin de la transcription.
         with override_settings(ELEVENLABS_API_KEY=''):
-            response, call = self.ask_text('Naka laay waajalu ?', gemini(HOURS))
+            response, call = self.ask_text('Ba kañ lay ubbi ?', gemini(HOURS))
         self.assertEqual(response.status_code, 200)
         self.assertIsNone(response.data['transcript'])
         self.assertEqual(call.call_count, 1)
@@ -418,7 +475,7 @@ class DonorAssistantTests(TestCase):
 
     @override_settings(ELEVENLABS_VOICE_ID='voix-woof')
     def test_pas_de_voix_pour_une_reponse_enregistree(self):
-        response, _ = self.ask_voice(transcription('Fan laa mën a joxe deret ?'), gemini(WHERE_WOLOF))
+        response, _ = self.ask_voice(transcription('Dama bëgg xam fan laa mën a joxe deret.'), gemini(WHERE_WOLOF))
         self.assertIsNone(response.data['reponse'])
         self.assertEqual(list(speech._cache_dir().glob('*')), [])
 
@@ -479,7 +536,7 @@ class DonorMemoryTests(TestCase):
         _, context = self.ask('Fan laa mën a joxe ?', HOURS)
         self.assertEqual(context['souvenirs_du_donneur'], ['Préfère donner au CNTS.', 'Libre le samedi matin.'])
         # Chaque donneur a sa propre mémoire.
-        _, context = self.ask('Fan laa mën a joxe ?', HOURS, user=self.other)
+        _, context = self.ask('Ba kañ lay ubbi ?', HOURS, user=self.other)
         self.assertNotIn('souvenirs_du_donneur', context)
 
     def test_jamais_la_sante_ni_les_doublons(self):

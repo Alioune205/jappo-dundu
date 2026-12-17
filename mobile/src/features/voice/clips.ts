@@ -30,6 +30,7 @@ export const WOLOF_CLIPS: Partial<Record<ClipKey, AudioSource>> = {
   assistant_fatigue: require('../../../assets/audio/wo/assistant_fatigue.mp3'),
   assistant_frequence: require('../../../assets/audio/wo/assistant_frequence.mp3'),
   assistant_groupe_inconnu: require('../../../assets/audio/wo/assistant_groupe_inconnu.mp3'),
+  assistant_hors_sujet: require('../../../assets/audio/wo/assistant_hors_sujet.mp3'),
   assistant_indisponible: require('../../../assets/audio/wo/assistant_indisponible.mp3'),
   assistant_itineraire: require('../../../assets/audio/wo/assistant_itineraire.mp3'),
   assistant_localisation: require('../../../assets/audio/wo/assistant_localisation.mp3'),

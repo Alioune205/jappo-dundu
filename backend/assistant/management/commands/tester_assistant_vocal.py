@@ -6,7 +6,9 @@ Essai de l'assistant vocal du donneur sur des enregistrements ou des phrases.
 
 Pour chaque enregistrement : ce qu'ElevenLabs a entendu, la réponse fréquente
 reconnue (réponse rapide, mots-clés de faq.py), sinon la question de base
-reconnue et les points de chaque question (mots-clés de voice.py).
+reconnue et les points de chaque question (mots-clés de voice.py), en
+précisant si elle est dite assez simplement pour se passer de l'IA, et ce
+que reçoit le donneur si l'IA est en panne.
 L'option --texte teste seulement la reconnaissance, sans appel à ElevenLabs.
 """
 
@@ -15,7 +17,7 @@ from pathlib import Path
 
 from django.core.management.base import BaseCommand, CommandError
 
-from assistant.faq import match_frequent
+from assistant.faq import match_base, match_frequent
 from assistant.voice import TranscriptionUnavailable, match_question, question_scores, transcribe, voice_enabled
 
 AUDIO_EXTENSIONS = {'.mp3', '.m4a', '.mp4', '.aac', '.ogg', '.opus', '.oga', '.wav', '.webm', '.flac'}
@@ -76,3 +78,8 @@ class Command(BaseCommand):
             self.stdout.write(f"{label}  (réponse enregistrée, sans l'IA)")
             return
         self.stdout.write(style(f"  question : {LABELS[question]}") + f"  ({scores})")
+        if question and match_base(transcript):
+            self.stdout.write(self.style.SUCCESS("  rapide   : réponse enregistrée de l'application, sans l'IA"))
+        elif question:
+            fallback = 'sa carte' if match_base(transcript, french=True) else '« pas compris »'
+            self.stdout.write(f"  IA       : pas une question de base wolof dite simplement (IA en panne : {fallback})")

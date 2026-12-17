@@ -80,7 +80,8 @@ export const CENTER_CLIP = {
 /**
  * Réponses fréquentes de l'assistant (réponse rapide) : le serveur reconnaît la
  * question par mots-clés (backend/assistant/faq.py) et nomme l'enregistrement à
- * lire, sans attendre l'IA ni une voix générée.
+ * lire, sans attendre l'IA ni une voix générée. « Hors sujet » : la phrase dite
+ * quand l'IA juge que la question ne parle pas du don de sang.
  */
 export const FREQUENT_CLIPS = [
   'assistant_duree',
@@ -110,6 +111,7 @@ export const FREQUENT_CLIPS = [
   'assistant_appeler',
   'assistant_merci',
   'assistant_salut',
+  'assistant_hors_sujet',
 ] as const
 
 export type FacilityClip = (typeof FACILITY_CLIPS)[number]

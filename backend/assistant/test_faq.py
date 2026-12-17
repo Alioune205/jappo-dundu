@@ -9,8 +9,36 @@ from django.test import SimpleTestCase, TestCase, override_settings
 from sang.tests.helpers import make_donor
 from users.tests.factories import api_client
 
-from .faq import FREQUENT, frequent_reply, match_frequent
+from .faq import FREQUENT, OFF_TOPIC, frequent_reply, match_base, match_frequent
 from .test_donor_assistant import SETTINGS, URL, audio, transcription
+
+# Questions de base dites simplement (avec les orthographes de Scribe) : l'application y répond seule.
+BASE = {
+    'Fan laa mën a joxe deret ?': 'where',
+    'Ana centre bi gën a jege ?': 'where',
+    'Dama bëgg joxe deret': 'where',
+    'Fan la mën a xose dereet?': 'where',
+    'Ndax mën naa joxe deret tey ?': 'eligibility',
+    'Ndax mën na joxe?': 'eligibility',
+    'Kañ laa mën a joxaat ?': 'eligibility',
+    'Naka laay waajalee ?': 'prepare',
+    'Naka lay waajalu?': 'prepare',
+    'Lan laa wara def laata may joxe ?': 'prepare',
+    'Am na ku soxla deret ?': 'alerts',
+    'Ana alerte yi ?': 'alerts',
+}
+
+# Un détail de plus : l'IA répond.
+NOT_BASE = (
+    'Fan laa mën a joxe deret ci Thiès ?',  # un lieu
+    'Fan la CNTS nekk ?',  # un centre précis
+    'Ndax mën naa joxe ëllëg ?',  # un jour
+    'Lu tax mënuma joxe ?',  # pourquoi
+    'Dama feebar, ndax mën naa joxe ?',  # sa santé
+    'Dama am, ndax mën na joxe?',  # Scribe pour « Dama ëmb » (enceinte)
+    'Où est-ce que je peux donner mon sang ?',  # en français : l'IA répond en français
+    'Ba kañ la centre bi di ubbi ?',
+)
 
 # Ce qu'ElevenLabs Scribe a vraiment écrit en écoutant les questions enregistrées
 # (le wolof y est écrit à sa façon : « dereet », « xose », « nata », « cmts »…).
@@ -116,9 +144,48 @@ class FrequentMatchTests(SimpleTestCase):
         folder = Path(settings.BASE_DIR).parent / 'mobile' / 'assets' / 'audio' / 'wo'
         if not folder.is_dir():
             self.skipTest("Application mobile absente (backend seul).")
-        for entry in FREQUENT:
+        for entry in (*FREQUENT, OFF_TOPIC):
             with self.subTest(clip=entry.clip):
                 self.assertTrue((folder / f'{entry.clip}.mp3').is_file())
+
+    def test_hors_sujet_jamais_par_mots_cles(self):
+        self.assertEqual(OFF_TOPIC.cues, ())
+        self.assertIsNone(match_frequent('Jéggalu, ci mbirum maye deret rekk laa lay mën a dimbali.'))
+
+
+class BaseQuestionTests(SimpleTestCase):
+    def test_question_de_base_dite_simplement(self):
+        for text, card in BASE.items():
+            with self.subTest(text=text):
+                self.assertEqual(match_base(text), card)
+
+    def test_un_detail_de_plus_pour_l_ia(self):
+        for text in NOT_BASE:
+            with self.subTest(text=text):
+                self.assertIsNone(match_base(text))
+
+    def test_secours_sans_ia_aussi_en_francais(self):
+        simple = {
+            'Où est-ce que je peux donner mon sang ?': 'where',
+            'Quel est le centre le plus proche ?': 'where',
+            'Est-ce que je peux donner ?': 'eligibility',
+            'Quand puis-je redonner ?': 'eligibility',
+            'Comment me préparer ?': 'prepare',
+            'Il y a des urgences ?': 'alerts',
+            **BASE,
+        }
+        for text, card in simple.items():
+            with self.subTest(text=text):
+                self.assertEqual(match_base(text, french=True), card)
+        # Un seul mot-clé ne fait pas une question de base.
+        for text in ('Qui sera le prochain président ?', 'Je veux un rendez-vous chez le dentiste', *NOT_BASE[:-2]):
+            with self.subTest(text=text):
+                self.assertIsNone(match_base(text, french=True))
+
+    def test_questions_frequentes_jamais_prises_pour_une_question_de_base(self):
+        for heard in HEARD:
+            with self.subTest(heard=heard):
+                self.assertIsNone(match_base(heard))
 
 
 @override_settings(**SETTINGS)
