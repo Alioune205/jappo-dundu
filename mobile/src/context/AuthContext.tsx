@@ -1,5 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
+import { forgetRegistrationGroup } from '@/features/auth/registrationGroup'
 import { api, ApiError, refreshSession } from '@/lib/api'
 import { clearSnapshot, hydrate, loadSnapshot, startPersisting } from '@/lib/persist'
 import { unregisterPush } from '@/lib/push'
@@ -145,6 +146,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     await unregisterPush()
     const refresh = session.getRefresh()
     if (refresh) await api.post('/api/auth/logout/', { refresh }).catch(() => undefined)
+    // Un groupe choisi à l'inscription ne passe pas au compte suivant.
+    forgetRegistrationGroup()
     await forget()
   }, [forget])
 

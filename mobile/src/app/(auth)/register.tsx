@@ -17,6 +17,7 @@ import {
   type GroupChoice,
 } from '@/features/auth/account/Parts'
 import { ACCOUNT, LEXEND } from '@/features/auth/account/theme'
+import { forgetRegistrationGroup, rememberRegistrationGroup } from '@/features/auth/registrationGroup'
 import { TermsSheet } from '@/features/auth/TermsSheet'
 import { ApiError, type FieldErrors } from '@/lib/api'
 import { motion } from '@/theme'
@@ -140,6 +141,8 @@ export default function RegisterScreen() {
     const digits = nationalDigits(form.phone_number)!
     setSubmitting(true)
     setFormError(null)
+    // Gardé pour le profil donneur, où mène la session ouverte (voir registrationGroup).
+    rememberRegistrationGroup(group === null ? null : group === UNKNOWN_GROUP ? '' : group)
     try {
       await register({
         first_name: form.first_name.trim(),
@@ -152,9 +155,10 @@ export default function RegisterScreen() {
         password: form.password,
         accept_terms: form.terms,
       })
-      // Profil donneur ensuite, groupe déjà choisi (« Je ne sais pas » compris).
-      router.replace({ pathname: '/donor-setup', params: { group: group ?? UNKNOWN_GROUP } })
+      // Rien à ouvrir ici : la session ouverte mène seule au profil donneur
+      // (accueil → « donor-setup »), une seule fois, groupe déjà choisi.
     } catch (err) {
+      forgetRegistrationGroup()
       let fieldErrors: FieldErrors = {}
       if (err instanceof ApiError && Object.keys(err.fieldErrors).length) {
         const { username, ...rest } = err.fieldErrors

@@ -1,13 +1,15 @@
 import React, { useState } from 'react'
-import { ActivityIndicator, StyleSheet, Switch, View } from 'react-native'
+import { ActivityIndicator, Pressable, StyleSheet, Switch, View } from 'react-native'
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import Animated from 'react-native-reanimated'
 import { AuthShell, enter } from '@/components/AuthShell'
+import { BloodGroupBadge } from '@/components/ui/BloodGroup'
 import { Button } from '@/components/ui/Button'
 import { Segmented } from '@/components/ui/Segmented'
 import { SelectField } from '@/components/ui/SelectField'
 import { Text } from '@/components/ui/Text'
 import { TextField } from '@/components/ui/TextField'
+import { forgetRegistrationGroup, registrationGroup } from '@/features/auth/registrationGroup'
 import { BloodGroupPicker } from '@/features/donor/BloodGroupPicker'
 import { PermissionCard, type PermissionState } from '@/features/donor/PermissionCard'
 import { ApiError, type FieldErrors } from '@/lib/api'
@@ -70,8 +72,9 @@ export default function DonorSetupScreen() {
       </View>
     )
   }
-  // Groupe choisi à l'étape 2 de l'inscription : déjà coché ici.
-  const chosen: DonorGroup | null = group === 'unknown' ? '' : (BLOOD_GROUPS.find((g) => g === group) ?? null)
+  // Groupe choisi à l'étape 2 de l'inscription : pas redemandé ici.
+  const fromUrl: DonorGroup | null = group === 'unknown' ? '' : (BLOOD_GROUPS.find((g) => g === group) ?? null)
+  const chosen = editing ? null : (fromUrl ?? registrationGroup())
   return <DonorFormScreen donor={donor} editing={editing} chosenGroup={chosen} />
 }
 
@@ -94,6 +97,8 @@ function DonorFormScreen({
     const initial = formOf(donor)
     return !donor && chosenGroup !== null ? { ...initial, blood_group: chosenGroup } : initial
   })
+  // Groupe déjà donné à l'inscription : un simple rappel, la grille seulement sur « Modifier ».
+  const [pickGroup, setPickGroup] = useState(() => donor !== undefined || chosenGroup === null)
   const [referral, setReferral] = useState('')
   const [errors, setErrors] = useState<FieldErrors>({})
   const [formError, setFormError] = useState<string | null>(null)
@@ -142,6 +147,7 @@ function DonorFormScreen({
         latitude: coords?.latitude ?? null,
         longitude: coords?.longitude ?? null,
       })
+      forgetRegistrationGroup()
       if (editing && router.canGoBack()) router.back()
       else router.replace('/home')
     } catch (err) {
@@ -162,7 +168,11 @@ function DonorFormScreen({
       step={editing ? undefined : { current: 2, total: 2 }}
     >
       <Animated.View entering={enter(1)}>
-        <BloodGroupPicker value={form.blood_group} onChange={(blood_group) => set({ blood_group })} error={errorOf('blood_group')} />
+        {pickGroup || errorOf('blood_group') ? (
+          <BloodGroupPicker value={form.blood_group} onChange={(blood_group) => set({ blood_group })} error={errorOf('blood_group')} />
+        ) : (
+          <ChosenGroup group={form.blood_group ?? ''} onChange={() => setPickGroup(true)} />
+        )}
       </Animated.View>
 
       <Animated.View entering={enter(2)} style={styles.block}>
@@ -297,6 +307,34 @@ function DonorFormScreen({
   )
 }
 
+/** Rappel du groupe choisi à l'inscription, modifiable d'un toucher. */
+function ChosenGroup({ group, onChange }: { group: DonorGroup; onChange: () => void }) {
+  const { colors } = useTheme()
+  return (
+    <View style={styles.block}>
+      <Text variant="label" tone="muted">
+        Groupe sanguin
+      </Text>
+      <View style={[styles.chosen, { backgroundColor: colors.surface, borderColor: colors.line }]}>
+        <BloodGroupBadge group={group} size={44} muted={group === ''} />
+        <View style={styles.chosenText}>
+          <Text variant="bodyStrong">{group ? 'Choisi à l’inscription' : 'Vous ne le connaissez pas encore'}</Text>
+          <Text variant="caption" tone="muted">
+            {group
+              ? 'Vous pourrez le changer plus tard depuis votre profil.'
+              : 'Sans lui, aucune demande ne vous est adressée : indiquez-le dès que vous le connaissez.'}
+          </Text>
+        </View>
+        <Pressable onPress={onChange} hitSlop={10} accessibilityRole="button" accessibilityLabel="Modifier le groupe sanguin">
+          <Text variant="label" tone="brand">
+            Modifier
+          </Text>
+        </Pressable>
+      </View>
+    </View>
+  )
+}
+
 const styles = StyleSheet.create({
   loading: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   block: { gap: space.sm },
@@ -306,4 +344,6 @@ const styles = StyleSheet.create({
   toggle: { flexDirection: 'row', alignItems: 'center', gap: space.lg, borderWidth: 1, borderRadius: 16, padding: space.lg },
   toggleText: { flex: 1, gap: space.xs },
   action: { marginTop: space.sm },
+  chosen: { flexDirection: 'row', alignItems: 'center', gap: space.md, borderWidth: 1, borderRadius: 16, padding: space.md },
+  chosenText: { flex: 1, gap: 2 },
 })
