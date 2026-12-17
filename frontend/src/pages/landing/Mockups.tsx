@@ -151,7 +151,7 @@ const DashboardMockup: React.FC = () => (
             <b className="block text-[14px] font-semibold tracking-[-0.01em]">
               Jappo <span className="text-[#e4151e]">Dundu</span>
             </b>
-            <small className="block text-[10.5px] text-[#5a6578]">Supervision nationale</small>
+            <small className="block text-[10.5px] text-[#5a6578]">Région de Dakar</small>
           </div>
         </div>
         {SIDEBAR.map((group) => (
@@ -194,7 +194,7 @@ const DashboardMockup: React.FC = () => (
         <div className="flex h-12 items-center gap-3 border-b border-[#e4e7ec] px-6 text-[12px]">
           <b className="font-semibold">Tableau de bord</b>
           <span className="h-3.5 w-px bg-[#d0d5dd]" />
-          <span className="text-[#5a6578]">Réseau national</span>
+          <span className="text-[#5a6578]">Région de Dakar</span>
           <span className="ml-auto flex items-center gap-1.5 rounded-full border border-[#e4e7ec] bg-white px-2.5 py-1 text-[11px]">
             <span className="h-1.5 w-1.5 rounded-full bg-[#12a150]" /> Temps réel
           </span>
@@ -206,7 +206,7 @@ const DashboardMockup: React.FC = () => (
 
         <div className="px-6 pt-5">
           <p className="text-[9.5px] font-semibold uppercase tracking-[0.14em] text-[#8a94a6]">
-            Supervision · Réseau national
+            Supervision · Région de Dakar
           </p>
           <p className="mt-1 text-[24px] font-semibold leading-tight tracking-[-0.03em]">Vue réseau</p>
           <p className="mt-0.5 text-[11.5px] text-[#5a6578]">Lits et sang de toutes les structures, en temps réel.</p>
@@ -383,7 +383,7 @@ const AssistantBubble: React.FC = () => (
       Où trouver un lit de réanimation près de Kaolack ?
     </p>
     <div className="mt-2.5 max-w-[92%] rounded-[14px] rounded-bl-[4px] bg-[#f1f4f8] px-3 py-2.5 text-[12px] leading-snug">
-      <b className="font-semibold">Thiès</b> a un lit de réanimation libre, signalé il y a 3 min.
+      <b className="font-semibold">Pikine</b> a un lit de réanimation libre, signalé il y a 3 min.
       <div className="mt-2 flex flex-wrap gap-1.5 text-[10.5px] text-[#5a6578]">
         <span className="rounded-full border border-[#e4e7ec] bg-white px-2 py-0.5">Source : Jappo Lits</span>
         <span className="rounded-full border border-[#e4e7ec] bg-white px-2 py-0.5">Données à jour</span>
@@ -404,7 +404,7 @@ const LiveToast: React.FC = () => (
         <span className="text-[10px] font-normal text-[#8a94a6]">à l’instant</span>
       </p>
       <p className="mt-0.5 text-[11px] leading-snug text-[#5a6578]">
-        Thiès · visible aussitôt par les hôpitaux voisins.
+        Pikine · visible aussitôt par les hôpitaux voisins.
       </p>
     </div>
   </div>

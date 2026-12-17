@@ -1,0 +1,16 @@
+@startuml classes-1-comptes-securite
+!include _theme.iuml
+!include _classes.iuml
+skinparam nodesep 10
+skinparam ranksep 22
+
+package "Comptes et établissements" #FBF6EF {
+!includesub classes.puml!COMPTES
+}
+package "Sécurité, temps réel et intégration" #F4F4F4 {
+!includesub classes.puml!SEC
+}
+!includesub classes.puml!REL_COMPTES
+!includesub classes.puml!REL_SEC
+!includesub classes.puml!LAYOUT_SEC
+@enduml

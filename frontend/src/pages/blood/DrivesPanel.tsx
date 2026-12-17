@@ -6,8 +6,7 @@ import { fetchAllPages } from '@/lib/pagination'
 import { useAuth } from '@/context/AuthContext'
 import { canManage } from '@/lib/access'
 import { Button } from '@/components/ui/Button'
-import { Input, Select } from '@/components/ui/Input'
-import { REGIONS } from '@/lib/constants'
+import { Input } from '@/components/ui/Input'
 import { formatDateTime, localInputToIso } from '@/lib/format'
 import type { RegionCode } from '@/types/api'
 
@@ -135,13 +134,6 @@ export const DrivesPanel: React.FC = () => {
           value={form.end}
           onChange={(e) => set({ end: e.target.value })}
         />
-        <Select label="Région" value={form.region} onChange={(e) => set({ region: e.target.value as RegionCode })}>
-          {REGIONS.map((r) => (
-            <option key={r.value} value={r.value}>
-              {r.label}
-            </option>
-          ))}
-        </Select>
         <Input
           label="Objectif (poches)"
           type="number"

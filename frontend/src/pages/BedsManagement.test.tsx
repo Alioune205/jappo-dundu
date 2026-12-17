@@ -13,13 +13,13 @@ vi.mock('@/context/AuthContext', () => ({ useAuth: () => auth.current }))
 
 const principal = facility({ id: 1, name: 'Hôpital Principal de Dakar' })
 const fann = facility({ id: 2, name: 'CHU de Fann', city: 'Fann' })
-const thies = facility({ id: 3, name: 'Hôpital de Thiès', city: 'Thiès', region: 'thies' })
+const rufisque = facility({ id: 3, name: 'Hôpital de Rufisque', city: 'Rufisque' })
 
 const CAPACITIES = [
   capacity({ id: 1, facility: principal, category: 'emergency', category_display: 'Urgences', total_beds: 10, occupied_beds: 6, reserved_beds: 1 }),
   capacity({ id: 2, facility: principal, category: 'intensive_care', category_display: 'Réanimation', total_beds: 4, occupied_beds: 4 }),
   capacity({ id: 3, facility: fann, category: 'emergency', category_display: 'Urgences', total_beds: 8, occupied_beds: 2 }),
-  capacity({ id: 4, facility: thies, category: 'emergency', category_display: 'Urgences', total_beds: 5, occupied_beds: 1 }),
+  capacity({ id: 4, facility: rufisque, category: 'emergency', category_display: 'Urgences', total_beds: 5, occupied_beds: 1 }),
 ]
 
 const RESERVATION = {
@@ -164,7 +164,7 @@ describe('Lits — administrateur général', () => {
     expect(screen.getByText('Lecture seule — supervision nationale')).toBeInTheDocument()
     expect(screen.queryByRole('tab')).not.toBeInTheDocument()
     const table = await screen.findByRole('table')
-    for (const name of ['Hôpital Principal de Dakar', 'CHU de Fann', 'Hôpital de Thiès']) {
+    for (const name of ['Hôpital Principal de Dakar', 'CHU de Fann', 'Hôpital de Rufisque']) {
       expect(within(table).getAllByText(name).length).toBeGreaterThan(0)
     }
     expect(within(table).queryByRole('button', { name: /Réserver/ })).not.toBeInTheDocument()
@@ -182,8 +182,8 @@ describe('Lits — administrateur général', () => {
   it('filtre le réseau par recherche', async () => {
     renderWithProviders(<BedsManagement />)
     const table = await screen.findByRole('table')
-    fireEvent.change(screen.getByLabelText('Recherche'), { target: { value: 'thiès' } })
+    fireEvent.change(screen.getByLabelText('Recherche'), { target: { value: 'rufisque' } })
     expect(within(table).queryByText('CHU de Fann')).not.toBeInTheDocument()
-    expect(within(table).getByText('Hôpital de Thiès')).toBeInTheDocument()
+    expect(within(table).getByText('Hôpital de Rufisque')).toBeInTheDocument()
   })
 })

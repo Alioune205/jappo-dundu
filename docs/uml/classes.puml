@@ -1,22 +1,12 @@
 @startuml classes
 !include _theme.iuml
-title Diagramme de classes de Jappo Dundu (modèles Django)
-skinparam classAttributeIconSize 0
-skinparam class {
-  BorderColor #4A2E1B
-  BackgroundColor #FFFFFF
-  HeaderBackgroundColor #F6EEE4
-  ArrowColor #4A2E1B
-  FontSize 12
-  AttributeFontSize 11
-}
+!include _classes.iuml
 skinparam nodesep 10
 skinparam ranksep 34
 left to right direction
-hide circle
-hide empty members
 
 package "Comptes et établissements" #FBF6EF {
+!startsub COMPTES
   class User <<Django>> {
     username : str
     email : str
@@ -45,9 +35,11 @@ package "Comptes et établissements" #FBF6EF {
     contact_name : str
     status : str
   }
+!endsub
 }
 
 package "Jappo Sang" #FDF2F2 {
+!startsub SANG
   class Donor {
     blood_group : str
     sex : str
@@ -125,9 +117,11 @@ package "Jappo Sang" #FDF2F2 {
     blood_group : str
     message : str
   }
+!endsub
 }
 
 package "Jappo Lits" #F1F6FC {
+!startsub LITS
   class BedCapacity {
     category : str
     total_beds : int
@@ -148,9 +142,11 @@ package "Jappo Lits" #F1F6FC {
     --
     is_active() : bool
   }
+!endsub
 }
 
 package "Prévision (apprentissage automatique)" #F7F2FB {
+!startsub ML
   class BloodStockRecord {
     center_name : str
     region : str
@@ -178,9 +174,11 @@ package "Prévision (apprentissage automatique)" #F7F2FB {
     mae, rmse, r2_score : float
     is_active : bool
   }
+!endsub
 }
 
 package "Sécurité, temps réel et intégration" #F4F4F4 {
+!startsub SEC
   class AuditEvent {
     action : str
     target_type : str
@@ -240,14 +238,18 @@ package "Sécurité, temps réel et intégration" #F4F4F4 {
     --
     is_usable() : bool
   }
+!endsub
 }
 
 ' --- Comptes et établissements
+!startsub REL_COMPTES
 User "1" -- "0..1" UserProfile
 UserProfile "0..*" --> "0..1" HealthFacility : rattaché à
 FacilityApplication "0..*" --> "0..1" HealthFacility : crée
 
+!endsub
 ' --- Sang
+!startsub REL_SANG
 User "1" -- "0..1" Donor : profil donneur
 Donor "0..*" --> "0..1" Donor : parrainé par
 HealthFacility "1" -- "0..*" BloodRequest : émet
@@ -268,11 +270,15 @@ BloodSupplyOrder "0..*" --> "0..1" BloodRequest : pour
 HealthFacility "1" -- "0..*" BloodDrive : organise
 DonorCampaign "0..*" -- "0..*" Donor : destinataires
 
+!endsub
 ' --- Lits
+!startsub REL_LITS
 HealthFacility "1" *-- "0..*" BedCapacity : services
 BedCapacity "1" *-- "0..*" BedReservation
 
+!endsub
 ' --- Sécurité, temps réel, intégration
+!startsub REL_SEC
 User "1" -- "0..1" TwoFactor
 User "0..1" -- "0..*" AuditEvent : auteur
 EmergencyAccess "0..*" --> "1" User
@@ -285,13 +291,17 @@ HealthFacility "1" *-- "0..*" Webhook
 User "1" -- "0..*" SocialAccount
 User "1" *-- "0..*" PasswordResetCode
 
+!endsub
 ' --- Mise en page : deux colonnes pour le paquet Sécurité (liens invisibles, sans effet sur le modèle)
+!startsub LAYOUT_SEC
 AuditEvent -[hidden]- TwoFactor
 Webhook -[hidden]- PasswordResetCode
 EmergencyAccess -[hidden]- PushDevice
 SocialAccount -[hidden]- CriticalAlert
+!endsub
 
 ' --- Prévision
+!startsub REL_ML
 BloodStockRecord ..> PredictionResult : alimente
 MLModelMetadata ..> PredictionResult : produit
 note bottom of BloodStockRecord
@@ -299,4 +309,5 @@ note bottom of BloodStockRecord
   lien par le nom, sans clé étrangère,
   pour accepter l'import CSV du CNTS.
 end note
+!endsub
 @enduml

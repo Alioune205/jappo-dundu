@@ -8,7 +8,8 @@ Format attendu (une ligne par centre, groupe sanguin et jour) :
 
 - séparateur ``,``, ``;`` ou tabulation (détecté automatiquement) ;
 - encodage UTF-8, avec ou sans BOM (export Excel) ;
-- région : code ou libellé, accents facultatifs (« Thiès », « thies ») ;
+- région : code ou libellé, accents facultatifs (« Dakar », « DAKAR ») ; seule la région de
+  Dakar est acceptée ;
 - date : AAAA-MM-JJ ou JJ/MM/AAAA ;
 - colonnes de flux facultatives (0 par défaut).
 

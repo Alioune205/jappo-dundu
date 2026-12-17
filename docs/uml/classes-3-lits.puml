@@ -1,0 +1,13 @@
+@startuml classes-3-lits
+!include _theme.iuml
+!include _classes.iuml
+skinparam nodesep 20
+skinparam ranksep 55
+
+' Classe de rappel (détaillée avec les comptes et établissements).
+class HealthFacility #F6EEE4
+package "Jappo Lits" #F1F6FC {
+!includesub classes.puml!LITS
+}
+!includesub classes.puml!REL_LITS
+@enduml

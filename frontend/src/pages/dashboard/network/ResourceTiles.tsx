@@ -126,7 +126,7 @@ export const ResourceTiles: React.FC<ResourceTilesProps> = ({ show, beds, blood,
               ? { text: `${formatPercent(occupancy)} occupés`, signal: beds.signal }
               : { text: 'Aucune capacité déclarée', signal: 'neutral' }
           }
-          hint={beds.total > 0 ? 'réseau national' : undefined}
+          hint={beds.total > 0 ? 'région de Dakar' : undefined}
         />
       )}
 
@@ -146,7 +146,7 @@ export const ResourceTiles: React.FC<ResourceTilesProps> = ({ show, beds, blood,
                 ? { text: 'sous 7 jours', signal: 'critical' }
                 : { text: 'Aucun risque critique', signal: 'ok' }
           }
-          hint={riskTotal > 0 && risk.regions > 0 ? plural(risk.regions, 'région touchée', 'régions touchées') : undefined}
+          hint={riskTotal > 0 && risk.warning > 0 ? plural(risk.warning, 'série en vigilance', 'séries en vigilance') : undefined}
         />
       )}
     </div>

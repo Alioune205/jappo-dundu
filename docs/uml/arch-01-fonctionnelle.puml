@@ -1,9 +1,7 @@
 @startuml arch-01-fonctionnelle
 !include _theme.iuml
-title Architecture fonctionnelle : cheminement d'une requête dans Jappo Dundu
-left to right direction
-skinparam nodesep 30
-skinparam ranksep 60
+skinparam nodesep 16
+skinparam ranksep 34
 skinparam componentStyle rectangle
 skinparam rectangle {
   RoundCorner 14

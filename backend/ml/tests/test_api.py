@@ -22,10 +22,10 @@ from rest_framework.throttling import SimpleRateThrottle
 from ml.models import MLModelMetadata, PredictionResult
 from ml.services import jobs
 
-from .helpers import TrainedModelTestCase
+from .helpers import TEST_SERIES, TrainedModelTestCase
 
-# Séries de la région de Dakar dans l'historique de test (CNTS Dakar, 8 groupes).
-DAKAR_SERIES = 8
+# Tous les centres de test sont dans la région de Dakar (seul périmètre) : 2 centres × 8 groupes.
+DAKAR_SERIES = TEST_SERIES
 
 User = get_user_model()
 
@@ -118,7 +118,7 @@ class PredictEndpointTests(MLAPITestCase):
         self.assertEqual(sum(response.data['risk_summary'].values()), DAKAR_SERIES * 7)
 
         listing = self.client.get('/api/ml/predictions/?region=dakar')
-        self.assertEqual(listing.data['count'], 8 * 7)
+        self.assertEqual(listing.data['count'], TEST_SERIES * 7)  # tous les centres de test sont à Dakar
         first = listing.data['results'][0]
         for field in ('lower_bound', 'upper_bound', 'days_of_supply', 'risk_level_display'):
             self.assertIn(field, first)
@@ -129,7 +129,8 @@ class PredictEndpointTests(MLAPITestCase):
         self.assertEqual(self.predict(region='atlantis').status_code, 400)
 
     def test_other_region_is_refused(self):
-        self.assertEqual(self.predict(region='thies').status_code, 403)
+        # Hors de Dakar, la région est refusée dès la validation (400).
+        self.assertEqual(self.predict(region='thies').status_code, 400)
 
     def test_service_unavailable_without_model(self):
         MLModelMetadata.objects.update(is_active=False)
@@ -241,13 +242,13 @@ class ListingTests(MLAPITestCase):
         self.assertEqual(response.data['count'], 1)
 
     def test_summary_orders_most_critical_first(self):
-        self.create_prediction(1, 'CRITICAL', region='kolda')
-        self.create_prediction(2, 'CRITICAL', region='kolda')
-        self.create_prediction(1, 'WARNING', region='thies')
+        self.create_prediction(1, 'CRITICAL')
+        self.create_prediction(2, 'CRITICAL')
+        self.create_prediction(1, 'WARNING')
         data = self.client.get('/api/ml/predictions/summary/').data
-        self.assertEqual(data[0]['region'], 'kolda')
+        self.assertEqual(data[0]['region'], 'dakar')
         self.assertEqual(data[0]['critical_count'], 2)
-        self.assertEqual(data[0]['region_display'], 'Kolda')
+        self.assertEqual(data[0]['region_display'], 'Dakar')
 
     def test_model_info(self):
         data = self.client.get('/api/ml/model-info/').data
@@ -259,19 +260,20 @@ class ListingTests(MLAPITestCase):
         self.assertEqual(self.client.get('/api/ml/model-info/').status_code, 404)
 
     def test_stock_history(self):
-        response = self.client.get('/api/ml/stocks/?days=7&region=thies')
+        response = self.client.get('/api/ml/stocks/?days=7&region=dakar')
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.data['count'], 8 * 8)  # 8 groupes × 8 jours
+        self.assertEqual(response.data['count'], 2 * 8 * 8)  # 2 centres × 8 groupes × 8 jours
+        self.assertEqual(self.client.get('/api/ml/stocks/?region=thies').status_code, 400)
         for query in ('days=abc', 'days=0', 'days=366'):
             self.assertEqual(self.client.get(f'/api/ml/stocks/?{query}').status_code, 400)
 
     def test_page_size_is_adjustable(self):
         # 50 par page par défaut ; ?page_size= jusqu'à 500 pour lire une liste en entier.
-        url = '/api/ml/stocks/?days=7&region=thies'
+        url = '/api/ml/stocks/?days=7&region=dakar'
         self.assertEqual(len(self.client.get(url).data['results']), 50)
         self.assertEqual(len(self.client.get(f'{url}&page_size=10').data['results']), 10)
         full = self.client.get(f'{url}&page_size=1000').data
-        self.assertEqual(len(full['results']), 8 * 8)
+        self.assertEqual(len(full['results']), 2 * 8 * 8)
         self.assertIsNone(full['next'])
 
     def as_cnts_operator(self):

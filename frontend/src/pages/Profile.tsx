@@ -105,7 +105,7 @@ export const Profile: React.FC = () => {
       label: 'Établissement',
       value: user?.facility ? `${user.facility.name} · ${user.facility.city}` : 'Aucun rattachement',
     },
-    { label: 'Région', value: user?.region_display || user?.region || 'National' },
+    { label: 'Région', value: user?.region_display || user?.region || 'Dakar' },
     { label: 'Inscrit le', value: <span className="num">{formatDateTime(user?.date_joined)}</span> },
     {
       label: 'Dernière connexion',

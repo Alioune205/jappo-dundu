@@ -62,14 +62,14 @@ Compte de démonstration (`seed_demo_data.py`) : `awa.ndiaye` / `Password123!`.
    « LE DON » et « LE MERCI » (visuels de l'équipe, voir
    `assets/onboarding/CREDITS.md`). La personne détourée passe devant le grand
    titre. « Commencer » mène à l'inscription.
-2. **Auth** : connexion par **numéro de téléphone** (ou identifiant), par Google,
-   Facebook ou Apple (iOS) ; **mot de passe oublié** par code SMS à 6 chiffres ;
+2. **Auth** : connexion par **numéro de téléphone** (ou identifiant), par Google ou
+   Apple (iOS) ; **mot de passe oublié** par code SMS à 6 chiffres ;
    inscription en trois étapes, au même style que la connexion : coordonnées,
    groupe sanguin (« Je ne sais pas » accepté : le compte existe, mais aucune
    demande n'arrive avant que le groupe soit renseigné), puis mot de passe
    (`POST /api/users/register/`, l'identifiant technique est le numéro, région
    Dakar), conditions et confidentialité expliquées en clair. Après une
-   première connexion sociale, téléphone et région sont demandés (`/complete-profile`).
+   première connexion sociale, le téléphone est demandé (`/complete-profile`).
 3. **Profil donneur** (`/donor-setup`, étape 2 sur 2) : groupe sanguin, sexe, dates, disponibilité ;
    position et alertes push demandées en contexte. Obligatoire avant l'espace
    donneur, modifiable ensuite depuis Profil.
@@ -249,7 +249,7 @@ Le code part par SMS (`backend/identity/README.md`). En développement, le
 backend écrit le SMS dans sa console (`manage.py runserver`) : on y lit le code.
 En production : `SMS_BACKEND=orange` et les identifiants de l'API SMS d'Orange Sénégal.
 
-## Connexion Google, Facebook, Apple : mise en place
+## Connexion Google et Apple : mise en place
 
 Le téléphone obtient un jeton auprès du fournisseur ; le backend le vérifie
 (`backend/identity/social.py`). Il faut créer les identifiants chez chaque
@@ -258,11 +258,23 @@ fournisseur, puis les renseigner des deux côtés :
 | Fournisseur | Console | Mobile (`mobile/.env`) | Backend (`backend/.env`) |
 |---|---|---|---|
 | Google | Google Cloud → API et services → Identifiants : un client OAuth **Android** (package `sn.jappodundu.donneurs` + empreinte SHA-1 du build), **iOS** (bundle `sn.jappodundu.donneurs`) et **Web** | `EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID`, `…_IOS_…`, `…_WEB_…` | `GOOGLE_CLIENT_IDS` = les trois, séparés par des virgules |
-| Facebook | Meta for Developers → application « Consumer » → Facebook Login, plateformes Android et iOS | `EXPO_PUBLIC_FACEBOOK_APP_ID` (le schéma `fb<id>` est ajouté par `app.config.ts`) | `FACEBOOK_APP_ID`, `FACEBOOK_APP_SECRET` |
 | Apple (iOS) | Apple Developer → identifiant `sn.jappodundu.donneurs` avec « Sign in with Apple » | rien (`usesAppleSignIn` déjà dans `app.json`) | `APPLE_AUDIENCES` (défaut : le bundle ; ajouter `host.exp.Exponent` pour Expo Go) |
 
-Comme les push, Google et Facebook exigent un *development build* sur
-téléphone. Sans identifiants, les boutons restent visibles en développement
+Comme les push, Google exige un *development build* sur
+téléphone (`expo-dev-client` et `eas.json` sont en place) :
+
+1. `eas login`, puis `eas build --profile development --platform android`
+   (installer l'APK obtenu sur le téléphone) ;
+2. `eas credentials -p android` donne l'empreinte **SHA-1** à déclarer dans
+   le client OAuth Android de Google (cocher aussi « Activer le schéma d'URI
+   personnalisé » dans ses paramètres avancés) ;
+3. `npx expo start --dev-client` sur le PC, puis ouvrir le projet depuis l'app.
+
+`.easignore` envoie `mobile/.env` au build EAS (valeurs publiques seulement :
+adresse de l'API, identifiants OAuth clients). Pour qu'un téléphone du même Wi-Fi
+joigne l'API de développement : `WEB_BIND=0.0.0.0` et l'IP du PC dans
+`ALLOWED_HOSTS` (`backend/.env`), cette même IP dans `EXPO_PUBLIC_API_URL`,
+et les ports 8000 et 8081 autorisés par le pare-feu (réseau privé). Sans identifiants, les boutons restent visibles en développement
 (un message explique quoi configurer) et disparaissent des versions publiées.
 
 ## Notifications push (FCM) : mise en place

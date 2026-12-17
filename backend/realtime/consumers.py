@@ -339,7 +339,7 @@ class AlertConsumer(BaseRealtimeConsumer):
     """Flux d'alertes d'urgence, ouvert à tout utilisateur authentifié.
 
     ws://host/ws/alerts/                 → flux national (alerts_global)
-    ws://host/ws/alerts/?region=thies    → flux régional uniquement
+    ws://host/ws/alerts/?region=dakar    → flux régional uniquement
     ws://host/ws/alerts/?hospital_id=5   → flux d'un hôpital (personnel)
     """
 

@@ -73,22 +73,8 @@ export interface Option<T extends string> {
   label: string
 }
 
-export const REGIONS: Option<RegionCode>[] = [
-  { value: 'dakar', label: 'Dakar' },
-  { value: 'thies', label: 'Thiès' },
-  { value: 'saint_louis', label: 'Saint-Louis' },
-  { value: 'kaolack', label: 'Kaolack' },
-  { value: 'ziguinchor', label: 'Ziguinchor' },
-  { value: 'tambacounda', label: 'Tambacounda' },
-  { value: 'louga', label: 'Louga' },
-  { value: 'fatick', label: 'Fatick' },
-  { value: 'kolda', label: 'Kolda' },
-  { value: 'matam', label: 'Matam' },
-  { value: 'kaffrine', label: 'Kaffrine' },
-  { value: 'kedougou', label: 'Kédougou' },
-  { value: 'sedhiou', label: 'Sédhiou' },
-  { value: 'diourbel', label: 'Diourbel' },
-]
+/** Périmètre de la plateforme : la région de Dakar uniquement. */
+export const REGIONS: Option<RegionCode>[] = [{ value: 'dakar', label: 'Dakar' }]
 
 export const BLOOD_GROUPS: BloodGroup[] = ['O-', 'O+', 'A-', 'A+', 'B-', 'B+', 'AB-', 'AB+']
 

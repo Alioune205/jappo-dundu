@@ -7,9 +7,8 @@ export type BloodGroup = 'A+' | 'A-' | 'B+' | 'B-' | 'AB+' | 'AB-' | 'O+' | 'O-'
 export type DonorGroup = BloodGroup | ''
 export type Urgency = 'critical' | 'urgent' | 'normal'
 export type ResponseStatus = 'accepted' | 'declined' | 'cancelled' | 'donated' | 'no_show'
-export type RegionCode =
-  | 'dakar' | 'thies' | 'saint_louis' | 'kaolack' | 'ziguinchor' | 'tambacounda' | 'louga'
-  | 'fatick' | 'kolda' | 'matam' | 'kaffrine' | 'kedougou' | 'sedhiou' | 'diourbel'
+/** Plateforme limitée à la région de Dakar (décision de l'équipe). */
+export type RegionCode = 'dakar'
 
 export interface Account {
   id: number

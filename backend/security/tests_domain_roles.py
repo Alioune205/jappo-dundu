@@ -278,6 +278,6 @@ class DomainAlertsTests(TransactionTestCase):
         # Lecture seule ne veut pas dire sourd : l'administrateur général reçoit tout.
         admin = await self.open(self.admin)
         for kind in ('bed', 'blood'):
-            await sync_to_async(broadcast_alert)(kind, {'event': kind}, region='thies')
+            await sync_to_async(broadcast_alert)(kind, {'event': kind}, region='dakar')
         self.assertEqual(sorted(await self.received(admin)), ['bed_alert', 'blood_alert'])
         await admin.disconnect()

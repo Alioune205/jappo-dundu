@@ -15,22 +15,11 @@ BLOOD_GROUPS = [
     ('O-', 'O Négatif'),
 ]
 
-# Les 14 régions administratives du Sénégal.
+# Périmètre de la plateforme : la région de Dakar uniquement (décision de
+# l'équipe). Le champ « région » est conservé dans les modèles pour pouvoir
+# rouvrir d'autres régions plus tard sans migration de schéma.
 REGIONS = [
     ('dakar', 'Dakar'),
-    ('thies', 'Thiès'),
-    ('saint_louis', 'Saint-Louis'),
-    ('kaolack', 'Kaolack'),
-    ('ziguinchor', 'Ziguinchor'),
-    ('tambacounda', 'Tambacounda'),
-    ('louga', 'Louga'),
-    ('fatick', 'Fatick'),
-    ('kolda', 'Kolda'),
-    ('matam', 'Matam'),
-    ('kaffrine', 'Kaffrine'),
-    ('kedougou', 'Kédougou'),
-    ('sedhiou', 'Sédhiou'),
-    ('diourbel', 'Diourbel'),
 ]
 
 BLOOD_GROUP_CODES = tuple(code for code, _ in BLOOD_GROUPS)
