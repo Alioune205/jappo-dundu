@@ -4,7 +4,7 @@ import { useTheme } from '@/theme'
 
 /**
  * Espace connecté : sans session, retour à la connexion ; compte créé par
- * Google, Facebook ou Apple sans téléphone ni région, passage par
+ * Google ou Apple sans téléphone ni région, passage par
  * « complete-profile » avant tout le reste.
  */
 export default function AppLayout() {

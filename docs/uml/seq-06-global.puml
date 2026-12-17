@@ -1,7 +1,6 @@
 @startuml seq-06-global
 !include _theme.iuml
 !include _seq.iuml
-title Séquence globale : fonctionnement de Jappo Dundu (requête, traitement, diffusion)
 autonumber
 
 actor "Utilisateur\n(web ou mobile)" as U

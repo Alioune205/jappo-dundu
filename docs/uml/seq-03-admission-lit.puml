@@ -1,7 +1,7 @@
 @startuml seq-03-admission-lit
 !include _theme.iuml
 !include _seq.iuml
-title Séquence : admission d'un patient et diffusion de la disponibilité des lits
+skinparam maxMessageSize 250
 autonumber
 
 actor "Gestionnaire\ndes lits" as GL

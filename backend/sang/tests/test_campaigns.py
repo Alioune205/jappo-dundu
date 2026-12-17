@@ -52,4 +52,4 @@ class CampaignTests(SangFixturesMixin, TestCase):
         again = api_client(manager).post('/api/sang/campaigns/', {'region': 'dakar', 'blood_group': 'O-'})
         self.assertEqual(again.data['notified_donors'], 0)  # déjà sollicité cette semaine
         other_region = api_client(manager).post('/api/sang/campaigns/', {'region': 'thies', 'blood_group': 'O-'})
-        self.assertEqual(other_region.status_code, 403)
+        self.assertEqual(other_region.status_code, 400)  # hors de Dakar : région refusée

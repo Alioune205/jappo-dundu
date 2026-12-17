@@ -57,13 +57,12 @@ export const BloodManagement: React.FC = () => {
     isRefetching,
     refetch,
   } = useQuery<BloodRequest[]>({
-    queryKey: [...QK.bloodRequests, filters.status, filters.bloodGroup, filters.urgency, filters.region],
+    queryKey: [...QK.bloodRequests, filters.status, filters.bloodGroup, filters.urgency],
     queryFn: async () => {
       return fetchAllPages<BloodRequest>('/api/sang/requests/', {
         status: filters.status || undefined,
         blood_group: filters.bloodGroup || undefined,
         urgency: filters.urgency || undefined,
-        region: filters.region || undefined,
       })
     },
   })

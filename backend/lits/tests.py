@@ -62,7 +62,8 @@ class CapacityReadTests(BedFixturesMixin, TestCase):
     def test_filters(self):
         client = api_client(self.admin)
         self.assertEqual(client.get(URL, {'category': 'emergency'}).data['count'], 2)
-        self.assertEqual(client.get(URL, {'region': 'thies'}).data['count'], 1)
+        self.assertEqual(client.get(URL, {'region': 'dakar'}).data['count'], 2)
+        self.assertEqual(client.get(URL, {'region': 'thies'}).status_code, 400)
         self.assertEqual(client.get(URL, {'facility': self.hospital.pk}).data['count'], 1)
         self.icu.occupied_beds = 2
         self.icu.save()
@@ -81,9 +82,9 @@ class CapacityReadTests(BedFixturesMixin, TestCase):
         self.assertEqual(rows[('dakar', 'emergency')]['available_beds'], 6)
         self.assertEqual(rows[('dakar', 'emergency')]['occupancy_rate'], 0.4)
         self.assertEqual(rows[('dakar', 'intensive_care')]['total_beds'], 2)
-        self.assertEqual(rows[('thies', 'emergency')]['region_display'], "Thiès")
-        filtered = api_client(self.admin).get(f'{URL}summary/', {'region': 'thies'}).data
-        self.assertEqual(len(filtered), 1)
+        self.assertEqual(rows[('dakar', 'emergency')]['region_display'], "Dakar")
+        filtered = api_client(self.admin).get(f'{URL}summary/', {'region': 'dakar'}).data
+        self.assertEqual({row['region'] for row in filtered}, {'dakar'})
 
 
 class CapacityWriteTests(BedFixturesMixin, TestCase):

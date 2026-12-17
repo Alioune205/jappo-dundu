@@ -7,7 +7,7 @@ Usage :
 
 Crée des citoyens donneurs réalistes : noms sénégalais, groupes sanguins
 dans des proportions proches de la population (O+ majoritaire, rhésus
-négatif rare), positions autour des villes (surtout Dakar et Thiès, où sont
+négatif rare), positions autour des villes (départements de la région de Dakar, où sont
 les établissements), historique de dons respectant les délais du CNTS. Une
 partie des donneurs est volontairement non éligible (indisponible, délai
 entre deux dons en cours, poids insuffisant) pour que les écrans le montrent.
@@ -59,14 +59,7 @@ CITIES = [
     ('dakar', 'Pikine', 14.7549, -17.3900, 4, 10),
     ('dakar', 'Guédiawaye', 14.7767, -17.3956, 3, 6),
     ('dakar', 'Rufisque', 14.7158, -17.2733, 4, 4),
-    ('thies', 'Thiès', 14.7910, -16.9359, 5, 12),
-    ('thies', 'Mbour', 14.4199, -16.9634, 4, 4),
-    ('diourbel', 'Touba', 14.8500, -15.8833, 5, 6),
-    ('saint_louis', 'Saint-Louis', 16.0326, -16.4818, 4, 5),
-    ('kaolack', 'Kaolack', 14.1520, -16.0726, 4, 5),
-    ('ziguinchor', 'Ziguinchor', 12.5681, -16.2719, 4, 4),
-    ('louga', 'Louga', 15.6173, -16.2240, 3, 2),
-    ('tambacounda', 'Tambacounda', 13.7707, -13.6673, 3, 2),
+    ('dakar', 'Keur Massar', 14.7830, -17.3110, 3, 4),
 ]
 
 MALE_FIRST_NAMES = [

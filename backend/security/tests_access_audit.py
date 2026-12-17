@@ -140,7 +140,8 @@ class BloodStockScopeTests(TestCase):
         self.assertFalse(BloodStockRecord.objects.exists())
 
     def test_client_cannot_relabel_the_region(self):
-        self.assertEqual(self.post_stock(self.blood_a, region='thies').status_code, 403)
+        # Hors de Dakar, la région est désormais refusée dès la validation (400).
+        self.assertEqual(self.post_stock(self.blood_a, region='thies').status_code, 400)
 
     def test_own_facility_is_used_by_default(self):
         response = self.post_stock(self.blood_a)
@@ -193,7 +194,7 @@ class RecoveryChannelChangeTests(TestCase):
 
     def test_first_phone_and_other_fields_stay_free(self):
         social = make_user('google-1', Role.DONOR)
-        response = api_client(social).patch(ME, {'phone_number': '770000098', 'region': 'thies'}, format='json')
+        response = api_client(social).patch(ME, {'phone_number': '770000098', 'region': 'dakar'}, format='json')
         self.assertEqual(response.status_code, 200)
         self.assertEqual(api_client(self.user).patch(ME, {'first_name': 'Awa'}, format='json').status_code, 200)
 

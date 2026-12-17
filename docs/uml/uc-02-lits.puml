@@ -1,6 +1,5 @@
 @startuml uc-02-lits
 !include _theme.iuml
-title Cas d'utilisation : Gestionnaire des lits (Jappo Lits)
 left to right direction
 actor "Gestionnaire\ndes lits" as GL
 rectangle "Jappo Lits" {

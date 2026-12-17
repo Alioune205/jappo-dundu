@@ -19,11 +19,11 @@ interface AuthContextValue {
   refreshProfile: () => Promise<void>
   /** Ouvre une session avec une paire de jetons déjà obtenue (réinitialisation du mot de passe). */
   signInWithTokens: (tokens: TokenPair) => Promise<void>
-  /** Connexion Google, Facebook ou Apple : jeton du fournisseur vérifié par le serveur. */
+  /** Connexion Google ou Apple : jeton du fournisseur vérifié par le serveur. */
   socialLogin: (provider: SocialProvider, payload: Record<string, string>) => Promise<SocialLoginResult>
 }
 
-export type SocialProvider = 'google' | 'facebook' | 'apple'
+export type SocialProvider = 'google' | 'apple'
 
 export interface SocialLoginResult {
   created: boolean

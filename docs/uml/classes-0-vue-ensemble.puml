@@ -1,0 +1,25 @@
+@startuml classes-0-vue-ensemble
+!include _theme.iuml
+' Vue d'ensemble : les 30 classes réparties en modules, et les dépendances entre modules.
+' Le détail (attributs, multiplicités) est dans classes-1 à classes-4 ; la source unique est classes.puml.
+skinparam defaultFontSize 15
+skinparam nodesep 40
+skinparam ranksep 55
+skinparam rectangle {
+  BorderColor #4A2E1B
+  RoundCorner 14
+  FontStyle normal
+}
+
+rectangle "**Comptes et établissements**\n----\nUser · UserProfile\nHealthFacility\nFacilityApplication" as C #FBF6EF
+rectangle "**Jappo Sang**\n----\nDonor · BloodRequest\nDonorResponse · DonorAlert\nDonation · BloodStock\nBloodSupplyOrder · BloodDrive\nDonorCampaign · Badge · DonorBadge" as S #FDF2F2
+rectangle "**Jappo Lits**\n----\nBedCapacity\nBedReservation" as L #F1F6FC
+rectangle "**Sécurité, temps réel, intégration**\n----\nAuditEvent · EmergencyAccess · TwoFactor\nCriticalAlert · PushDevice · Webhook\nHospitalApiKey · HospitalSyncLog\nSocialAccount · PasswordResetCode" as X #F4F4F4
+rectangle "**Prévision (apprentissage automatique)**\n----\nBloodStockRecord\nPredictionResult · MLModelMetadata" as P #F7F2FB
+
+S --> C : donneur = compte ;\ndemandes, dons et stocks\npar établissement
+L --> C : services d'un établissement
+X --> C : comptes et établissements\n(audit, clés d'API, alertes)
+P ..> C : centre de transfusion\n(nom et région,\nsans clé étrangère)
+P ..> S : lance une campagne de dons\nquand une pénurie est prévue
+@enduml

@@ -1,6 +1,5 @@
 @startuml uc-03-sang
 !include _theme.iuml
-title Cas d'utilisation : Gestionnaire du sang (Jappo Sang)
 left to right direction
 actor "Gestionnaire du sang\n(hôpital ou CNTS)" as GS
 rectangle "Jappo Sang" {

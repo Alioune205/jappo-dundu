@@ -47,7 +47,9 @@ class FacilityAPITests(TestCase):
 
     def test_filters(self):
         client = api_client(self.donor)
-        self.assertEqual(client.get(URL, {'region': 'thies'}).data['count'], 1)
+        self.assertEqual(client.get(URL, {'region': 'dakar'}).data['count'], 1)
+        # Plateforme limitée à Dakar : une autre région n'est plus un filtre valide.
+        self.assertEqual(client.get(URL, {'region': 'thies'}).status_code, 400)
         self.assertEqual(client.get(URL, {'facility_type': 'blood_bank'}).data['count'], 1)
         self.assertEqual(client.get(URL, {'search': 'chu'}).data['count'], 1)
         self.assertEqual(client.get(URL, {'region': 'lyon'}).status_code, 400)
@@ -88,7 +90,7 @@ class FacilityAPITests(TestCase):
                 self.assertEqual(response.status_code, 400)
                 self.assertIn(field, response.data)
 
-    def test_same_name_in_another_region_is_allowed(self):
+    def test_facility_outside_dakar_is_rejected(self):
         response = api_client(self.admin).post(
             URL,
             {
@@ -101,7 +103,8 @@ class FacilityAPITests(TestCase):
             },
             format='json',
         )
-        self.assertEqual(response.status_code, 201)
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('region', response.data)
 
     def test_non_admin_cannot_write(self):
         client = api_client(self.donor)

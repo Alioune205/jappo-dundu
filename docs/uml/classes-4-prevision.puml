@@ -1,0 +1,12 @@
+@startuml classes-4-prevision
+!include _theme.iuml
+!include _classes.iuml
+skinparam nodesep 20
+skinparam ranksep 40
+left to right direction
+
+package "Prévision (apprentissage automatique)" #F7F2FB {
+!includesub classes.puml!ML
+}
+!includesub classes.puml!REL_ML
+@enduml

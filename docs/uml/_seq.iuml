@@ -1,9 +1,14 @@
 ' Thème des diagrammes de séquence (complète _theme.iuml).
 skinparam sequenceMessageAlign left
-skinparam responseMessageBelowArrow true
-skinparam maxMessageSize 260
-skinparam ParticipantPadding 12
-skinparam BoxPadding 8
+skinparam responseMessageBelowArrow false
+' Participants affichés une seule fois, en haut : la hauteur sert aux messages.
+hide footbox
+' Police plus grande : les messages passent à la ligne à largeur fixe, le diagramme ne s'élargit pas.
+skinparam defaultFontSize 15
+skinparam maxMessageSize 175
+skinparam ParticipantPadding 4
+skinparam BoxPadding 4
+' Les longues séquences sont coupées en pages (newpage) : une page = une figure lisible.
 skinparam sequence {
   LifeLineBorderColor #8C6A45
   LifeLineBackgroundColor #F6EEE4

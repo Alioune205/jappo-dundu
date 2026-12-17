@@ -5,8 +5,8 @@ import { Alert } from '@/components/ui/Alert'
 import { Button } from '@/components/ui/Button'
 import { Input, Select } from '@/components/ui/Input'
 import { Modal } from '@/components/ui/Modal'
-import { DAKAR_CENTER, FACILITY_TYPES, REGIONS } from '@/lib/constants'
-import type { Facility, FacilityInput, FacilityType, RegionCode } from '@/types/api'
+import { DAKAR_CENTER, FACILITY_TYPES } from '@/lib/constants'
+import type { Facility, FacilityInput, FacilityType } from '@/types/api'
 import { QK } from '@/lib/queryKeys'
 
 const EMPTY_FACILITY: FacilityInput = {
@@ -70,13 +70,6 @@ const FacilityForm: React.FC<{ onDone: () => void }> = ({ onDone }) => {
           {FACILITY_TYPES.map((t) => (
             <option key={t.value} value={t.value}>
               {t.label}
-            </option>
-          ))}
-        </Select>
-        <Select label="Région" value={form.region} onChange={(e) => set({ region: e.target.value as RegionCode })}>
-          {REGIONS.map((r) => (
-            <option key={r.value} value={r.value}>
-              {r.label}
             </option>
           ))}
         </Select>

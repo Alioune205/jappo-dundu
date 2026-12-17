@@ -1,7 +1,7 @@
 @startuml seq-01-authentification
 !include _theme.iuml
 !include _seq.iuml
-title Séquence : authentification d'un utilisateur (JWT) et ouverture du temps réel
+skinparam maxMessageSize 250
 autonumber
 
 actor "Utilisateur" as U
@@ -29,6 +29,9 @@ else Identifiants valides
     U -> UI : Saisit le code TOTP
     UI -> API : POST /api/auth/token/ {username, password, otp}
   end
+end
+newpage
+== Identifiants valides (et code de double authentification s'il est exigé) ==
   API -> SEC : get_user_roles(compte)
   SEC -> DB : Groupes et indicateur is_staff
   API --> UI : 200 {access (30 min), refresh (7 j), user {rôle, rôles}}
@@ -39,5 +42,4 @@ else Identifiants valides
   WS -> WS : Valide et consomme le ticket ;\nabonne aux groupes du rôle et de la région
   WS --> UI : Connexion ouverte
   UI --> U : Tableau de bord du rôle
-end
 @enduml

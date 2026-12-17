@@ -36,7 +36,6 @@ export interface BloodFilterValues {
   status: string
   bloodGroup: string
   urgency: string
-  region: string
 }
 
-export const DEFAULT_BLOOD_FILTERS: BloodFilterValues = { status: 'open', bloodGroup: '', urgency: '', region: '' }
+export const DEFAULT_BLOOD_FILTERS: BloodFilterValues = { status: 'open', bloodGroup: '', urgency: '' }

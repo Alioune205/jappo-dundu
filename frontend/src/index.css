@@ -1323,31 +1323,6 @@
   );
 }
 
-/* Carte des régions : la teinte et le contour changent en douceur au survol. */
-.region-shape {
-  transition:
-    fill-opacity 200ms ease,
-    stroke-width 200ms ease;
-}
-
-/* Repère d'un point critique : une onde lente autour du point (rien si mouvement réduit). */
-@media (prefers-reduced-motion: no-preference) {
-  @keyframes map-ping {
-    0% {
-      r: 5;
-      opacity: 0.45;
-    }
-    80%,
-    100% {
-      r: 13;
-      opacity: 0;
-    }
-  }
-  .map-ping {
-    animation: map-ping 2.4s cubic-bezier(0.22, 1, 0.36, 1) infinite;
-  }
-}
-
 /* Bandeau d'accueil : encre opaque à gauche (texte), photo visible à droite. */
 .hero-banner {
   background-color: #0b1d4a;

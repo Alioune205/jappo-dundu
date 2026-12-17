@@ -127,9 +127,9 @@ class PredictionTests(TrainedModelTestCase):
         self.assertEqual(sum(run.risk_summary().values()), run.count)
 
     def test_filters(self):
-        run = BloodShortagePredictor().predict(region='thies', blood_group='O+', days_ahead=3)
-        self.assertEqual(run.count, 3)
-        self.assertTrue(all(p['region'] == 'thies' for p in run.predictions))
+        run = BloodShortagePredictor().predict(region='dakar', blood_group='O+', days_ahead=3)
+        self.assertEqual(run.count, 2 * 3)  # 2 centres × 3 jours
+        self.assertTrue(all(p['region'] == 'dakar' and p['blood_group'] == 'O+' for p in run.predictions))
 
     def test_invalid_horizon(self):
         for days in (0, 31):
@@ -147,15 +147,15 @@ class PredictionTests(TrainedModelTestCase):
         predictor.predict_and_save(days_ahead=7, notify=False)
         self.assertEqual(PredictionResult.objects.count(), TEST_SERIES * 7)
 
-    def test_scoped_run_keeps_other_regions(self):
+    def test_scoped_run_keeps_other_groups(self):
         predictor = BloodShortagePredictor()
         predictor.predict_and_save(days_ahead=5, notify=False)
-        thies_ids = set(PredictionResult.objects.filter(region='thies').values_list('id', flat=True))
+        others = set(PredictionResult.objects.exclude(blood_group='O+').values_list('id', flat=True))
 
-        predictor.predict_and_save(region='dakar', days_ahead=5, notify=False)
+        predictor.predict_and_save(blood_group='O+', days_ahead=5, notify=False)
         self.assertEqual(
-            set(PredictionResult.objects.filter(region='thies').values_list('id', flat=True)),
-            thies_ids,
+            set(PredictionResult.objects.exclude(blood_group='O+').values_list('id', flat=True)),
+            others,
         )
         self.assertEqual(PredictionResult.objects.count(), TEST_SERIES * 5)
 

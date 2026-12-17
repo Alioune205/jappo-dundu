@@ -15,8 +15,8 @@ from ml.services import registry
 from ml.services.data_generator import CENTER_CATALOG, BloodDataGenerator
 from ml.services.trainer import BloodShortageTrainer
 
-# Deux centres (CNTS à Dakar, Thiès) × 8 groupes = 16 séries : rapide et suffisant.
-TEST_CENTERS = (CENTER_CATALOG[0], next(center for center in CENTER_CATALOG if center[1] == 'thies'))
+# Deux centres (CNTS, Pikine) × 8 groupes = 16 séries : rapide et suffisant.
+TEST_CENTERS = (CENTER_CATALOG[0], next(center for center in CENTER_CATALOG if 'Pikine' in center[0]))
 TEST_SERIES = len(TEST_CENTERS) * 8
 
 
