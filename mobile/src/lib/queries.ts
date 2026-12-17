@@ -22,6 +22,7 @@ import type {
   ResponseStatus,
 } from '@/types/api'
 import { toDonationDrive, type ApiBloodDrive } from '@/features/donor/content'
+import { voiceStatus } from '@/features/assistant/voiceQuestion'
 import { api, ApiError } from './api'
 import { currentOrigin, moveOrigin, preciseCoords, subscribeOrigin, type Coords } from './location'
 
@@ -32,6 +33,7 @@ export const QK = {
   centers: ['centers'] as const,
   gamification: ['gamification'] as const,
   drives: ['drives'] as const,
+  voice: ['assistant-voice'] as const,
 }
 
 /** Le compte n'a pas encore de profil donneur (404 de /donors/me/). */
@@ -207,5 +209,15 @@ export function useNearbyCenters(origin: Coords | null, facilityType: FacilityTy
       }),
     enabled: origin !== null,
     staleTime: 5 * 60_000,
+  })
+}
+
+/** Micro de l'assistant : affiché seulement si le serveur peut transcrire (clé ElevenLabs présente). */
+export function useVoiceAssistant() {
+  return useQuery({
+    queryKey: QK.voice,
+    queryFn: voiceStatus,
+    staleTime: 10 * 60_000,
+    retry: false,
   })
 }

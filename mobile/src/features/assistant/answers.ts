@@ -1,8 +1,9 @@
 /**
- * Assistant vocal (étape 1) : quatre questions en images, réponses lues avec
- * les enregistrements wolof. Aucune réponse n'est inventée : chacune vient des
- * données de l'application (centre le plus proche, aptitude calculée par le
- * serveur, alertes) et de phrases enregistrées.
+ * Assistant vocal : quatre questions, posées en touchant une image ou de vive
+ * voix (micro, voir voiceQuestion.ts), réponses lues avec les enregistrements
+ * wolof. Aucune réponse n'est inventée : chacune vient des données de
+ * l'application (centre le plus proche, aptitude calculée par le serveur,
+ * alertes) et de phrases enregistrées.
  *
  * Une question n'apparaît que si sa voix est enregistrée (comme le bouton 🔊
  * des alertes) : un donneur qui ne lit pas n'a pas d'image muette.
@@ -25,6 +26,20 @@ export const QUESTIONS: readonly { id: Question; icon: IconName; label: string; 
   { id: 'alerts', icon: 'bell', label: 'Alertes', wolof: 'Ana alerte yi ?' },
 ]
 
+/**
+ * Phrases des messages fixes, écrites dans les bulles de l'assistant : mêmes
+ * mots que les enregistrements (voir assets/audio/wo/TEXTES_A_ENREGISTRER.md).
+ * L'accueil n'affiche que sa première phrase ; la voix donne le mode d'emploi.
+ */
+export const ASSISTANT_LINES = {
+  greeting: { wolof: 'Salaam aleekum ! Lan nga bëgg xam ?', french: 'Bonjour ! Que voulez-vous savoir ?' },
+  notUnderstood: {
+    wolof: 'Baal ma, dégguma la bu baax. Téyeel micro bi te waxaat, walla bësal benn ci image yi.',
+    french: 'Pardon, je ne vous ai pas bien compris. Maintenez le micro et répétez, ou touchez une des images.',
+  },
+  unavailable: { wolof: 'Léegi, mënuma dégg sa baat. Bësal benn ci image yi.' },
+} as const
+
 const has = (clips: Clips, key: keyof Clips) => clips[key] != null
 
 /** Une question est proposée quand sa réponse peut être dite. */
@@ -44,7 +59,17 @@ export function isAvailable(question: Question, clips: Clips = WOLOF_CLIPS) {
 
 export const availableQuestions = (clips: Clips = WOLOF_CLIPS) => QUESTIONS.filter((q) => isAvailable(q.id, clips))
 
-export const welcomeVoice = (clips: Clips = WOLOF_CLIPS) => playable([ASSISTANT_CLIP.welcome], [ASSISTANT_CLIP.welcome], clips)
+/** Accueil : celui qui présente le micro quand il est disponible et enregistré, sinon l'accueil des images. */
+export function welcomeVoice(clips: Clips = WOLOF_CLIPS, withMic = false) {
+  const key = withMic && has(clips, ASSISTANT_CLIP.welcomeMic) ? ASSISTANT_CLIP.welcomeMic : ASSISTANT_CLIP.welcome
+  return playable([key], [key], clips)
+}
+
+/** Micro : demande d'accord, question non comprise, service indisponible. */
+export const consentVoice = (clips: Clips = WOLOF_CLIPS) => playable([ASSISTANT_CLIP.consent], [ASSISTANT_CLIP.consent], clips)
+export const notUnderstoodVoice = (clips: Clips = WOLOF_CLIPS) =>
+  playable([ASSISTANT_CLIP.notUnderstood], [ASSISTANT_CLIP.notUnderstood], clips)
+export const unavailableVoice = (clips: Clips = WOLOF_CLIPS) => playable([ASSISTANT_CLIP.unavailable], [ASSISTANT_CLIP.unavailable], clips)
 
 /** « Le centre le plus proche est… » : nom enregistré de l'établissement, sinon null. */
 export function centerClip(name: string) {

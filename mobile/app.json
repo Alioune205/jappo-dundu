@@ -45,8 +45,8 @@
       [
         "expo-audio",
         {
-          "microphonePermission": false,
-          "recordAudioAndroid": false,
+          "microphonePermission": "Jappo Dundu utilise le micro pour comprendre les questions que vous posez à l’assistant vocal.",
+          "recordAudioAndroid": true,
           "enableBackgroundPlayback": false
         }
       ],

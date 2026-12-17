@@ -309,6 +309,8 @@ REST_FRAMEWORK = {
         'sih_sustained': config('THROTTLE_SIH_SUSTAINED_RATE', default='20000/hour'),
         # Questions à l'assistant IA : chaque appel est facturé par le fournisseur.
         'assistant': config('THROTTLE_ASSISTANT_RATE', default='60/hour'),
+        # Questions parlées de l'assistant du donneur (transcription facturée par ElevenLabs).
+        'assistant_voice': config('THROTTLE_ASSISTANT_VOICE_RATE', default='30/hour'),
     },
     # Nombre de reverse proxies de confiance devant l'application : sans
     # cette valeur, un X-Forwarded-For forgé contourne le throttling.
@@ -648,3 +650,16 @@ GEMINI_THINKING_LEVEL = config('GEMINI_THINKING_LEVEL', default='low')
 GROK_API_KEY = config('GROK_API_KEY', default='')
 GROK_MODEL = config('GROK_MODEL', default='grok-3-mini')
 ASSISTANT_TIMEOUT_SECONDS = config('ASSISTANT_TIMEOUT_SECONDS', default=30, cast=float)
+
+
+# =============================================================
+# ASSISTANT VOCAL DU DONNEUR (assistant/voice.py)
+# =============================================================
+# La question parlée (wolof ou français) est transcrite par ElevenLabs Scribe,
+# puis reconnue parmi les questions de l'application. Sans clé, le micro est
+# masqué et le donneur touche les images.
+ELEVENLABS_API_KEY = config('ELEVENLABS_API_KEY', default='')
+ELEVENLABS_STT_MODEL = config('ELEVENLABS_STT_MODEL', default='scribe_v2')
+# Langue imposée à la transcription (code ISO 639-3) ; vide = détection automatique.
+ELEVENLABS_STT_LANGUAGE = config('ELEVENLABS_STT_LANGUAGE', default='wol')
+ELEVENLABS_TIMEOUT_SECONDS = config('ELEVENLABS_TIMEOUT_SECONDS', default=20, cast=float)

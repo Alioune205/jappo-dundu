@@ -50,11 +50,13 @@ export const ELIGIBILITY_CLIPS = [
 export const EXPLANATION_CLIP = 'explication_don'
 
 /**
- * Assistant vocal : accueil, réponses et messages d'erreur. Le consentement,
- * « pas compris » et « indisponible » serviront au micro (étape 3).
+ * Assistant vocal : accueil, réponses et messages du micro (accord du
+ * donneur, « pas compris », « indisponible »). L'accueil « micro » remplace
+ * l'accueil simple quand le micro est disponible et que sa voix est enregistrée.
  */
 export const ASSISTANT_CLIP = {
   welcome: 'assistant_accueil',
+  welcomeMic: 'assistant_accueil_micro',
   consent: 'assistant_consentement',
   notUnderstood: 'assistant_pas_compris',
   unavailable: 'assistant_indisponible',

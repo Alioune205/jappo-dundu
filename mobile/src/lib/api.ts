@@ -6,7 +6,8 @@
  *   cours (le backend fait tourner le refresh token et révoque l'ancien :
  *   deux rafraîchissements parallèles déconnecteraient l'utilisateur) ;
  * - erreurs au format DRF ({"detail"} ou erreurs par champ) converties en
- *   ApiError lisible.
+ *   ApiError lisible ;
+ * - corps JSON, ou FormData pour envoyer un fichier (`api.upload`).
  */
 import { API_URL } from './config'
 import { session } from './session'
@@ -107,6 +108,9 @@ interface RequestOptions {
   auth?: boolean
 }
 
+/** Fichier à envoyer : le navigateur ou React Native écrit lui-même l'en-tête multipart. */
+const isForm = (body: unknown): body is FormData => typeof FormData !== 'undefined' && body instanceof FormData
+
 function buildUrl(path: string, query?: Query) {
   const params = Object.entries(query ?? {})
     .filter(([, v]) => v !== undefined && v !== null && v !== '')
@@ -117,7 +121,7 @@ function buildUrl(path: string, query?: Query) {
 export async function request<T>(path: string, options: RequestOptions = {}, retried = false): Promise<T> {
   const { method = 'GET', body, query, auth = true } = options
   const headers: Record<string, string> = { Accept: 'application/json' }
-  if (body !== undefined) headers['Content-Type'] = 'application/json'
+  if (body !== undefined && !isForm(body)) headers['Content-Type'] = 'application/json'
   const access = session.getAccess()
   if (auth && access) headers.Authorization = `Bearer ${access}`
 
@@ -126,7 +130,7 @@ export async function request<T>(path: string, options: RequestOptions = {}, ret
     response = await fetch(buildUrl(path, query), {
       method,
       headers,
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: body === undefined || isForm(body) ? body : JSON.stringify(body),
     })
   } catch {
     throw new ApiError(0, STATUS_MESSAGES[0])
@@ -157,4 +161,5 @@ export const api = {
   post: <T>(path: string, body: unknown = {}, auth = true) => request<T>(path, { method: 'POST', body, auth }),
   put: <T>(path: string, body: unknown) => request<T>(path, { method: 'PUT', body }),
   patch: <T>(path: string, body: unknown) => request<T>(path, { method: 'PATCH', body }),
+  upload: <T>(path: string, form: FormData) => request<T>(path, { method: 'POST', body: form }),
 }

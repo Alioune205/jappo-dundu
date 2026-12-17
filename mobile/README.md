@@ -58,16 +58,17 @@ Compte de démonstration (`seed_demo_data.py`) : `awa.ndiaye` / `Password123!`.
 
 ## Parcours
 
-1. **Splash → Onboarding** (premier lancement) : l'histoire d'un don en quatre
-   photos réelles (urgence, alerte, don, impact — crédits dans
-   `assets/onboarding/CREDITS.md`), avec zoom lent, parallaxe au balayage et
-   l'interface de l'application animée par-dessus (stock qui fond, notification,
-   « On vous attend », compteur de vies). Le logo du splash se pose dans la barre
-   du haut ; « Commencer » s'agrandit jusqu'à devenir l'écran d'inscription.
+1. **Splash → Onboarding** (premier lancement) : trois affiches, « L'APPEL »,
+   « LE DON » et « LE MERCI » (visuels de l'équipe, voir
+   `assets/onboarding/CREDITS.md`). La personne détourée passe devant le grand
+   titre. « Commencer » mène à l'inscription.
 2. **Auth** : connexion par **numéro de téléphone** (ou identifiant), par Google,
    Facebook ou Apple (iOS) ; **mot de passe oublié** par code SMS à 6 chiffres ;
-   inscription en une étape (`POST /api/users/register/`, l'identifiant technique
-   est le numéro), conditions et confidentialité expliquées en clair. Après une
+   inscription en trois étapes, au même style que la connexion : coordonnées,
+   groupe sanguin (« Je ne sais pas » accepté : le compte existe, mais aucune
+   demande n'arrive avant que le groupe soit renseigné), puis mot de passe
+   (`POST /api/users/register/`, l'identifiant technique est le numéro, région
+   Dakar), conditions et confidentialité expliquées en clair. Après une
    première connexion sociale, téléphone et région sont demandés (`/complete-profile`).
 3. **Profil donneur** (`/donor-setup`, étape 2 sur 2) : groupe sanguin, sexe, dates, disponibilité ;
    position et alertes push demandées en contexte. Obligatoire avant l'espace
@@ -116,12 +117,14 @@ pas de bouton, l'encadré d'aptitude en a un dès que sa phrase ou l'explication
 est enregistrée.
 
 Lecture : `expo-audio` (un seul lecteur, morceaux enchaînés, un message à la
-fois ; plugin configuré sans micro ni lecture en arrière-plan).
+fois ; plugin configuré avec le micro de l'assistant, sans lecture en
+arrière-plan).
 
-### Assistant vocal (étape 1 : sans micro)
+### Assistant vocal
 
 Un bouton rond en bas de l'accueil ouvre `/assistant` (« Laaj ma ci wolof ») :
-quatre questions en images, la réponse lue en wolof et l'action utile à l'écran.
+quatre questions, posées au micro (wolof ou français) ou en touchant une image ;
+la réponse est lue en wolof et l'action utile s'affiche.
 
 | Question | Données | Réponse lue | À l'écran |
 |---|---|---|---|
@@ -135,8 +138,31 @@ enregistrées seulement (`src/features/assistant/answers.ts`). Une question
 n'apparaît que si sa voix est enregistrée, et le bouton de l'accueil dès
 qu'une question est disponible. La réponse est relue seulement quand elle
 change (autre centre, nouvelle alerte), pas à chaque rafraîchissement.
-Étapes suivantes, à décider : test de reconnaissance du wolof parlé, puis
-micro et route serveur si le test est concluant.
+
+L'écran se lit comme une messagerie : la question du donneur dans une bulle
+sombre à droite, la réponse de l'assistant dans une bulle blanche à gauche
+(phrase en wolof, traduction, bouton 🔊 et barres de son pendant la lecture),
+puis les autres questions en petites images.
+
+Micro (`src/features/assistant/VoiceAsk.tsx`), fixé en bas de l'écran :
+
+- maintenir le bouton rouge enregistre, le relâcher envoie (un simple toucher
+  écoute jusqu'au toucher suivant ; arrêt automatique à 15 s, avec une jauge) ;
+- l'enregistrement part à `POST /api/assistant/voix/`, qui le fait transcrire
+  par ElevenLabs Scribe (wolof) puis reconnaît la question par mots-clés
+  (`backend/assistant/voice.py`) ; le serveur ne garde pas l'audio ;
+- au premier appui, le donneur donne son accord (sa voix part chez
+  ElevenLabs), puis le téléphone demande l'autorisation du micro ; l'accord
+  est oublié à la déconnexion ;
+- la phrase entendue s'affiche avec la question comprise ; question non
+  reconnue ou panne : message et voix « pas compris » ou « indisponible »,
+  les images restent là ;
+- le micro n'apparaît que si le serveur a une clé (`GET /api/assistant/voix/`
+  renvoie `enabled`) : `ELEVENLABS_API_KEY` dans `backend/.env`.
+
+L'autorisation du micro est déclarée dans `app.json` (plugin `expo-audio`) :
+Expo Go l'a déjà, mais un build installé (APK, build de développement) doit
+être refait pour l'obtenir.
 
 ## Mot de passe oublié
 

@@ -13,6 +13,7 @@ export const WOLOF_CLIPS: Partial<Record<ClipKey, AudioSource>> = {
   age_max: require('../../../assets/audio/wo/age_max.mp3'),
   age_min: require('../../../assets/audio/wo/age_min.mp3'),
   assistant_accueil: require('../../../assets/audio/wo/assistant_accueil.mp3'),
+  assistant_accueil_micro: require('../../../assets/audio/wo/assistant_accueil_micro.mp3'),
   assistant_aucune_alerte: require('../../../assets/audio/wo/assistant_aucune_alerte.mp3'),
   assistant_consentement: require('../../../assets/audio/wo/assistant_consentement.mp3'),
   assistant_indisponible: require('../../../assets/audio/wo/assistant_indisponible.mp3'),
