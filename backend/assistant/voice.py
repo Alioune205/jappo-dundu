@@ -32,6 +32,10 @@ STT_URL = 'https://api.elevenlabs.io/v1/speech-to-text'
 
 QUESTIONS = ('where', 'eligibility', 'prepare', 'alerts')
 
+# Langue choisie par le donneur dans l'application → code de langue de Scribe.
+# Le wolof reste la langue réglée (ELEVENLABS_STT_LANGUAGE).
+STT_LANGUAGES = {'fr': 'fra'}
+
 
 class TranscriptionUnavailable(Exception):
     """ElevenLabs n'a pas pu transcrire (clé absente ou refusée, service injoignable)."""
@@ -60,14 +64,19 @@ def _multipart(fields, file_field, filename, content_type, data):
     return b''.join(parts), f'multipart/form-data; boundary={boundary}'
 
 
-def transcribe(data, filename='question.m4a', content_type='audio/mp4'):
-    """Texte prononcé dans l'enregistrement (chaîne vide si rien n'est entendu)."""
+def transcribe(data, filename='question.m4a', content_type='audio/mp4', language=None):
+    """Texte prononcé dans l'enregistrement (chaîne vide si rien n'est entendu).
+
+    ``language`` : langue choisie dans l'application ('fr' : le donneur parle français) ;
+    sinon la langue réglée (le wolof).
+    """
     if not voice_enabled():
         raise TranscriptionUnavailable
     fields = {'model_id': settings.ELEVENLABS_STT_MODEL, 'tag_audio_events': 'false'}
-    if settings.ELEVENLABS_STT_LANGUAGE:
-        # Langue imposée (wolof) : sans elle, une question courte peut être prise pour du français.
-        fields['language_code'] = settings.ELEVENLABS_STT_LANGUAGE
+    code = STT_LANGUAGES.get(language) or settings.ELEVENLABS_STT_LANGUAGE
+    if code:
+        # Langue imposée : sans elle, une question courte en wolof peut être prise pour du français.
+        fields['language_code'] = code
     body, multipart_type = _multipart(fields, 'file', filename, content_type, data)
     request = urllib.request.Request(
         STT_URL,

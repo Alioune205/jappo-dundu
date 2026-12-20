@@ -1,20 +1,26 @@
 import {
   answeredTurn,
+  canRetry,
   conversationLanguage,
   exchanges,
   failedTurn,
   pendingTurn,
+  pendingVoiceTurn,
   replyVoice,
   spoken,
   tappedTurn,
+  TYPED_CAPTION,
   voiceAsked,
 } from '@/features/assistant/conversation'
+import { FRENCH_LINES } from '@/features/assistant/answers'
 import {
   askByText,
   contextFields,
   forgetMemory,
+  getAssistantLanguage,
   getMemory,
   MAX_EXCHANGES,
+  setAssistantLanguage,
   setMemoryActive,
   type VoiceAnswer,
 } from '@/features/assistant/voiceQuestion'
@@ -50,6 +56,67 @@ describe('échanges de la conversation', () => {
     const turn = tappedTurn(1, 'where')
     expect(turn).toMatchObject({ status: 'done', card: 'where', recorded: true, reply: null })
     expect(turn.asked).toEqual({ question: 'Où donner ? (Fan laa mën joxe ?)', text: 'Où donner ?', caption: 'Fan laa mën joxe ?', voice: false })
+  })
+
+  it('image touchée en français : une phrase écrite et la même carte, aucun enregistrement wolof', () => {
+    const turn = tappedTurn(1, 'prepare', 'fr')
+    expect(turn).toMatchObject({ status: 'done', card: 'prepare', recorded: false })
+    expect(turn.reply).toEqual({ langue: 'fr', wolof: '', francais: FRENCH_LINES.answers.prepare, audio: null, clip: null })
+    expect(replyVoice(turn.reply)).toEqual([])
+    expect(conversationLanguage([turn])).toBe('fr')
+  })
+
+  it('question parlée : la note vocale du donneur reste dans sa bulle', () => {
+    const recording = { uri: 'file:///cache/recording-1.m4a', durationMs: 3200 }
+    expect(voiceAsked('Fan laa mën joxe ?', recording)).toEqual({
+      question: 'Fan laa mën joxe ?',
+      text: '« Fan laa mën joxe ? »',
+      caption: 'Message vocal',
+      voice: true,
+      audio: recording,
+    })
+    // Rien entendu, mais la note existe : la bulle la garde, sans texte ; elle ne part pas dans l'historique.
+    const silent = voiceAsked('  ', recording)
+    expect(silent).toMatchObject({ question: '', text: '', audio: recording })
+    expect(exchanges([answeredTurn(1, answer({ reponse: HOURS }), ALL, silent)])).toEqual([])
+  })
+
+  it('question écrite : légende « Message écrit », suggestion touchée : « Suggestion »', () => {
+    expect(pendingTurn(1, 'Puis-je donner ?', true).asked).toEqual({
+      question: 'Puis-je donner ?',
+      text: 'Puis-je donner ?',
+      caption: TYPED_CAPTION,
+      voice: false,
+    })
+    expect(pendingTurn(2, 'Et demain ?').asked?.caption).toBe('Suggestion')
+  })
+
+  it('chaque échange garde la langue choisie au moment de la question', () => {
+    expect(tappedTurn(1, 'where').language).toBe('wo')
+    expect(tappedTurn(2, 'where', 'fr').language).toBe('fr')
+    expect(pendingTurn(3, 'Où donner ?', true, 'fr').language).toBe('fr')
+    expect(answeredTurn(4, answer({ transcript: 'Salaam' }), ALL, null, 'fr')).toMatchObject({ status: 'missed', language: 'fr' })
+    expect(failedTurn(5, null, 'Hors ligne', 'fr').language).toBe('fr')
+    expect(failedTurn(6, null, 'Hors ligne').language).toBe('wo')
+  })
+
+  it('note vocale envoyée : la bulle du donneur, en attente de la réponse', () => {
+    const recording = { uri: 'file:///cache/recording-2.m4a', durationMs: 2100 }
+    expect(pendingVoiceTurn(7, recording, 'fr')).toMatchObject({
+      status: 'pending',
+      language: 'fr',
+      asked: { question: '', text: '', voice: true, audio: recording },
+    })
+  })
+
+  it('« Réessayer » : seulement une panne dont la question peut repartir', () => {
+    const recording = { uri: 'file:///cache/recording-3.m4a', durationMs: 1800 }
+    expect(canRetry(failedTurn(1, voiceAsked(null, recording), 'Hors ligne'))).toBe(true)
+    expect(canRetry(failedTurn(2, pendingTurn(2, 'Et demain ?', true).asked, 'Hors ligne'))).toBe(true)
+    // Micro en panne avant l'envoi : rien à renvoyer.
+    expect(canRetry(failedTurn(3, null, 'Le micro ne répond pas.'))).toBe(false)
+    // Une réponse arrivée, même « pas comprise », ne se réessaie pas.
+    expect(canRetry(answeredTurn(4, answer({ transcript: 'Salaam' }), ALL, voiceAsked('Salaam', recording)))).toBe(false)
   })
 
   it('réponse de l’IA : texte, carte et suggestions', () => {
@@ -152,6 +219,23 @@ describe('envoi de la question', () => {
       latitude: 14.69,
       longitude: -17.45,
     })
+  })
+
+  it('français choisi : la langue part avec la question parlée ou écrite', async () => {
+    expect(contextFields({ historique: [], position: null, langue: 'fr' })).toEqual({ langue: 'fr' })
+    const fetchMock = jest.fn(async () => ({ ok: true, status: 200, text: async () => JSON.stringify(answer({ reponse: HOURS })) }))
+    globalThis.fetch = fetchMock as unknown as typeof fetch
+    await askByText('Où donner ?', { historique: [], position: null, langue: 'fr' })
+    const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit]
+    expect(JSON.parse(init.body as string)).toEqual({ texte: 'Où donner ?', historique: [], langue: 'fr' })
+  })
+
+  it('la langue choisie est gardée sur le téléphone (wolof par défaut)', async () => {
+    expect(await getAssistantLanguage()).toBe('wo')
+    await setAssistantLanguage('fr')
+    expect(await getAssistantLanguage()).toBe('fr')
+    await setAssistantLanguage('wo')
+    expect(await getAssistantLanguage()).toBe('wo')
   })
 })
 

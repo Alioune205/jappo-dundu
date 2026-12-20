@@ -44,10 +44,16 @@ const PATHS = {
   mic: 'M9 6.5a3 3 0 0 1 6 0v5a3 3 0 0 1-6 0zM5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3M9 21h6',
   chat: 'M5 5h14a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-8l-5 3.5V16H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zM8.5 9.5h7M8.5 12.5h4.5',
   glass: 'M7 4h10l-1.4 15.1a1 1 0 0 1-1 .9H9.4a1 1 0 0 1-1-.9zM7.6 10h8.8',
+  play: 'M8 5.5v13l10-6.5z',
+  grid: 'M4.5 4.5h6v6h-6zM13.5 4.5h6v6h-6zM4.5 13.5h6v6h-6zM13.5 13.5h6v6h-6z',
+  send: 'M20.5 3.5l-10 10M20.5 3.5l-6.5 17-3.5-7-7-3.5z',
   settings: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z',
 } as const
 
 export type IconName = keyof typeof PATHS
+
+/** Pictogrammes pleins (le triangle de lecture, comme dans les messageries). */
+const FILLED: ReadonlySet<IconName> = new Set(['play'])
 
 interface IconProps {
   name: IconName
@@ -62,7 +68,7 @@ export function Icon({ name, size = 22, color = 'fg', strokeWidth = 1.8 }: IconP
   const common = { stroke, strokeWidth, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const, fill: 'none' }
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24">
-      <Path d={PATHS[name]} {...common} />
+      <Path d={PATHS[name]} {...common} fill={FILLED.has(name) ? stroke : 'none'} />
       {name === 'clock' && <Circle cx={12} cy={12} r={8.5} {...common} />}
       {name === 'user' && <Circle cx={12} cy={8.5} r={3.5} {...common} />}
       {name === 'pin' && <Circle cx={12} cy={10} r={2.3} {...common} />}

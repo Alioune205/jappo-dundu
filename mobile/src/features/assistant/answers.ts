@@ -1,9 +1,10 @@
 /**
  * Assistant vocal : quatre questions, posées en touchant une image ou de vive
  * voix (micro, voir voiceQuestion.ts), réponses lues avec les enregistrements
- * wolof. Aucune réponse n'est inventée : chacune vient des données de
- * l'application (centre le plus proche, aptitude calculée par le serveur,
- * alertes) et de phrases enregistrées.
+ * wolof (écrites en français si le donneur a choisi le français). Aucune
+ * réponse n'est inventée : chacune vient des données de l'application (centre
+ * le plus proche, aptitude calculée par le serveur, alertes) et de phrases
+ * enregistrées.
  *
  * Une question n'apparaît que si sa voix est enregistrée (comme le bouton 🔊
  * des alertes) : un donneur qui ne lit pas n'a pas d'image muette.
@@ -38,6 +39,24 @@ export const ASSISTANT_LINES = {
     french: 'Pardon, je ne vous ai pas bien compris. Maintenez le micro et répétez, ou touchez une des images.',
   },
   unavailable: { wolof: 'Léegi, mënuma dégg sa baat. Bësal benn ci image yi.' },
+} as const
+
+/**
+ * Le donneur a choisi le français : l'assistant écrit en français (aucun
+ * enregistrement wolof n'est lu). Réponses des images : mêmes phrases que le
+ * serveur (BASE_FRENCH dans backend/assistant/donor_assistant.py), la carte
+ * donne le détail.
+ */
+export const FRENCH_LINES = {
+  greeting: { text: 'Bonjour ! Que voulez-vous savoir ?', hint: 'Parlez au micro, écrivez votre question ou touchez une image.' },
+  notUnderstood: 'Pardon, je ne vous ai pas bien compris. Reformulez votre question, ou touchez une image.',
+  nothingHeard: 'Je n’ai rien entendu. Maintenez le micro et parlez, ou écrivez votre question.',
+  answers: {
+    where: 'Voici le centre le plus proche de vous.',
+    eligibility: 'Voici où vous en êtes pour le don.',
+    prepare: 'Voici comment vous préparer au don.',
+    alerts: 'Voici les alertes près de vous.',
+  } satisfies Record<Question, string>,
 } as const
 
 const has = (clips: Clips, key: keyof Clips) => clips[key] != null

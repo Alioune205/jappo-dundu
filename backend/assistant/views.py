@@ -8,8 +8,9 @@ web répond alors avec son assistant local.
 
 GET/POST /api/assistant/voix/ — assistant vocal du donneur (application
 mobile) : question parlée en wolof ou en français (transcrite par ElevenLabs),
-ou suggestion touchée ; l'IA répond avec les données du donneur, dans sa
-langue (voir donor_assistant.py), sinon la question est reconnue par
+écrite, ou suggestion touchée ; l'IA répond avec les données du donneur, dans
+sa langue (voir donor_assistant.py ; « langue » = 'fr' : le donneur a choisi
+le français dans l'application), sinon la question est reconnue par
 mots-clés parmi les quatre questions de l'application (voice.py). Les questions
 fréquentes (faq.py) reçoivent aussitôt leur réponse enregistrée, sans l'IA.
 
@@ -107,7 +108,13 @@ class DonorQuestionSerializer(serializers.Serializer):
         required=False, help_text="Question parlée (m4a, webm, mp3, wav, ogg…). Sinon : texte."
     )
     texte = serializers.CharField(
-        required=False, max_length=MAX_QUESTION_CHARS, help_text="Question écrite (suggestion touchée)."
+        required=False, max_length=MAX_QUESTION_CHARS, help_text="Question écrite (tapée ou suggestion touchée)."
+    )
+    langue = serializers.ChoiceField(
+        choices=['wo', 'fr'],
+        required=False,
+        help_text="Langue choisie dans l'application. 'fr' : le micro écoute en français et la réponse est en "
+        "français. Sinon : micro en wolof, réponse dans la langue de la question.",
     )
     historique = serializers.JSONField(
         required=False,
@@ -221,6 +228,7 @@ class VoiceQuestionView(APIView):
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
         donor = current_donor(request.user)
+        language = data.get('langue')
         transcript = None
         if 'audio' in data:
             if not voice_enabled():
@@ -233,6 +241,7 @@ class VoiceQuestionView(APIView):
                     audio.read(),
                     filename=_safe_filename(audio.name),
                     content_type=(audio.content_type or 'application/octet-stream').split(';')[0],
+                    language=language,
                 )
             except TranscriptionUnavailable:
                 return Response({'detail': VOICE_UNAVAILABLE}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
@@ -252,6 +261,7 @@ class VoiceQuestionView(APIView):
                 point=point,
                 position=position,
                 memories=memory.remembered(request.user),
+                language=language,
             )
             proposed = answer.pop('a_retenir')
         answer['retenu'] = memory.remember(request.user, proposed) if proposed else []

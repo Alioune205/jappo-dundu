@@ -1,6 +1,6 @@
 /**
- * Question à l'assistant, parlée (micro) ou écrite (suggestion touchée).
- * L'enregistrement part au serveur, qui le fait transcrire par ElevenLabs ;
+ * Question à l'assistant, parlée (micro) ou écrite (tapée au clavier, ou
+ * suggestion touchée). L'enregistrement part au serveur, qui le fait transcrire par ElevenLabs ;
  * l'IA du serveur (Gemini) répond ensuite avec les données du donneur, dans
  * sa langue, et propose des questions de suivi (backend/assistant/
  * donor_assistant.py). Les quatre questions de base posées en wolof gardent
@@ -11,6 +11,10 @@
  * La conversation reste sur le téléphone : ses derniers échanges sont joints
  * à chaque question (« et demain ? »), le serveur ne les garde pas.
  *
+ * Langue choisie par le donneur (wolof par défaut, gardée sur l'appareil) :
+ * en français, le serveur transcrit la voix en français et répond toujours en
+ * français ; en wolof, l'IA répond dans la langue de la question.
+ *
  * L'accord du donneur est demandé une fois (sa voix et sa question quittent
  * le téléphone) et gardé sur l'appareil jusqu'à la déconnexion.
  *
@@ -20,6 +24,9 @@ import AsyncStorage from '@react-native-async-storage/async-storage'
 import { Platform } from 'react-native'
 import { api } from '@/lib/api'
 import type { Question } from './answers'
+
+/** Langue de l'assistant choisie par le donneur. */
+export type Language = 'wo' | 'fr'
 
 /** Question proposée après une réponse, en français et en wolof. */
 export interface Suggestion {
@@ -62,10 +69,12 @@ export interface Exchange {
   reponse: string
 }
 
-/** Ce qui accompagne une question : la conversation et la position du téléphone. */
+/** Ce qui accompagne une question : la conversation, la position du téléphone et la langue choisie. */
 export interface AskContext {
   historique: readonly Exchange[]
   position: { latitude: number; longitude: number } | null
+  /** Absente : comme le wolof (l'IA répond dans la langue de la question). */
+  langue?: Language
 }
 
 export interface AssistantStatus {
@@ -80,6 +89,7 @@ export interface AssistantStatus {
 export const VOICE_PATH = '/api/assistant/voix/'
 /** « v2 » : l'accord couvre aussi l'envoi de la question à l'IA (l'ancien ne couvrait que la voix). */
 const CONSENT_KEY = 'jappo.assistant.voiceConsent.v2'
+const LANGUAGE_KEY = 'jappo.assistant.langue'
 /** Échanges joints à une question : assez pour suivre la conversation, sans l'alourdir. */
 export const MAX_EXCHANGES = 6
 
@@ -142,6 +152,7 @@ export function contextFields(context?: AskContext): Record<string, string> {
     fields.latitude = String(context.position.latitude)
     fields.longitude = String(context.position.longitude)
   }
+  if (context.langue) fields.langue = context.langue
   return fields
 }
 
@@ -149,13 +160,23 @@ export async function askByVoice(uri: string, context?: AskContext): Promise<Voi
   return api.upload<VoiceAnswer>(VOICE_PATH, await voiceForm(uri, Platform.OS, context))
 }
 
-/** Question écrite : une suggestion touchée par le donneur. */
+/** Question écrite : tapée au clavier, ou suggestion touchée par le donneur. */
 export function askByText(texte: string, context: AskContext): Promise<VoiceAnswer> {
   return api.post<VoiceAnswer>(VOICE_PATH, {
     texte,
     historique: context.historique.slice(-MAX_EXCHANGES),
     ...(context.position ?? {}),
+    ...(context.langue ? { langue: context.langue } : {}),
   })
+}
+
+/** Langue gardée sur l'appareil (wolof tant que le donneur n'a rien choisi). */
+export async function getAssistantLanguage(): Promise<Language> {
+  return (await AsyncStorage.getItem(LANGUAGE_KEY).catch(() => null)) === 'fr' ? 'fr' : 'wo'
+}
+
+export async function setAssistantLanguage(language: Language) {
+  await AsyncStorage.setItem(LANGUAGE_KEY, language).catch(() => undefined)
 }
 
 export async function hasVoiceConsent() {

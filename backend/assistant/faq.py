@@ -361,13 +361,22 @@ def follow_ups(card):
     return [question for key, question in FOLLOW_UPS.items() if key != card][:2]
 
 
-def frequent_reply(entry):
-    """Réponse prête pour l'API : le texte enregistré, son MP3 dans l'application, des questions de base."""
+def frequent_reply(entry, language=None):
+    """Réponse prête pour l'API : le texte enregistré, son MP3 dans l'application, des questions de base.
+
+    ``language`` 'fr' (le donneur a choisi le français) : le texte français, dit par la voix générée.
+    """
+    french = language == 'fr'
     return {
         'carte': entry.carte,
         'centre': None,
         'enregistree': False,
-        'reponse': {'langue': 'wo', 'wolof': entry.wolof, 'francais': entry.francais, 'clip': entry.clip},
+        'reponse': {
+            'langue': 'fr' if french else 'wo',
+            'wolof': entry.wolof,
+            'francais': entry.francais,
+            'clip': None if french else entry.clip,
+        },
         'suggestions': follow_ups(entry.carte),
         'source': 'frequente',
         'a_retenir': [],
