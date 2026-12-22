@@ -10,7 +10,8 @@ Chacun n'y trouve que ce qu'il consulte déjà sur le site : l'administrateur
 général voit tout ; les gestionnaires de lits, les lits de tout le réseau ; les
 gestionnaires du sang, leur établissement (CNTS : sa région). Une rubrique hors
 périmètre est absente, et non vide : le modèle ne la prend pas pour un zéro.
-Les totaux sont calculés ici : un modèle de langage additionne mal.
+Les totaux et les classements sont calculés ici : un modèle de langage additionne
+et compare mal.
 """
 
 from collections import Counter, defaultdict
@@ -53,7 +54,11 @@ def network_snapshot(user):
         return entry
 
     entries = [describe(facility) for facility in facilities]
-    return {'totaux': _totals(entries, see_beds, bool(blood_ids)), 'etablissements': entries}
+    return {
+        'totaux': _totals(entries, see_beds, bool(blood_ids)),
+        'classements': _rankings(entries, see_beds, bool(blood_ids)),
+        'etablissements': entries,
+    }
 
 
 BED_COUNTS = ('lits_total', 'lits_occupes', 'lits_reserves', 'lits_libres')
@@ -61,6 +66,37 @@ BED_COUNTS = ('lits_total', 'lits_occupes', 'lits_reserves', 'lits_libres')
 
 def _bed_total(services):
     return {count: sum(service[count] for service in services) for count in BED_COUNTS}
+
+
+def _ranked(values):
+    """{nom: valeur}, de la plus grande à la plus petite."""
+    return dict(sorted(values.items(), key=lambda item: (-item[1], item[0])))
+
+
+def _rankings(entries, see_beds, see_blood):
+    """Établissements comparés entre eux, toujours du plus grand au plus petit."""
+    rankings = {}
+    if see_beds:
+        with_beds = [entry for entry in entries if entry['total_lits']['lits_total']]
+        rankings['lits_libres'] = _ranked({e['nom']: e['total_lits']['lits_libres'] for e in with_beds})
+        rankings['taux_d_occupation_en_pourcent'] = _ranked(
+            {e['nom']: round(100 * e['total_lits']['lits_occupes'] / e['total_lits']['lits_total']) for e in with_beds}
+        )
+        by_service = defaultdict(dict)
+        for entry in with_beds:
+            for service in entry['services']:
+                by_service[service['service']][entry['nom']] = service['lits_libres']
+        rankings['lits_libres_par_service'] = {name: _ranked(free) for name, free in by_service.items()}
+    if see_blood:
+        stock = defaultdict(lambda: defaultdict(dict))
+        for entry in entries:
+            for line in entry.get('stock_de_sang', []):
+                for group, units in line['poches_disponibles'].items():
+                    stock[line['produit']][group][entry['nom']] = units
+        rankings['stock_de_sang_par_groupe'] = {
+            product: {group: _ranked(units) for group, units in groups.items()} for product, groups in stock.items()
+        }
+    return rankings
 
 
 def _totals(entries, see_beds, see_blood):

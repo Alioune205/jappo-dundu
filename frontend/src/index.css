@@ -853,6 +853,69 @@
     0 0 0 1px var(--line-strong);
 }
 
+/* Fil de la conversation, calé en bas ; le défilement est tenu par JappoAIAssistant. */
+.ai-thread {
+  overscroll-behavior: contain;
+  overflow-anchor: none;
+}
+.ai-tool {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  height: 2rem;
+  padding: 0 0.625rem;
+  border-radius: 999px;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--muted);
+  cursor: pointer;
+  transition:
+    background-color 150ms,
+    color 150ms;
+}
+.ai-tool:hover {
+  background-color: var(--sunken);
+  color: var(--fg);
+}
+.ai-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 999px;
+  color: var(--muted);
+  cursor: pointer;
+  transition:
+    background-color 150ms,
+    color 150ms;
+}
+.ai-icon:hover {
+  background-color: var(--sunken);
+  color: var(--fg);
+}
+.ai-icon:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+/* Attente : trois ondes qui se croisent, estompées aux bords. */
+.ai-wave {
+  overflow: hidden;
+  mask-image: linear-gradient(90deg, transparent, #000 22%, #000 78%, transparent);
+}
+.ai-wave path {
+  stroke: var(--fg);
+  transform-origin: 0 20px;
+}
+.ai-wave path:nth-child(2) {
+  stroke: var(--critical);
+  opacity: 0.75;
+}
+.ai-wave path:nth-child(3) {
+  stroke: var(--muted);
+  opacity: 0.6;
+}
+
 /* Scène de l'emblème : réticule en filets, fondu vers les bords. */
 .ai-stage-line-x,
 .ai-stage-line-y {
@@ -1040,9 +1103,30 @@
     animation: rise 380ms var(--ease-out-expo) both;
     animation-delay: calc(120ms + var(--i, 0) * 45ms);
   }
-  .ai-source-step {
-    animation: rise 300ms var(--ease-out-expo) both;
-    animation-delay: calc(var(--i, 0) * 90ms);
+  @keyframes ai-wave-flow {
+    to {
+      translate: -60px 0;
+    }
+  }
+  @keyframes ai-wave-swell {
+    from {
+      scale: 1 0.35;
+    }
+    to {
+      scale: 1 0.95;
+    }
+  }
+  .ai-wave path {
+    animation:
+      ai-wave-flow 1.1s linear infinite,
+      ai-wave-swell 0.9s ease-in-out infinite alternate;
+  }
+  .ai-wave path:nth-child(2) {
+    animation-duration: 1.7s, 1.3s;
+    animation-direction: reverse, alternate;
+  }
+  .ai-wave path:nth-child(3) {
+    animation-duration: 0.8s, 0.7s;
   }
 }
 

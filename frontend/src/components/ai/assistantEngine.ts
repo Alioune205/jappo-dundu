@@ -25,8 +25,9 @@ import type {
 /**
  * `future` : question sur un domaine hors du périmètre actuel (les ambulances,
  * prévues en perspective). L'assistant le dit au lieu d'inventer une réponse.
+ * `chat` : salutation ou merci, sans rien demander ; aucun chiffre en retour.
  */
-export type Intent = 'beds' | 'blood' | 'future' | 'general'
+export type Intent = 'beds' | 'blood' | 'future' | 'general' | 'chat'
 export type SourceKey = 'beds' | 'blood' | 'predictions'
 
 export const SOURCE_LABEL: Record<SourceKey, string> = {
@@ -70,6 +71,8 @@ export interface AssistantAnswer {
   translation?: string
   /** Adresse du MP3 de la réponse (voix du serveur). */
   audio?: string
+  /** Questions à proposer ensuite. */
+  suggestions?: string[]
   /** Modèle de langage qui a rédigé le texte (Gemini, Grok) ; absent : calcul local. */
   model?: string
 }
@@ -81,13 +84,23 @@ export const normalize = (text: string) =>
     .normalize('NFD')
     .replace(/[̀-ͯ]/g, '')
 
-const PATTERNS: [Exclude<Intent, 'general'>, RegExp][] = [
+/** Politesses et petits mots, retirés un à un : s'il ne reste rien, ce n'est pas une question. */
+const COURTESY =
+  /\b(a?s*a?sala+m\w*|m?a*l[aeiy]+k(u|ou|oo)m|bonjour|bonsoir|salut|coucou|hello|merci|beaucoup|jere ?jef|jaa?jef|naka|nanga|na|nga|def|ca va|bien|comment allez vous|au revoir|a bientot|ba beneen|bonne (journee|soiree|nuit)|jappo|euh)\b/g
+
+export function isCourtesy(question: string): boolean {
+  const q = normalize(question).replace(/[^a-z0-9]+/g, ' ').trim()
+  return q !== '' && q.replace(COURTESY, '').trim() === ''
+}
+
+const PATTERNS: [Exclude<Intent, 'general' | 'chat'>, RegExp][] = [
   ['future', /\b(ambulances?|ambulanciers?|samu|flotte|vehicules?|regulation)\b/],
   ['blood', /\b(sang|sanguins?|penuries?|poches?|donneurs?|dons?|stocks?|cnts|transfusions?)\b/],
   ['beds', /\b(lits?|rea|reanimation|services?|occupation|hospitali\w*|capacites?|hopitaux|hopital)\b/],
 ]
 
 export function detectIntent(question: string): Intent {
+  if (isCourtesy(question)) return 'chat'
   const q = normalize(question)
   for (const [intent, pattern] of PATTERNS) if (pattern.test(q)) return intent
   return 'general'
@@ -100,7 +113,7 @@ export function sourcesFor(intent: Intent, access: Access): SourceKey[] {
       ? ['beds']
       : intent === 'blood'
         ? ['blood', 'predictions']
-        : intent === 'future'
+        : intent === 'future' || intent === 'chat'
           ? []
           : ['beds', 'blood', 'predictions']
   return wanted.filter((key) => (key === 'beds' ? access.beds : access.blood))
@@ -114,14 +127,12 @@ interface Context {
 }
 
 /**
- * Lit chaque source dans le cache, ou la demande à l'API. `onDone` est
- * appelé à chaque source consultée (trace affichée pendant la recherche).
+ * Lit chaque source dans le cache, ou la demande à l'API.
  */
 export async function gatherContext(
   keys: SourceKey[],
   client: QueryClient,
-  facility: FacilitySummary | null | undefined,
-  onDone: (key: SourceKey) => void
+  facility: FacilitySummary | null | undefined
 ): Promise<Context> {
   const ctx: Context = { bedRows: [], bloodRequests: [], criticalForecasts: 0, updatedAt: {} }
   const cached = <T>(key: readonly unknown[]) => {
@@ -145,8 +156,10 @@ export async function gatherContext(
       const summary =
         cached<BedSummaryRow[]>(QK.bedsSummary) ??
         ({ data: (await api.get<BedSummaryRow[]>('/api/lits/capacities/summary/')) ?? [], at: Date.now() } as const)
+      // La région ne se dit que s'il y en a plusieurs.
+      const several = new Set(summary.data.map((r) => r.region_display)).size > 1
       ctx.bedRows = summary.data.map((r) => ({
-        label: `${r.category_display}${r.region_display ? ` (${r.region_display})` : ''}`,
+        label: `${r.category_display}${several && r.region_display ? ` (${r.region_display})` : ''}`,
         total: r.total_beds,
         occupied: r.occupied_beds,
         available: r.available_beds,
@@ -186,13 +199,12 @@ export async function gatherContext(
         // Source injoignable : la réponse le dira, sans estimation.
         ctx.updatedAt[key] = null
       }
-      onDone(key)
     })
   )
   return ctx
 }
 
-const DOMAIN_NAME: Record<Exclude<Intent, 'general' | 'future'>, string> = {
+const DOMAIN_NAME: Record<Exclude<Intent, 'general' | 'future' | 'chat'>, string> = {
   beds: 'les lits hospitaliers',
   blood: 'le sang',
 }
@@ -202,6 +214,14 @@ export function buildAnswer(intent: Intent, keys: SourceKey[], ctx: Context): As
   const sources: AnswerSource[] = keys.map((key) => ({ key, label: SOURCE_LABEL[key], updatedAt: ctx.updatedAt[key] ?? null }))
   const missing = sources.filter((s) => s.updatedAt === null).map((s) => s.label)
   const notice = missing.length ? `Données indisponibles pour le moment : ${missing.join(', ')}.` : undefined
+
+  if (intent === 'chat') {
+    return {
+      summary: 'Bonjour. En quoi puis-je vous aider ?',
+      wolof: 'Maa ngi fi. Lan laa la mëna jàppale ?',
+      sources: [],
+    }
+  }
 
   if (intent === 'future') {
     return {
@@ -293,7 +313,7 @@ export function buildAnswer(intent: Intent, keys: SourceKey[], ctx: Context): As
             headers: ['Groupe', 'Établissement', 'Besoin'],
             rows: openReqs
               .slice(0, 5)
-              .map((r) => [r.blood_group.replace('-', '−'), r.facility?.name || 'Établissement', `${r.units_remaining} poche(s) · ${r.urgency_display}`]),
+              .map((r) => [r.blood_group.replace('-', '−'), r.facility?.name || 'Établissement', `${r.units_remaining} poche${r.units_remaining > 1 ? 's' : ''} · ${r.urgency_display.replace(/ \(.*\)$/, '')}`]),
           }
         : undefined,
       bullets: criticalReqs.length
@@ -336,25 +356,4 @@ export function buildAnswer(intent: Intent, keys: SourceKey[], ctx: Context): As
     sources,
     notice,
   }
-}
-
-/**
- * Consulte les sources puis calcule la réponse. La trace de consultation
- * reste affichée au moins `minDurationMs` : assez pour être lue, jamais assez
- * pour gêner.
- */
-export async function consult(
-  intent: Intent,
-  keys: SourceKey[],
-  client: QueryClient,
-  facility: FacilitySummary | null | undefined,
-  onDone: (key: SourceKey) => void,
-  minDurationMs: number
-): Promise<{ answer: AssistantAnswer; answeredAt: number }> {
-  const started = Date.now()
-  const ctx = await gatherContext(keys, client, facility, onDone)
-  const answer = buildAnswer(intent, keys, ctx)
-  const elapsed = Date.now() - started
-  if (elapsed < minDurationMs) await new Promise((resolve) => setTimeout(resolve, minDurationMs - elapsed))
-  return { answer, answeredAt: Date.now() }
 }

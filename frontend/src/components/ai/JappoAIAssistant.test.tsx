@@ -44,7 +44,7 @@ describe('JappoAIAssistant', () => {
     renderWithProviders(<JappoAIAssistant isOpen={true} onClose={onClose} />)
 
     expect(screen.getByRole('dialog', { name: /Jappo IA/i })).toBeInTheDocument()
-    const bedPrompt = await screen.findByRole('button', { name: /Lits & services hospitaliers en tension/i }, { timeout: 2000 })
+    const bedPrompt = await screen.findByRole('button', { name: /Combien de lits sont libres/i }, { timeout: 2000 })
     expect(screen.getByText(/Bonjour Moussa/i)).toBeInTheDocument()
 
     fireEvent.click(bedPrompt)
@@ -66,6 +66,7 @@ describe('JappoAIAssistant', () => {
     renderWithProviders(<JappoAIAssistant isOpen={true} onClose={() => {}} />)
     await ask('Ñaata lal ñoo libre ?')
     expect(await screen.findByText(/Léegi, am na 7 lit yu libre ci 20/i, {}, { timeout: 3000 })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Voir en français' }))
     expect(screen.getByText(/7 lits libres sur 20/i)).toBeInTheDocument()
   })
 
@@ -83,12 +84,50 @@ describe('JappoAIAssistant', () => {
     renderWithProviders(<JappoAIAssistant isOpen={true} onClose={() => {}} />)
     await ask('Ban hôpital moo gëna fees ?')
     expect(await screen.findByText('Fann moo gëna fees.', {}, { timeout: 3000 })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Voir en français' }))
     expect(screen.getByText('Fann est le plus plein.')).toBeInTheDocument()
+    // Le modèle n'a demandé aucun tableau : la phrase suffit.
+    expect(screen.queryByText('Lits libres')).not.toBeInTheDocument()
     // Question écrite : la voix ne part que si on la demande.
     expect(play).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole('button', { name: 'Écouter' }))
     expect(play).toHaveBeenCalledTimes(1)
     expect(screen.getByRole('button', { name: 'Arrêter' })).toBeInTheDocument()
+  })
+
+  it('répond à une salutation sans donner de chiffres', async () => {
+    renderWithProviders(<JappoAIAssistant isOpen={true} onClose={() => {}} />)
+    await ask('Salam aleykoum')
+    expect(await screen.findByText(/En quoi puis-je vous aider|Lan laa la mëna jàppale/, {}, { timeout: 3000 })).toBeInTheDocument()
+    expect(screen.queryByText('Lits libres')).not.toBeInTheDocument()
+    expect(screen.queryByText(/Données lues/)).not.toBeInTheDocument()
+  })
+
+  it('montre le tableau choisi par le modèle et propose la suite', async () => {
+    api.post.mockResolvedValue({ answer: 'Il y a **7** lits libres.', provider: 'gemini', display: 'lits', suggestions: ['Et en réanimation ?'] })
+    renderWithProviders(<JappoAIAssistant isOpen={true} onClose={() => {}} />)
+    await ask('Combien de lits ?')
+    expect(await screen.findByText('Lits libres', {}, { timeout: 3000 })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Et en réanimation ?' }))
+    expect(api.post).toHaveBeenLastCalledWith('/api/assistant/ask/', {
+      question: 'Et en réanimation ?',
+      history: [
+        { role: 'user', content: 'Combien de lits ?' },
+        { role: 'assistant', content: 'Il y a **7** lits libres.' },
+      ],
+    })
+  })
+
+  it('montre l’attente à la place de la réponse, même si les données du site tardent', async () => {
+    let answer: (value: unknown) => void = () => {}
+    api.post.mockReturnValue(new Promise((resolve) => (answer = resolve)))
+    api.get.mockReturnValue(new Promise(() => {}))
+    renderWithProviders(<JappoAIAssistant isOpen={true} onClose={() => {}} />)
+    await ask('Ñaata lit ñoo libre ci Fann ?')
+    expect(screen.getByText('Je réfléchis…')).toBeInTheDocument()
+    answer({ answer: 'Ci Fann, am na 17 lit yu libre.', provider: 'gemini', display: null })
+    expect(await screen.findByText('Ci Fann, am na 17 lit yu libre.')).toBeInTheDocument()
+    expect(screen.queryByText('Je réfléchis…')).not.toBeInTheDocument()
   })
 
   it('n’affiche pas de micro quand le serveur ne sait pas transcrire', async () => {
@@ -98,8 +137,8 @@ describe('JappoAIAssistant', () => {
   })
 
   it.each([
-    ['bed_manager', 'Combien de lits libres ?', 'Qui a besoin de sang ?'],
-    ['blood_manager', 'Qui a besoin de sang ?', 'Combien de lits libres ?'],
+    ['bed_manager', 'Combien de lits sont libres ?', 'Qui a besoin de sang ?'],
+    ['blood_manager', 'Qui a besoin de sang ?', 'Combien de lits sont libres ?'],
   ])('donne le micro et l’IA au rôle %s, avec les suggestions de son domaine', async (role, shown, hidden) => {
     auth.roles = [role]
     vi.stubGlobal('MediaRecorder', class {})

@@ -25,6 +25,7 @@ import re
 from pathlib import Path
 
 from asgiref.sync import sync_to_async
+from django.conf import settings
 from django.core.handlers.asgi import ASGIRequest
 from django.http import FileResponse, StreamingHttpResponse
 from django.urls import reverse
@@ -42,11 +43,12 @@ from sang.views import current_donor
 from security.permissions import role_permission
 from security.roles import WEB_ROLES, Domain, Role, can_view, is_supervisor
 
-from . import memory, speech
+from . import connexions, memory, speech
 from .donor_assistant import ai_enabled, locate, reply
-from .providers import AssistantUnavailable, ask
+from .politesses import courtesy, without_repeats
+from .providers import DISPLAYS, GEMINI_URL, AssistantUnavailable, ask
 from .snapshot import network_snapshot
-from .voice import QUESTIONS, TranscriptionUnavailable, transcribe, voice_enabled
+from .voice import QUESTIONS, STT_URL, TranscriptionUnavailable, transcribe, voice_enabled
 
 
 class TurnSerializer(serializers.Serializer):
@@ -75,6 +77,9 @@ class QuestionSerializer(serializers.Serializer):
         max_length=MAX_ADMIN_QUESTION_CHARS, trim_whitespace=True, required=False, help_text="Question écrite."
     )
     audio = serializers.FileField(required=False, help_text="Question parlée (webm, m4a, ogg…). Sinon : question.")
+    transcribe_only = serializers.BooleanField(
+        default=False, help_text="Mettre l'enregistrement en texte sans y répondre (le site montre d'abord la question)."
+    )
     # Derniers échanges de la conversation, pour les questions de suivi (« et à Fann ? »).
     history = TurnSerializer(many=True, required=False, max_length=8)
 
@@ -85,7 +90,7 @@ class QuestionSerializer(serializers.Serializer):
                 history = json.loads(data['history'])
             except ValueError:
                 raise serializers.ValidationError({'history': ["Liste JSON attendue."]}) from None
-            data = {key: data[key] for key in ('question', 'audio') if key in data} | {'history': history}
+            data = {key: data[key] for key in ('question', 'audio', 'transcribe_only') if key in data} | {'history': history}
         return super().to_internal_value(data)
 
     def validate(self, attrs):
@@ -119,6 +124,11 @@ class AskAssistantView(APIView):
         ),
     )
     def get(self, request):
+        # Le panneau s'ouvre : les connexions seront prêtes pour la première question.
+        if settings.GEMINI_API_KEY:
+            connexions.warm(GEMINI_URL)
+        if voice_enabled():
+            connexions.warm(STT_URL)
         return Response({'ia': ai_enabled(), 'micro': voice_enabled(), 'voix': speech.speech_enabled()})
 
     @extend_schema(
@@ -136,6 +146,12 @@ class AskAssistantView(APIView):
                     'language': serializers.ChoiceField(choices=['fr', 'wo'], allow_null=True),
                     'translation': serializers.CharField(
                         allow_null=True, help_text="Traduction française d'une réponse en wolof."
+                    ),
+                    'display': serializers.ChoiceField(
+                        choices=DISPLAYS, allow_null=True, help_text="Tableau à montrer sous la réponse."
+                    ),
+                    'suggestions': serializers.ListField(
+                        child=serializers.CharField(), help_text="Questions à proposer ensuite, dans la même langue."
                     ),
                     'transcript': serializers.CharField(allow_null=True, help_text="Question parlée, mise en texte."),
                     'audio': serializers.CharField(
@@ -155,20 +171,25 @@ class AskAssistantView(APIView):
             transcript, refusal = _heard(data['audio'])
             if refusal is not None:
                 return refusal
+            transcript = without_repeats(transcript)
         question = (transcript if transcript is not None else data['question'])[:MAX_ADMIN_QUESTION_CHARS]
         without_answer = {
             'answer': None,
             'provider': None,
             'language': None,
             'translation': None,
+            'display': None,
+            'suggestions': [],
             'transcript': transcript,
             'audio': None,
         }
-        if not question.strip():
-            # Rien entendu : le site le dit, sans appeler l'IA.
+        if not question.strip() or (transcript is not None and data['transcribe_only']):
+            # Rien entendu, ou transcription seule : pas d'appel à l'IA.
             return Response(without_answer)
         try:
-            answer, provider = ask(
+            # Une politesse a sa réponse toute prête : immédiate, et sans chiffres.
+            polite = courtesy(question)
+            answer, provider = (polite, None) if polite else ask(
                 question,
                 network_snapshot(request.user),
                 history=data.get('history', []),
@@ -193,6 +214,8 @@ class AskAssistantView(APIView):
                 'provider': provider,
                 'language': answer['langue'],
                 'translation': answer['francais'] or None,
+                'display': answer['affichage'],
+                'suggestions': [s for s in answer['suggestions'] if s.lower() != question.strip().lower()],
                 'transcript': transcript,
                 # Chemin relatif : le site le lit sur sa propre origine (proxy de Vite, Caddy).
                 'audio': reverse('assistant-voice-audio', args=[key]) if key else None,

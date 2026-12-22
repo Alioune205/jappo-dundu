@@ -308,7 +308,7 @@ REST_FRAMEWORK = {
         'sih_burst': config('THROTTLE_SIH_BURST_RATE', default='20/second'),
         'sih_sustained': config('THROTTLE_SIH_SUSTAINED_RATE', default='20000/hour'),
         # Questions à l'assistant IA : chaque appel est facturé par le fournisseur.
-        'assistant': config('THROTTLE_ASSISTANT_RATE', default='60/hour'),
+        'assistant': config('THROTTLE_ASSISTANT_RATE', default='120/hour'),
         # Questions à l'assistant du donneur (transcription ElevenLabs et réponse IA facturées).
         'assistant_voice': config('THROTTLE_ASSISTANT_VOICE_RATE', default='30/hour'),
     },
@@ -650,6 +650,11 @@ GEMINI_THINKING_LEVEL = config('GEMINI_THINKING_LEVEL', default='low')
 GROK_API_KEY = config('GROK_API_KEY', default='')
 GROK_MODEL = config('GROK_MODEL', default='grok-3-mini')
 ASSISTANT_TIMEOUT_SECONDS = config('ASSISTANT_TIMEOUT_SECONDS', default=30, cast=float)
+# Jappo IA du site : du plus rapide au plus lent (« modèle » ou « modèle:réflexion »), avant GEMINI_MODEL.
+# Le premier revient en troisième : une question bloquée chez Google passe souvent du second coup.
+ASSISTANT_SITE_GEMINI_MODELS = config(
+    'ASSISTANT_SITE_GEMINI_MODELS', default='gemini-3.1-flash-lite:minimal,gemini-flash-lite-latest:minimal,gemini-3.1-flash-lite:minimal'
+)
 # Assistant vocal du donneur : il parle, donc modèles rapides (« lite », ~2 s), essayés
 # dans l'ordre (« modèle » ou « modèle:réflexion »), chacun avec un délai court, puis Grok.
 ASSISTANT_DONOR_GEMINI_MODELS = config(

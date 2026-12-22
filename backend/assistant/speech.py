@@ -32,6 +32,7 @@ import json
 import logging
 import os
 import re
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -42,12 +43,17 @@ from pathlib import Path
 from django.conf import settings
 from django.utils.crypto import salted_hmac
 
+from . import connexions
+from .nombres import spoken
+
 logger = logging.getLogger('jappo_dundu.assistant')
 
 TTS_URL = 'https://api.elevenlabs.io/v1/text-to-speech/{voice_id}'
 AUDIO_ID = re.compile(r'^[0-9a-f]{64}$')
 # Morceaux relayés au téléphone : 4 Ko, un quart de seconde de voix.
 CHUNK_BYTES = 4096
+PRUNE_EVERY_SECONDS = 3600
+_next_prune = 0.0
 
 
 class SpeechUnavailable(Exception):
@@ -80,14 +86,14 @@ def audio_id(text, language):
 
 def prepare(text, language):
     """Identifiant de la voix de ``text`` (dit en ``language`` : 'wo' ou 'fr'), ou None sans voix."""
-    text = (text or '').strip()
+    text = spoken((text or '').strip(), language)
     if not speech_enabled() or not text:
         return None
     key = audio_id(text, language)
     folder = _cache_dir()
     try:
         folder.mkdir(parents=True, exist_ok=True)
-        _prune(folder)
+        _prune_later(folder)
         if not (folder / f'{key}.mp3').exists():
             (folder / f'{key}.json').write_text(json.dumps({'text': text, 'language': language}), encoding='utf-8')
     except OSError as error:
@@ -154,7 +160,7 @@ def audio(key):
     stack = contextlib.ExitStack()
     try:
         response = stack.enter_context(
-            urllib.request.urlopen(_request(*job, stream=True), timeout=settings.ELEVENLABS_TIMEOUT_SECONDS)
+            connexions.urlopen(_request(*job, stream=True), timeout=settings.ELEVENLABS_TIMEOUT_SECONDS)
         )
         first = response.read1(CHUNK_BYTES)
     except urllib.error.HTTPError as error:
@@ -242,7 +248,7 @@ def synthesize(text, language):
     if not speech_enabled():
         raise SpeechUnavailable
     try:
-        with urllib.request.urlopen(_request(text, language), timeout=settings.ELEVENLABS_TIMEOUT_SECONDS) as response:
+        with connexions.urlopen(_request(text, language), timeout=settings.ELEVENLABS_TIMEOUT_SECONDS) as response:
             data = response.read()
     except urllib.error.HTTPError as error:
         # 401 : clé refusée ; 404 : voix inconnue ; 422 : modèle ou langue refusés ; 429 : quota.
@@ -254,6 +260,15 @@ def synthesize(text, language):
     if not data:
         raise SpeechUnavailable
     return data
+
+
+def _prune_later(folder):
+    """Ménage en arrière-plan, une fois par heure : la réponse ne l'attend pas."""
+    global _next_prune
+    if time.monotonic() < _next_prune:
+        return
+    _next_prune = time.monotonic() + PRUNE_EVERY_SECONDS
+    threading.Thread(target=_prune, args=(folder,), daemon=True).start()
 
 
 def _prune(folder):

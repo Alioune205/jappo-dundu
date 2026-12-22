@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { detectIntent } from './assistantEngine'
 import { answerNetworkQuestion } from './networkAnswers'
-import { WOLOF_PROMPTS, isWolof, withFrenchHints } from './wolof'
+import { STARTERS, isWolof, withFrenchHints } from './wolof'
 
 describe('questions en wolof', () => {
   it('reconnaît le wolof, même mêlé de français', () => {
-    for (const { wo } of WOLOF_PROMPTS) expect(isWolof(wo), wo).toBe(true)
+    for (const { wo } of STARTERS) expect(isWolof(wo), wo).toBe(true)
     for (const q of ['Ban hôpital moo gëna fees ?', 'Fann nag, naka la ?', 'Am na lit ci réanimation ?']) {
       expect(isWolof(q), q).toBe(true)
     }

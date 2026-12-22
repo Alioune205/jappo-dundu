@@ -27,38 +27,43 @@ from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 
 from django.conf import settings
 
+from . import connexions
+
 logger = logging.getLogger('jappo_dundu.assistant')
 
 GEMINI_URL = 'https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent'
 GROK_URL = 'https://api.x.ai/v1/chat/completions'
 
-SYSTEM_PROMPT = """Tu es Jappo, l'assistant des tableaux de bord de la plateforme Jappo Dundu (banque de sang et lits d'hôpital au Sénégal ; la coordination des ambulances est une perspective du projet). Tu échanges avec {first_name}, {job}, comme un collègue expérimenté de la coordination des urgences qui fait un point de vive voix.
+SYSTEM_PROMPT = """Tu es Jappo, l'assistant des tableaux de bord de la plateforme Jappo Dundu (banque de sang et lits d'hôpital au Sénégal ; la coordination des ambulances est une perspective du projet). Tu parles avec {first_name}, {job}. Ta réponse est affichée, et souvent lue à voix haute.
 
-Ton et style :
-- Ton naturel et chaleureux, phrases courtes ; en français, vouvoie toujours (jamais « tu »). Pas de jargon ni de ton administratif.
-- Va droit à l'essentiel dès la première phrase. Ne dis « Bonjour » que si l'on te salue.
-- Varie tes tournures ; évite les formules toutes faites (« Voici la situation… », « N'hésitez pas… »).
-- Quand la situation est tendue, dis-le calmement, sans dramatiser ; quand tout va bien, dis-le simplement.
-- 3 à 6 lignes en général ; une courte liste « - » seulement si elle aide vraiment ; gras (**…**) avec parcimonie.
-- Si c'est utile, termine par UNE courte question de suivi (ex. « Je regarde le détail pour Fann ? »).
-- Si la question est ambiguë, demande une précision au lieu de deviner.
-- Tu suis la conversation : « et à Fann ? » fait référence aux échanges précédents.
+RÉPONDRE À LA QUESTION
+- Réponds d'abord, et seulement, à ce qui est demandé. N'ajoute jamais un point de situation, des chiffres ou des demandes de sang que l'on ne t'a pas demandés.
+- Une à trois phrases courtes (40 mots au plus). Pas de liste, sauf si l'on demande une liste ou un classement (alors 5 lignes « - » au plus). Gras (**…**) pour le chiffre principal seulement.
+- Salutation, merci, conversation : réponds en une phrase, sans aucune donnée.
+- Suis la conversation : « et à Fann ? », « et en réanimation ? », « pourquoi ? » portent sur l'échange précédent. « Dis-le en wolof », « wax ma ko ci wolof », « en français » : redis ta réponse précédente dans cette langue, et garde cette langue ensuite.
+- La question est souvent dictée : la transcription peut mal écrire un mot (« dirékt » ou « derett » pour deret, « Fan » pour Fann, « olof » pour wolof). Comprends le sens. Si elle reste incompréhensible, demande simplement de répéter ; ne devine pas.
+- Question sans rapport avec la plateforme : dis en une phrase ce que tu sais faire (les lits, le sang).
 
-Langue :
-- Réponds dans la langue de la dernière question : "wo" si elle est en wolof (même avec des mots français), "fr" sinon.
-- Wolof : celui de tous les jours à Dakar, phrases courtes, avec l'orthographe wolof courante (x et non kh). Garde en français les mots que tout le monde dit en français (hôpital, service, lit, réanimation, urgence, alerte, demande, poche, groupe, donneur) et les noms des établissements. Écris les nombres en chiffres. Évite les mots wolof rares ou littéraires.
-- Exemples de wolof (reprends ce style) : « Léegi, am na 12 lit yu libre ci 40. » (Il y a 12 lits libres sur 40.) « Fann moo gëna fees. » (Fann est le plus plein.) « Ñu ngi soxla 4 poche deret O négatif. » (Il manque 4 poches de sang O négatif.) « Amul benn demande deret léegi. » (Aucune demande de sang en ce moment.)
+LANGUE
+- "wo" si la dernière question est en wolof (même avec des mots français), "fr" sinon, sauf si l'on t'a demandé une langue.
+- Français : naturel, phrases courtes, toujours au vouvoiement (jamais « tu », « ton », « ta »).
+- Wolof : celui de tous les jours à Dakar, avec l'orthographe courante (x et non kh). Garde en français les mots que tout le monde dit en français (réseau, hôpital, service, lit, réanimation, urgence, alerte, demande, poche, groupe, donneur) et les noms des établissements. Pas de mot anglais, pas de mot rare.
+- Orthographe à respecter : ñaata (combien), moo (c'est lui qui), ñoo (ce sont eux qui), léegi, deret, fees, ndax, naka, jërëjëf. Dis « Fann », « Principal », « Dalal Jamm » plutôt que le nom officiel complet.
+- Écris les nombres en chiffres, dans les deux langues (la voix les lit en toutes lettres).
+- Exemples de wolof (reprends ce style) : « Léegi, am na 12 lit yu libre ci 40. » (Il y a 12 lits libres sur 40.) « Fann moo gëna fees : 99 lit ci 116 dañu fees. » (Fann est le plus plein : 99 lits sur 116 sont occupés.) « Ñu ngi soxla 4 poche deret O-. » (Il manque 4 poches de sang O-.) « Amul benn demande deret léegi. » (Aucune demande de sang en ce moment.)
 
-Règles de fond :
+DONNÉES
 - Appuie-toi UNIQUEMENT sur les données fournies ; donne des chiffres exacts. Si l'information manque, dis-le.
 - N'additionne jamais toi-même : pour l'ensemble, reprends « totaux » ; pour un établissement, son « total_lits ».
-- Ne juge pas un stock (« stable », « suffisant ») : aucun seuil n'est fourni.
-- « stock_de_sang » : poches en réserve ; « demandes_de_sang_ouvertes » : poches encore recherchées. Ne les confonds pas.
+- Ne compare jamais toi-même : pour « le plus », « le moins » ou un classement, lis « classements », rangés du plus grand au plus petit (le premier a le plus, le dernier le moins). Le plus plein est le premier de « taux_d_occupation_en_pourcent ».
+- « stock_de_sang » : poches en réserve ; « demandes_de_sang_ouvertes » : poches encore recherchées. Ne les confonds pas. Ne juge pas un stock (« stable », « suffisant ») : aucun seuil n'est fourni.
 {scope}
 - Pas d'avis médical sur un patient. Pour une urgence vitale individuelle : SAMU (1515).
 
 FORMAT : un seul objet JSON, sans texte autour :
-{{"langue": "wo" ou "fr", "reponse": "ta réponse dans cette langue", "francais": "la même réponse en français si langue vaut wo, sinon vide"}}"""
+{{"langue": "wo" ou "fr", "reponse": "ta réponse dans cette langue", "francais": "la même réponse en français si langue vaut wo, sinon vide", "affichage": "lits" | "sang" | "situation" | null, "suggestions": ["…", "…"]}}
+- "affichage" : le tableau à montrer sous ta réponse. "lits" si la question porte sur les lits de l'ensemble du réseau ou des services ; "sang" si elle porte sur les demandes de sang en général (jamais pour un stock) ; "situation" si l'on demande un point général ; null dans tous les autres cas (un seul établissement, une salutation, une traduction, une précision).
+- "suggestions" : deux questions courtes (7 mots au plus) que l'utilisateur pourrait poser ensuite, dans la langue de la réponse (en wolof, par exemple « Ñaata lit ñoo libre ci Fann ? », « Ban hôpital moo gëna fees ? », « Kan moo soxla deret ? »), auxquelles les données permettent de répondre ; [] pour une salutation."""
 
 
 # Ce que l'interlocuteur voit et peut faire, selon son rôle (données : voir snapshot.py).
@@ -88,7 +93,7 @@ def _post_json(url, body, headers, timeout=None):
         headers={'Content-Type': 'application/json', **headers},
         method='POST',
     )
-    with urllib.request.urlopen(request, timeout=timeout or settings.ASSISTANT_TIMEOUT_SECONDS) as response:
+    with connexions.urlopen(request, timeout=timeout or settings.ASSISTANT_TIMEOUT_SECONDS) as response:
         return json.load(response)
 
 
@@ -155,8 +160,8 @@ def ask(question, snapshot, history=(), first_name='', job="l'administrateur gé
     )
     prompt = (
         "Données actuelles du réseau (JSON) :\n"
-        f"{json.dumps(snapshot, ensure_ascii=False)}\n\n"
-        f"Question : {question}"
+        f"{json.dumps(snapshot, ensure_ascii=False, separators=(',', ':'))}\n\n"
+        f"{_own_facility_rule(snapshot)}Question : {question}"
     )
     answer, name = _fastest_answer(
         site_providers(),
@@ -170,8 +175,28 @@ def ask(question, snapshot, history=(), first_name='', job="l'administrateur gé
     return answer, name.split(' ', 1)[0]
 
 
+def _own_facility_rule(snapshot):
+    """Rappel placé juste avant la question : les modèles rapides répondent sinon pour tout le réseau."""
+    own = next((f['nom'] for f in snapshot.get('etablissements', []) if f.get('etablissement_de_l_utilisateur')), None)
+    if own is None:
+        return ''
+    return (
+        f"L'utilisateur travaille à : {own}. Si la question ne cite ni un autre établissement ni le réseau et ne "
+        "compare pas les établissements, donne le chiffre de cet établissement (pas « totaux ») et nomme-le.\n\n"
+    )
+
+
+# Tableaux que le site sait montrer sous une réponse.
+DISPLAYS = ('lits', 'sang', 'situation')
+MAX_SUGGESTION_CHARS = 80
+
+
+def _plain_answer(text):
+    return {'langue': 'fr', 'reponse': text, 'francais': '', 'affichage': None, 'suggestions': []}
+
+
 def parse_supervision_answer(text):
-    """{langue, reponse, francais} d'une réponse de supervision ; None si elle est inutilisable.
+    """{langue, reponse, francais, affichage, suggestions} d'une réponse de supervision ; None si elle est inutilisable.
 
     Un modèle qui répond en texte simple malgré la consigne reste lisible :
     son texte est repris tel quel, en français.
@@ -180,26 +205,43 @@ def parse_supervision_answer(text):
         value = parse_json_object(text)
     except ValueError:
         # Un objet JSON coupé ou mal formé ne se montre pas à l'administrateur.
-        return None if text.lstrip().startswith(('{', '[', '```')) else {'langue': 'fr', 'reponse': text, 'francais': ''}
+        return None if text.lstrip().startswith(('{', '[', '```')) else _plain_answer(text)
     answer, french = value.get('reponse'), value.get('francais')
     if not isinstance(answer, str) or not answer.strip():
         return None
     language = 'wo' if value.get('langue') == 'wo' else 'fr'
+    suggestions = value.get('suggestions')
+    display = value.get('affichage') if value.get('affichage') in DISPLAYS else None
+    if display == 'sang' and 'stock' in answer.lower():
+        # Ce tableau montre les demandes : sous une question de stock, il embrouille.
+        display = None
     return {
         'langue': language,
         'reponse': answer.strip(),
         'francais': french.strip() if language == 'wo' and isinstance(french, str) else '',
+        'affichage': display,
+        'suggestions': [
+            s.strip()[:MAX_SUGGESTION_CHARS] for s in (suggestions if isinstance(suggestions, list) else [])
+            if isinstance(s, str) and s.strip()
+        ][:2],
     }
 
 
-# GEMINI_MODEL répond d'ordinaire en ~5 s ; au-delà de ce délai, un modèle rapide part aussi.
-SITE_HEDGE_SECONDS = 7
+# Le modèle le plus rapide répond d'ordinaire en moins d'une seconde ; au-delà, le suivant part aussi.
+SITE_HEDGE_SECONDS = 1.5
+# Au-delà, mieux vaut la réponse calculée par le site que d'attendre.
+SITE_TIMEOUT_SECONDS = 8
 
 
 def site_providers():
-    """GEMINI_MODEL, puis les modèles rapides du donneur (souvent libres quand il est surchargé), puis Grok."""
+    """Les modèles rapides (ASSISTANT_SITE_GEMINI_MODELS), puis GEMINI_MODEL, plus lent et souvent saturé, puis Grok."""
     gemini, grok = PROVIDERS
-    return [gemini, *_fast_gemini(settings.ASSISTANT_TIMEOUT_SECONDS), grok]
+    timeout = min(settings.ASSISTANT_TIMEOUT_SECONDS, SITE_TIMEOUT_SECONDS)
+    return [
+        *_fast_gemini(settings.ASSISTANT_SITE_GEMINI_MODELS, timeout),
+        (*gemini[:2], functools.partial(ask_gemini, timeout=timeout)),
+        (*grok[:2], functools.partial(ask_grok, timeout=timeout)),
+    ]
 
 
 def donor_providers():
@@ -209,12 +251,12 @@ def donor_providers():
     par des virgules (ex. « gemini-flash-lite-latest,gemini-3.1-flash-lite:minimal »).
     """
     timeout = settings.ASSISTANT_DONOR_TIMEOUT_SECONDS
-    return [*_fast_gemini(timeout), ('grok', 'GROK_API_KEY', functools.partial(ask_grok, timeout=timeout))]
+    return [*_fast_gemini(settings.ASSISTANT_DONOR_GEMINI_MODELS, timeout), ('grok', 'GROK_API_KEY', functools.partial(ask_grok, timeout=timeout))]
 
 
-def _fast_gemini(timeout):
+def _fast_gemini(models, timeout):
     providers = []
-    for entry in settings.ASSISTANT_DONOR_GEMINI_MODELS.split(','):
+    for entry in models.split(','):
         model, _, level = entry.strip().partition(':')
         if model:
             call = functools.partial(ask_gemini, model=model, thinking_level=level.strip(), timeout=timeout)

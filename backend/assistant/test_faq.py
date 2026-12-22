@@ -195,7 +195,7 @@ class FrequentAnswerApiTests(TestCase):
         cls.donor = make_donor('awa', 'O+', sex='F')
 
     def test_question_ecrite_sans_appel_a_l_ia(self):
-        with mock.patch('urllib.request.urlopen') as call:
+        with mock.patch('assistant.connexions.urlopen') as call:
             response = api_client(self.donor.user).post(URL, {'texte': 'Ndax joxe deret dafay metti ?'}, format='json')
         call.assert_not_called()
         self.assertEqual(response.status_code, 200)
@@ -207,7 +207,7 @@ class FrequentAnswerApiTests(TestCase):
 
     def test_question_parlee_seule_la_transcription(self):
         heard = transcription('Ñaata weer la wara xaar ba joxaat?')
-        with mock.patch('urllib.request.urlopen', side_effect=[heard]) as call:
+        with mock.patch('assistant.connexions.urlopen', side_effect=[heard]) as call:
             response = api_client(self.donor.user).post(URL, {'audio': audio()}, format='multipart')
         self.assertEqual(call.call_count, 1)  # ElevenLabs, puis rien d'autre
         self.assertEqual(response.data['reponse']['clip'], 'assistant_delai')

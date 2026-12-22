@@ -80,7 +80,7 @@ class VoiceQuestionTests(TestCase):
 
     @override_settings(**KEY)
     def test_question_reconnue(self):
-        with mock.patch('urllib.request.urlopen', return_value=transcription(' Fan laa mën a joxe deret ? ')) as call:
+        with mock.patch('assistant.connexions.urlopen', return_value=transcription(' Fan laa mën a joxe deret ? ')) as call:
             response = self.post()
         self.assertEqual(response.status_code, 200)
         self.assertEqual(
@@ -112,14 +112,14 @@ class VoiceQuestionTests(TestCase):
 
     @override_settings(**KEY, ELEVENLABS_STT_LANGUAGE='')
     def test_langue_detectee_si_non_imposee(self):
-        with mock.patch('urllib.request.urlopen', return_value=transcription('Ndax mën naa joxe ?')) as call:
+        with mock.patch('assistant.connexions.urlopen', return_value=transcription('Ndax mën naa joxe ?')) as call:
             response = self.post()
         self.assertEqual(response.data['carte'], 'eligibility')
         self.assertNotIn(b'language_code', call.call_args.args[0].data)
 
     @override_settings(**KEY)
     def test_question_non_reconnue(self):
-        with mock.patch('urllib.request.urlopen', return_value=transcription('Jamm rekk')):
+        with mock.patch('assistant.connexions.urlopen', return_value=transcription('Jamm rekk')):
             response = self.post()
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.data['transcript'], 'Jamm rekk')
@@ -130,14 +130,14 @@ class VoiceQuestionTests(TestCase):
     @override_settings(**KEY)
     def test_format_web_accepte(self):
         audio = upload(name='blob.webm', content_type='audio/webm;codecs=opus')
-        with mock.patch('urllib.request.urlopen', return_value=transcription('Ana alerte yi ?')) as call:
+        with mock.patch('assistant.connexions.urlopen', return_value=transcription('Ana alerte yi ?')) as call:
             response = self.post(audio=audio)
         self.assertEqual(response.data['carte'], 'alerts')
         self.assertIn(b'filename="question.webm"\r\nContent-Type: audio/webm\r\n', call.call_args.args[0].data)
 
     @override_settings(**{**KEY, 'ELEVENLABS_API_KEY': ''})
     def test_503_sans_cle(self):
-        with mock.patch('urllib.request.urlopen') as call:
+        with mock.patch('assistant.connexions.urlopen') as call:
             response = self.post()
         self.assertEqual(response.status_code, 503)
         call.assert_not_called()
@@ -151,14 +151,14 @@ class VoiceQuestionTests(TestCase):
             TimeoutError(),
         )
         for error in errors:
-            with self.subTest(error=error), mock.patch('urllib.request.urlopen', side_effect=error):
+            with self.subTest(error=error), mock.patch('assistant.connexions.urlopen', side_effect=error):
                 response = self.post()
                 self.assertEqual(response.status_code, 503)
                 self.assertIn('Touchez une image', response.data['detail'])
 
     @override_settings(**KEY)
     def test_audio_obligatoire_et_limite(self):
-        with mock.patch('urllib.request.urlopen') as call:
+        with mock.patch('assistant.connexions.urlopen') as call:
             self.assertEqual(api_client(self.donor).post(URL, {}, format='multipart').status_code, 400)
             self.assertEqual(self.post(audio=upload(content=b'')).status_code, 400)
             with mock.patch('assistant.views.MAX_VOICE_BYTES', 10):
@@ -167,7 +167,7 @@ class VoiceQuestionTests(TestCase):
 
     @override_settings(**KEY)
     def test_reserve_aux_donneurs(self):
-        with mock.patch('urllib.request.urlopen') as call:
+        with mock.patch('assistant.connexions.urlopen') as call:
             self.assertEqual(api_client().post(URL, {'audio': upload()}, format='multipart').status_code, 401)
             self.assertEqual(self.post(user=self.admin).status_code, 403)
             self.assertEqual(api_client(self.admin).get(URL).status_code, 403)
@@ -176,7 +176,7 @@ class VoiceQuestionTests(TestCase):
     @override_settings(**KEY)
     def test_profil_donneur_obligatoire(self):
         # Compte donneur sans profil (inscription inachevée) : rien n'est envoyé à ElevenLabs.
-        with mock.patch('urllib.request.urlopen') as call:
+        with mock.patch('assistant.connexions.urlopen') as call:
             self.assertEqual(self.post(user=make_user('moussa', Role.DONOR)).status_code, 404)
         call.assert_not_called()
 

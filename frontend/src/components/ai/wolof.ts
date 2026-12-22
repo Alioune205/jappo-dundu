@@ -51,9 +51,10 @@ export function withFrenchHints(question: string): string {
   return hints.length ? `${question} ${hints.join(' ')}` : question
 }
 
-/** Suggestions de l'accueil, avec leur sens pour qui ne lit pas le wolof. */
-export const WOLOF_PROMPTS = [
-  { wo: 'Naka la réseau bi def léegi ?', fr: 'Comment va le réseau ?', domain: null },
-  { wo: 'Ñaata lit ñoo libre ?', fr: 'Combien de lits libres ?', domain: 'beds' },
-  { wo: 'Ndax am na ku soxla deret ?', fr: 'Qui a besoin de sang ?', domain: 'blood' },
+/** Suggestions de l'accueil, dans les deux langues. */
+export const STARTERS = [
+  { fr: 'Quelle est la situation en ce moment ?', wo: 'Naka la réseau bi def léegi ?', domain: null },
+  { fr: 'Combien de lits sont libres ?', wo: 'Ñaata lit ñoo libre ?', domain: 'beds' },
+  { fr: 'Quel hôpital est le plus plein ?', wo: 'Ban hôpital moo gëna fees ?', domain: 'beds' },
+  { fr: 'Qui a besoin de sang ?', wo: 'Ndax am na ku soxla deret ?', domain: 'blood' },
 ] as const

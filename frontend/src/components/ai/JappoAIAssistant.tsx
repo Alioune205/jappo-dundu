@@ -1,28 +1,21 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Activity, ArrowRight, ArrowUp, BedDouble, Check, Droplets, Mic, RotateCcw, Square, SquarePen, Volume2, X } from 'lucide-react'
-import { Link } from 'react-router'
+import { ArrowUp, ArrowUpRight, Mic, SquarePen, X } from 'lucide-react'
 import { useAuth } from '@/context/AuthContext'
 import { canView } from '@/lib/access'
 import { api, API_BASE_URL, ApiError, type QueryParams } from '@/lib/api'
 import { fetchAllPages } from '@/lib/pagination'
 import { QK } from '@/lib/queryKeys'
-import { formatNumber, formatPercent, formatRelative } from '@/lib/format'
 import { useOnlineStatus } from '@/lib/useOnlineStatus'
-import { CountUp } from '@/components/dash/CountUp'
 import { useReducedMotion } from '@/components/dash/useReducedMotion'
+import { AnswerView } from './AnswerView'
 import { JappoEmblem } from './JappoEmblem'
-import {
-  SOURCE_LABEL,
-  consult,
-  detectIntent,
-  sourcesFor,
-  type AssistantAnswer,
-  type SourceKey,
-} from './assistantEngine'
+import { ThinkingWave } from './ThinkingWave'
+import { VoiceBar } from './VoiceBar'
+import { buildAnswer, detectIntent, gatherContext, sourcesFor, type AssistantAnswer, type Intent } from './assistantEngine'
 import { answerNetworkQuestion, type AssistantResponseBlock, type NetworkContext } from './networkAnswers'
 import { canRecord, useRecorder } from './useRecorder'
-import { WOLOF_PROMPTS, isWolof, withFrenchHints } from './wolof'
+import { STARTERS, isWolof, withFrenchHints } from './wolof'
 import type { BedCapacity, BloodRequest, FacilitySummary } from '@/types/api'
 
 interface JappoAIAssistantProps {
@@ -30,9 +23,12 @@ interface JappoAIAssistantProps {
   onClose: () => void
 }
 
-type ChatMessage =
-  | { id: string; sender: 'user'; prompt: string }
-  | { id: string; sender: 'ai'; prompt: string; answer: AssistantAnswer }
+/** Une question et sa réponse (absente tant que l'assistant cherche). */
+interface Exchange {
+  id: string
+  prompt: string
+  answer?: AssistantAnswer
+}
 
 /** Ce que le serveur sait faire (clés Gemini, Grok et ElevenLabs renseignées ou non). */
 interface AssistantStatus {
@@ -47,21 +43,19 @@ interface ModelAnswer {
   provider: 'gemini' | 'grok' | null
   language?: 'fr' | 'wo' | null
   translation?: string | null
+  /** Tableau à montrer sous la réponse ; null : la phrase suffit. */
+  display?: 'lits' | 'sang' | 'situation' | null
+  suggestions?: string[]
   transcript?: string | null
   audio?: string | null
 }
 
-interface Thinking {
-  keys: SourceKey[]
-  done: SourceKey[]
-}
+const VIEW: Record<'lits' | 'sang' | 'situation', Intent> = { lits: 'beds', sang: 'blood', situation: 'general' }
 
 /** Clé de session : la mise en scène complète n'est jouée qu'une fois par session. */
 const INTRO_KEY = 'jappo-dundu.ai-intro-seen'
-/** Durée minimale de la trace de consultation (lisible, jamais bloquante). */
-const MIN_THINKING_MS = 520
 /** Derniers échanges envoyés au modèle de langage, pour les questions de suivi. */
-const HISTORY_TURNS = 6
+const HISTORY_EXCHANGES = 3
 /** Durée de l'animation de fermeture. */
 const CLOSE_MS = 200
 
@@ -83,10 +77,6 @@ function introAlreadySeen(): boolean {
   }
 }
 
-/** Gras des réponses du modèle de langage (« **texte** ») ; le reste reste du texte brut. */
-const withBold = (text: string) =>
-  text.split(/\*\*(.+?)\*\*/g).map((part, i) => (i % 2 === 1 ? <strong key={i} className="font-semibold">{part}</strong> : part))
-
 /** Réponse du modèle de langage (Gemini, Grok en secours) ; null : sans clé ou injoignable. */
 async function askModel(question: string, history: { role: string; content: string }[]) {
   try {
@@ -96,11 +86,11 @@ async function askModel(question: string, history: { role: string; content: stri
   }
 }
 
-/** Question parlée : le serveur la met en texte, puis y répond s'il le peut. */
-function askAloud(audio: File, history: { role: string; content: string }[]) {
+/** Question parlée, mise en texte : elle s'affiche aussitôt, la réponse est demandée ensuite. */
+function transcribe(audio: File) {
   const form = new FormData()
   form.append('audio', audio)
-  form.append('history', JSON.stringify(history))
+  form.append('transcribe_only', 'true')
   return api.post<ModelAnswer>('/api/assistant/ask/', form)
 }
 
@@ -125,14 +115,15 @@ function fromNetwork(block: AssistantResponseBlock, base: AssistantAnswer): Assi
 /**
  * Jappo IA : l'assistant des tableaux de bord.
  *
- * Petite fenêtre ancrée en bas à droite, ouverte par la pastille (voir
- * AssistantLauncher) ou par Ctrl K. Un moteur à règles lit les données déjà
- * chargées du périmètre de l'utilisateur ; un
- * modèle de langage rédige la réponse quand le serveur en a un (Gemini, Grok).
- * Les questions se posent en français ou en wolof, au clavier ou au micro, et
- * la réponse vient dans la même langue (voir wolof.ts et l'API assistant/ask).
- * Chaque réponse cite ses sources et leur âge ; la conversation est conservée
- * à la fermeture.
+ * Panneau ancré à droite, ouvert par la pastille (voir AssistantLauncher) ou par
+ * Ctrl K. On lui parle ou on lui écrit, en français ou en wolof ; il répond dans
+ * la même langue, en une à trois phrases. Un modèle de langage rédige la réponse
+ * quand le serveur en a un, à partir des données que l'utilisateur consulte déjà ;
+ * sinon un moteur à règles la calcule (assistantEngine, networkAnswers).
+ * Un tableau n'apparaît que s'il répond à la question. La conversation s'écrit
+ * juste au-dessus du champ, là où l'on regarde : l'attente (ThinkingWave), puis
+ * la réponse à la même place. Une réponse plus haute que le panneau se lit
+ * depuis sa question.
  */
 export const JappoAIAssistant: React.FC<JappoAIAssistantProps> = ({ isOpen, onClose }) => {
   const { user, roles } = useAuth()
@@ -140,8 +131,8 @@ export const JappoAIAssistant: React.FC<JappoAIAssistantProps> = ({ isOpen, onCl
   const online = useOnlineStatus()
   const reduced = useReducedMotion()
   const [input, setInput] = useState('')
-  const [messages, setMessages] = useState<ChatMessage[]>([])
-  const [thinking, setThinking] = useState<Thinking | null>(null)
+  const [exchanges, setExchanges] = useState<Exchange[]>([])
+  const [starterLanguage, setStarterLanguage] = useState<'fr' | 'wo'>('fr')
   const [now, setNow] = useState(() => Date.now())
   /** Question parlée en cours de transcription. */
   const [hearing, setHearing] = useState(false)
@@ -156,7 +147,8 @@ export const JappoAIAssistant: React.FC<JappoAIAssistantProps> = ({ isOpen, onCl
   }, [isOpen])
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
-  const msgSeqRef = useRef(0)
+  const latestRef = useRef<HTMLElement>(null)
+  const idRef = useRef(0)
 
   // Montage, ouverture et fermeture animée (état dérivé, sans effet).
   const [rendered, setRendered] = useState(isOpen)
@@ -204,7 +196,6 @@ export const JappoAIAssistant: React.FC<JappoAIAssistantProps> = ({ isOpen, onCl
     retry: false,
   })
   const access = { beds: seeBeds, blood: seeBlood }
-  const domainsCount = [seeBeds, seeBlood].filter(Boolean).length
 
   const rawFirst = (user?.first_name || user?.full_name?.split(' ')[0] || '').trim()
   const hasPersonalName = rawFirst.length > 1 && !GENERIC_NAMES.has(rawFirst.toLowerCase())
@@ -229,14 +220,23 @@ export const JappoAIAssistant: React.FC<JappoAIAssistantProps> = ({ isOpen, onCl
     return () => document.removeEventListener('keydown', onKey)
   }, [isOpen, onClose])
 
+  // Le dernier échange reste entier sous les yeux pendant qu'il grandit : calé en bas,
+  // au-dessus du champ, ou sur sa question s'il est plus haut que le panneau.
+  const latestKey = hearing ? 'hearing' : exchanges.at(-1)?.id
   useEffect(() => {
-    const el = scrollRef.current
-    if (!el || typeof el.scrollTo !== 'function') return
-    // La dernière question en haut du panneau : la réponse se lit depuis sa première phrase.
-    const question = [...el.querySelectorAll<HTMLElement>('[data-question]')].at(-1)
-    const top = question ? el.scrollTop + question.getBoundingClientRect().top - el.getBoundingClientRect().top - 16 : 0
-    el.scrollTo({ top, behavior: reduced ? 'auto' : 'smooth' })
-  }, [messages, thinking, reduced])
+    const thread = scrollRef.current
+    const latest = latestRef.current
+    if (!thread || !latest || typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(() => {
+      thread.scrollTop = Math.min(thread.scrollHeight - thread.clientHeight, latest.offsetTop)
+    })
+    observer.observe(latest)
+    // La barre du micro n'a pas la hauteur du champ : le fil change de taille avec elle.
+    observer.observe(thread)
+    return () => observer.disconnect()
+  }, [latestKey])
+
+  const thinking = exchanges.at(-1)?.answer === undefined && exchanges.length > 0
 
   const stopSpeaking = () => {
     playerRef.current?.pause()
@@ -274,12 +274,12 @@ export const JappoAIAssistant: React.FC<JappoAIAssistantProps> = ({ isOpen, onCl
   }
 
   const recentHistory = () =>
-    messages.slice(-HISTORY_TURNS).map((m) =>
-      m.sender === 'user' ? { role: 'user', content: m.prompt } : { role: 'assistant', content: m.answer.summary }
+    exchanges.slice(-HISTORY_EXCHANGES).flatMap(({ prompt, answer }) =>
+      answer ? [{ role: 'user', content: prompt }, { role: 'assistant', content: answer.summary }] : []
     )
 
-  /** `heard` : réponse du serveur déjà reçue avec la transcription d'une question parlée. */
-  const submitQuery = async (queryText: string, heard?: ModelAnswer) => {
+  /** `aloud` : question dite au micro ; la réponse est dite aussi. */
+  const submitQuery = async (queryText: string, aloud = false) => {
     const trimmed = queryText.trim()
     if (!trimmed || thinking) return
 
@@ -288,46 +288,47 @@ export const JappoAIAssistant: React.FC<JappoAIAssistantProps> = ({ isOpen, onCl
     const wolof = isWolof(trimmed)
     const understood = wolof ? withFrenchHints(trimmed) : trimmed
     const intent = detectIntent(understood)
-    const keys = sourcesFor(intent, access)
-    msgSeqRef.current += 1
-    setMessages((prev) => [...prev, { id: `u-${msgSeqRef.current}`, sender: 'user', prompt: trimmed }])
+    idRef.current += 1
+    const id = `e-${idRef.current}`
+    setExchanges((prev) => [...prev, { id, prompt: trimmed }])
     setInput('')
-    setThinking({ keys, done: [] })
 
-    const [consulted, remote, precise] = await Promise.all([
-      consult(
-        intent,
-        keys,
-        queryClient,
-        user?.facility,
-        (key) => setThinking((t) => (t ? { ...t, done: [...t.done, key] } : t)),
-        MIN_THINKING_MS
-      ),
-      heard ?? (asksModel ? askModel(trimmed, recentHistory()) : null),
-      user?.facility ? undefined : networkAnswer(understood),
+    const chat = intent === 'chat'
+    // Les données du site ne servent qu'à un tableau ou sans modèle : une phrase ne les attend pas.
+    const figures = Promise.all([
+      gatherContext(chat ? [] : sourcesFor('general', access), queryClient, user?.facility),
+      chat || user?.facility ? undefined : networkAnswer(understood),
     ])
-    let answer: AssistantAnswer = precise ? fromNetwork(precise, consulted.answer) : consulted.answer
+    const remote = asksModel ? await askModel(trimmed, recentHistory()) : null
+    const [context, precise] = remote?.answer && !remote.display ? [null, undefined] : await figures
+    const local = (view: Intent) => buildAnswer(view, sourcesFor(view, access), context!)
+
+    let answer: AssistantAnswer
     if (remote?.answer) {
+      // Le modèle dit quel tableau aide à lire sa réponse ; sinon la phrase suffit.
+      const view = remote.display ? VIEW[remote.display] : null
+      const shown = view ? (precise ? fromNetwork(precise, local(view)) : local(view)) : null
       answer = {
-        ...answer,
         summary: remote.answer,
         translation: remote.translation ?? undefined,
         audio: remote.audio ?? undefined,
-        bullets: undefined,
-        model: remote.provider === 'grok' ? 'Grok' : 'Gemini',
+        suggestions: remote.suggestions,
+        figures: shown?.figures,
+        table: shown?.table,
+        action: shown?.action,
+        notice: shown?.notice,
+        sources: shown?.sources ?? [],
+        model: remote.provider ? (remote.provider === 'grok' ? 'Grok' : 'Gemini') : undefined,
       }
-    } else if (wolof) {
-      answer = inWolof(answer)
+    } else {
+      answer = precise ? fromNetwork(precise, local(intent)) : local(intent)
+      if (wolof) answer = inWolof(answer)
     }
-    const { answeredAt } = consulted
 
-    msgSeqRef.current += 1
-    const id = `a-${msgSeqRef.current}`
-    setNow(answeredAt)
-    setThinking(null)
-    setMessages((prev) => [...prev, { id, sender: 'ai', prompt: trimmed, answer }])
+    setNow(Date.now())
+    setExchanges((prev) => prev.map((e) => (e.id === id ? { ...e, answer } : e)))
     // Question dite à voix haute : la réponse l'est aussi.
-    if (heard && answer.audio && openRef.current) speak(id, answer.audio)
+    if (aloud && answer.audio && openRef.current) speak(id, answer.audio)
   }
 
   /** Question parlée : mise en texte par le serveur, puis traitée comme une question écrite. */
@@ -335,14 +336,13 @@ export const JappoAIAssistant: React.FC<JappoAIAssistantProps> = ({ isOpen, onCl
     setHearing(true)
     setVoiceError(null)
     try {
-      const heard = await askAloud(audio, recentHistory())
-      const transcript = heard.transcript?.trim()
+      const transcript = (await transcribe(audio)).transcript?.trim()
       if (!transcript) {
         setVoiceError('Je n’ai rien entendu. Rapprochez-vous du micro et réessayez.')
         return
       }
       setHearing(false)
-      await submitQuery(transcript, heard)
+      await submitQuery(transcript, true)
     } catch (error) {
       setVoiceError(error instanceof ApiError ? error.message : 'Micro indisponible pour le moment. Écrivez votre question.')
     } finally {
@@ -366,431 +366,198 @@ export const JappoAIAssistant: React.FC<JappoAIAssistantProps> = ({ isOpen, onCl
 
   if (!rendered) return null
 
-  const busy = thinking !== null || hearing
+  const busy = thinking || hearing
   const canSpeak = !!abilities?.micro && canRecord()
+  const welcome = exchanges.length === 0 && !hearing
+  const status = online ? 'Lits et sang, en français ou en wolof' : 'Hors ligne'
 
-  const quickPrompts = [
-    {
-      id: 'global',
-      icon: Activity,
-      title: 'Point de situation général',
-      query: 'Quelles sont les urgences prioritaires et tensions actuelles ?',
-    },
-    ...(seeBeds
-      ? [
-          {
-            id: 'beds',
-            icon: BedDouble,
-            title: 'Lits & services hospitaliers en tension',
-            query: 'Quel est l’état des lits disponibles et des services en tension ?',
-          },
-        ]
-      : []),
-    ...(seeBlood
-      ? [
-          {
-            id: 'blood',
-            icon: Droplets,
-            title: 'Demandes de sang et stocks critiques',
-            query: 'Analyse les demandes de sang ouvertes et les pénuries prévues à 7 jours.',
-          },
-        ]
-      : []),
-  ]
-
-  const state = closing ? 'closing' : 'open'
-  const welcome = messages.length === 0 && !busy
-  const status = !online
-    ? { dot: 'bg-critical', text: 'Hors ligne · données en cache' }
-    : recorder.recording
-      ? { dot: 'bg-critical live-pulse', text: 'Je vous écoute…' }
-    : busy
-      ? { dot: 'bg-warning live-pulse', text: hearing ? 'Transcription de la question…' : 'Consultation des données…' }
-      : { dot: 'bg-ok', text: `Prêt · ${domainsCount} module${domainsCount > 1 ? 's' : ''}` }
-
-  const toolbar = (
-    <div className="flex items-center gap-0.5">
-      {messages.length > 0 && (
-        <button
-          type="button"
-          onClick={() => {
-            stopSpeaking()
-            setMessages([])
-          }}
-          disabled={busy}
-          className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full text-muted transition-colors hover:bg-sunken hover:text-fg disabled:opacity-40"
-          title="Nouvelle discussion"
-          aria-label="Nouvelle discussion"
-        >
-          <SquarePen className="h-4 w-4" />
-        </button>
-      )}
-      <button
-        type="button"
-        onClick={onClose}
-        className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full text-muted transition-colors hover:bg-sunken hover:text-fg"
-        aria-label="Fermer l’assistant IA"
-        title="Fermer (Échap)"
-      >
-        <X className="h-4 w-4" />
-      </button>
-    </div>
-  )
+  const startRecording = () => {
+    stopSpeaking()
+    setVoiceError(null)
+    void recorder.start()
+  }
 
   return (
-    /* Petite fenêtre ancrée en bas à droite, ouverte par la pastille : elle ne masque pas la page. */
     <aside
       role="dialog"
       aria-label="Jappo IA — Assistant"
       data-entrance={entrance}
-      data-state={state}
-      className="ai-panel fixed bottom-4 right-4 z-50 flex h-[min(33rem,calc(100dvh-2rem))] w-[min(22.5rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl text-fg"
+      data-state={closing ? 'closing' : 'open'}
+      className="ai-panel fixed inset-y-0 right-0 z-50 flex w-full flex-col overflow-hidden text-fg sm:inset-y-3 sm:right-3 sm:w-[27rem] sm:rounded-3xl"
     >
-      <header className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-line px-3.5">
-        <div className="flex min-w-0 items-center gap-2.5">
-          <span
-            className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-ink ${busy ? 'ai-thinking' : ''}`}
-          >
-            <JappoEmblem className="h-[1.125rem] w-[1.125rem] text-on-ink" pulseClassName="text-critical-on-ink" />
+      <header className="flex h-16 shrink-0 items-center justify-between gap-3 pl-5 pr-3">
+        <div className="flex min-w-0 items-center gap-3">
+          <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-ink ${busy || speaking ? 'ai-thinking' : ''}`}>
+            <JappoEmblem className="h-5 w-5 text-on-ink" pulseClassName="text-critical-on-ink" />
           </span>
           <div className="min-w-0 leading-tight">
-            <p className="text-sm font-bold text-fg">Jappo IA</p>
-            <p className="flex items-center gap-1.5 truncate text-2xs text-muted" role="status">
-              <span aria-hidden="true" className={`h-1.5 w-1.5 shrink-0 rounded-full ${status.dot}`} />
-              {status.text}
-            </p>
+            <p className="text-[0.9375rem] font-semibold text-fg">Jappo IA</p>
+            <p className="truncate text-xs text-muted" role="status">{status}</p>
           </div>
         </div>
-        {toolbar}
+        <div className="flex items-center gap-0.5">
+          {exchanges.length > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                stopSpeaking()
+                setExchanges([])
+              }}
+              disabled={busy}
+              className="ai-icon"
+              title="Nouvelle discussion"
+              aria-label="Nouvelle discussion"
+            >
+              <SquarePen className="h-4.5 w-4.5" />
+            </button>
+          )}
+          <button type="button" onClick={onClose} className="ai-icon" aria-label="Fermer l’assistant IA" title="Fermer (Échap)">
+            <X className="h-5 w-5" />
+          </button>
+        </div>
       </header>
 
-      <div ref={scrollRef} className="flex-1 overflow-y-auto">
+      <div ref={scrollRef} className="ai-thread relative min-h-0 flex-1 overflow-y-auto px-5">
         {welcome ? (
-          <div className="px-4 pb-4 pt-4">
-            <p
-              className="ai-step text-[0.9375rem] font-semibold leading-snug text-fg"
-              style={{ '--step': 0 } as React.CSSProperties}
+          <div className="flex min-h-full flex-col justify-end pb-3 pt-6">
+            <h2 className="ai-step text-[1.625rem] font-semibold leading-tight tracking-tight" style={{ '--step': 0 } as React.CSSProperties}>
+              {hasPersonalName ? `Bonjour ${rawFirst}.` : 'Bonjour.'}
+              <span className="block text-muted">Que voulez-vous savoir ?</span>
+            </h2>
+            <div
+              role="group"
+              aria-label="Langue des exemples"
+              className="ai-step mt-8 inline-flex self-start rounded-full bg-sunken p-0.5"
+              style={{ '--step': 1 } as React.CSSProperties}
             >
-              {hasPersonalName ? `Bonjour ${rawFirst},` : 'Bonjour,'}
-              <span className="block font-normal text-muted">que souhaitez-vous vérifier ?</span>
-            </p>
-            <ul className="mt-4 flex flex-wrap gap-2" aria-label="Suggestions">
-              {quickPrompts.map((item, index) => {
-                const Icon = item.icon
-                return (
-                  <li key={item.id} className="ai-step" style={{ '--step': index + 1 } as React.CSSProperties}>
-                    <button
-                      type="button"
-                      onClick={() => submitQuery(item.query)}
-                      className="group inline-flex cursor-pointer items-center gap-2 rounded-full border border-line-strong bg-surface px-3 py-2 text-left text-xs font-semibold leading-snug text-fg transition-colors hover:border-ink hover:bg-ink hover:text-on-ink"
-                    >
-                      <Icon className="h-3.5 w-3.5 shrink-0 text-muted transition-colors group-hover:text-on-ink" aria-hidden="true" />
-                      {item.title}
-                    </button>
-                  </li>
-                )
-              })}
-            </ul>
-            {/* Le wolof : une question touchée se pose telle quelle, son sens est écrit dessous. */}
-            <p className="ai-step mt-5 text-xs font-semibold text-muted" style={{ '--step': 5 } as React.CSSProperties}>
-              En wolof
-            </p>
-            <ul className="mt-2 divide-y divide-line overflow-hidden rounded-xl border border-line" aria-label="Suggestions en wolof">
-              {WOLOF_PROMPTS.filter((item) => !item.domain || access[item.domain]).map((item, index) => (
-                <li key={item.wo} className="ai-step" style={{ '--step': index + 5 } as React.CSSProperties}>
+              {(['fr', 'wo'] as const).map((language) => (
+                <button
+                  key={language}
+                  type="button"
+                  aria-pressed={starterLanguage === language}
+                  onClick={() => setStarterLanguage(language)}
+                  className={`cursor-pointer rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+                    starterLanguage === language ? 'bg-surface text-fg shadow-sm' : 'text-muted hover:text-fg'
+                  }`}
+                >
+                  {language === 'fr' ? 'Français' : 'Wolof'}
+                </button>
+              ))}
+            </div>
+            <ul className="mt-2 divide-y divide-line" aria-label="Exemples de questions">
+              {STARTERS.filter((item) => !item.domain || access[item.domain]).map((item, index) => (
+                <li key={item.fr} className="ai-step" style={{ '--step': index + 2 } as React.CSSProperties}>
                   <button
                     type="button"
-                    onClick={() => submitQuery(item.wo)}
-                    className="block w-full cursor-pointer px-3 py-2 text-left transition-colors hover:bg-sunken"
+                    lang={starterLanguage}
+                    onClick={() => submitQuery(item[starterLanguage])}
+                    className="group flex w-full cursor-pointer items-center justify-between gap-3 py-3 text-left text-[0.9375rem] text-fg"
                   >
-                    <span lang="wo" className="block text-xs font-semibold leading-snug text-fg">{item.wo}</span>
-                    <span className="block text-[0.6875rem] leading-snug text-muted">{item.fr}</span>
+                    {item[starterLanguage]}
+                    <ArrowUpRight className="h-4 w-4 shrink-0 text-subtle transition-[translate,color] group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-fg" aria-hidden="true" />
                   </button>
                 </li>
               ))}
             </ul>
-            <p className="ai-step mt-4 text-[0.6875rem] leading-relaxed text-subtle" style={{ '--step': 8 } as React.CSSProperties}>
-              {abilities?.ia
-                ? 'Réponses rédigées par une IA à partir des données que vous consultez déjà, sans donnée personnelle. Elle ne modifie rien.'
-                : 'Assistant à règles, sans IA générative : il lit les données de votre périmètre et cite ses sources. Il ne modifie rien.'}
-            </p>
           </div>
         ) : (
-          <div className="space-y-5 px-4 py-4" aria-live="polite">
-            {messages.map((msg) =>
-              msg.sender === 'user' ? (
-                <div key={msg.id} data-question className="ai-msg flex justify-end">
-                  <p className="max-w-[85%] rounded-2xl rounded-br-md bg-ink px-3.5 py-2 text-sm leading-relaxed text-on-ink">
-                    {msg.prompt}
-                  </p>
-                </div>
-              ) : (
-                <AnswerView
-                  key={msg.id}
-                  answer={msg.answer}
-                  now={now}
-                  onNavigate={onClose}
-                  onRetry={() => submitQuery(msg.prompt)}
-                  busy={busy}
-                  speaking={speaking === msg.id}
-                  onSpeak={(path) => (speaking === msg.id ? stopSpeaking() : speak(msg.id, path))}
-                />
-              )
-            )}
-
-            {hearing && (
-              <div data-question className="ai-msg flex justify-end">
-                <p className="rounded-2xl rounded-br-md bg-ink px-3.5 py-2 text-sm text-on-ink/75">Transcription…</p>
-              </div>
-            )}
-
-            {thinking && (
-              <div role="status" className="ai-msg flex gap-2.5">
-                <span className="ai-thinking flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-ink">
-                  <JappoEmblem className="h-4 w-4 text-on-ink" pulseClassName="text-critical-on-ink" />
-                </span>
-                <div className="min-w-0 flex-1">
-                  <p className="text-sm font-medium text-fg">Consultation des données…</p>
-                  {thinking.keys.length > 0 && (
-                    <ul className="mt-2 space-y-1.5">
-                      {thinking.keys.map((key, i) => {
-                        const done = thinking.done.includes(key)
-                        return (
-                          <li
-                            key={key}
-                            className="ai-source-step flex items-center gap-2 text-xs text-muted"
-                            style={{ '--i': i } as React.CSSProperties}
-                          >
-                            <span
-                              className={`flex h-4 w-4 items-center justify-center rounded-full transition-colors ${
-                                done ? 'bg-ok/15 text-ok' : 'border border-dashed border-line-strong'
-                              }`}
-                            >
-                              {done && <Check className="h-3 w-3" aria-hidden="true" />}
-                            </span>
-                            {SOURCE_LABEL[key]}
-                          </li>
-                        )
-                      })}
-                    </ul>
+          <div aria-live="polite" className="flex min-h-full flex-col justify-end">
+            {exchanges.map((exchange, index) => {
+              const latest = index === exchanges.length - 1 && !hearing
+              return (
+                <section key={exchange.id} ref={latest ? latestRef : undefined} className="space-y-4 pb-5 pt-3">
+                  <div className="ai-msg flex justify-end">
+                    <p className="max-w-[85%] rounded-3xl rounded-br-lg bg-brand-soft px-4 py-2.5 text-[0.9375rem] leading-snug text-fg">
+                      {exchange.prompt}
+                    </p>
+                  </div>
+                  {exchange.answer ? (
+                    <AnswerView
+                      answer={exchange.answer}
+                      now={now}
+                      latest={latest}
+                      busy={busy}
+                      speaking={speaking === exchange.id}
+                      onNavigate={onClose}
+                      onRetry={() => submitQuery(exchange.prompt)}
+                      onAsk={submitQuery}
+                      onSpeak={(path) => (speaking === exchange.id ? stopSpeaking() : speak(exchange.id, path))}
+                    />
+                  ) : (
+                    <ThinkingWave label="Je réfléchis…" />
                   )}
-                </div>
-              </div>
+                </section>
+              )
+            })}
+            {hearing && (
+              <section ref={latestRef} className="pb-5 pt-3">
+                <ThinkingWave label="Je transcris…" />
+              </section>
             )}
           </div>
         )}
       </div>
 
-      {/* Saisie */}
-      <form
-        onSubmit={(e) => {
-          e.preventDefault()
-          submitQuery(input)
-        }}
-        className="shrink-0 bg-surface px-3 pb-3 pt-1"
-      >
+      <div className="shrink-0 px-4 pb-3 pt-2">
         {voiceError && (
-          <p role="alert" className="mb-2 rounded-xl border border-warning/25 bg-warning/8 px-3 py-2 text-xs text-fg">
-            {voiceError}
-          </p>
+          <p role="alert" className="ai-msg mb-2 rounded-2xl bg-warning/10 px-4 py-2.5 text-xs text-fg">{voiceError}</p>
         )}
-        <div className="flex items-end gap-2 rounded-2xl border border-line-strong bg-surface py-1.5 pl-3.5 pr-1.5 transition-[border-color,box-shadow] focus-within:border-fg/40 focus-within:shadow-[0_0_0_3px_color-mix(in_oklab,var(--focus)_12%,transparent)]">
-          <textarea
-            ref={inputRef}
-            rows={1}
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && !e.shiftKey) {
-                e.preventDefault()
-                submitQuery(input)
-              }
+        {recorder.recording ? (
+          <VoiceBar level={recorder.level} onCancel={recorder.cancel} onSend={recorder.stop} />
+        ) : (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault()
+              void submitQuery(input)
             }}
-            placeholder={recorder.recording ? 'Parlez, puis touchez le carré…' : 'En français ou en wolof…'}
-            aria-label="Question pour l’assistant IA"
-            className="max-h-24 min-h-8 flex-1 resize-none bg-transparent py-1.5 text-sm leading-5 text-fg placeholder:text-subtle focus:outline-none"
-          />
-          {canSpeak && (
-            <button
-              type="button"
-              onClick={() => {
-                if (recorder.recording) return recorder.stop()
-                stopSpeaking()
-                setVoiceError(null)
-                void recorder.start()
-              }}
-              disabled={busy}
-              aria-pressed={recorder.recording}
-              aria-label={recorder.recording ? 'Envoyer la question parlée' : 'Poser la question au micro, en wolof ou en français'}
-              title={recorder.recording ? 'Envoyer' : 'Parler en wolof ou en français'}
-              className={`relative flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
-                recorder.recording ? 'ping-ring bg-critical text-white' : 'text-muted hover:bg-sunken hover:text-fg'
-              }`}
-            >
-              {recorder.recording ? <Square className="h-3.5 w-3.5 fill-current" /> : <Mic className="h-4 w-4" />}
-            </button>
-          )}
-          <button
-            type="submit"
-            disabled={!input.trim() || busy || recorder.recording}
-            aria-label="Envoyer la question"
-            className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full bg-brand text-on-brand transition-[opacity,scale] duration-150 hover:scale-105 active:scale-95 disabled:cursor-not-allowed disabled:opacity-25 disabled:hover:scale-100"
+            className="flex items-end gap-1.5 rounded-[1.75rem] bg-sunken p-1.5 pl-5 ring-1 ring-transparent transition-shadow focus-within:ring-line-strong"
           >
-            <ArrowUp className="h-4 w-4" />
-          </button>
-        </div>
-        <p className="mt-1.5 px-1 text-[0.6875rem] text-subtle">Lecture seule · chiffres sourcés et datés</p>
-      </form>
+            <textarea
+              ref={inputRef}
+              rows={1}
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !e.shiftKey) {
+                  e.preventDefault()
+                  void submitQuery(input)
+                }
+              }}
+              placeholder={canSpeak ? 'Écrivez, ou touchez le micro' : 'En français ou en wolof…'}
+              aria-label="Question pour l’assistant IA"
+              className="field-sizing-content max-h-32 min-h-11 flex-1 resize-none bg-transparent py-2.5 text-[0.9375rem] leading-6 text-fg placeholder:text-subtle focus:outline-none"
+            />
+            {canSpeak && !input.trim() ? (
+              <button
+                type="button"
+                onClick={startRecording}
+                disabled={busy}
+                aria-label="Poser la question au micro, en wolof ou en français"
+                title="Parler en wolof ou en français"
+                className="flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full bg-ink text-on-ink transition-[scale,opacity] hover:scale-105 active:scale-95 disabled:cursor-not-allowed disabled:opacity-30"
+              >
+                <Mic className="h-5 w-5" />
+              </button>
+            ) : (
+              <button
+                type="submit"
+                disabled={!input.trim() || busy}
+                aria-label="Envoyer la question"
+                className="flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full bg-ink text-on-ink transition-[scale,opacity] hover:scale-105 active:scale-95 disabled:cursor-not-allowed disabled:opacity-25"
+              >
+                <ArrowUp className="h-5 w-5" />
+              </button>
+            )}
+          </form>
+        )}
+        <p className="mt-2 text-center text-xs text-subtle">
+          {recorder.recording
+            ? 'Votre question part dès que vous vous taisez'
+            : abilities?.ia
+              ? 'Une IA peut se tromper : vérifiez les chiffres importants'
+              : 'Réponses calculées sur vos données, sans IA'}
+        </p>
+      </div>
     </aside>
   )
 }
-
-/** Réponse : texte, chiffres clés, tableau, puis sources datées. */
-const AnswerView: React.FC<{
-  answer: AssistantAnswer
-  now: number
-  onNavigate: () => void
-  onRetry: () => void
-  busy: boolean
-  speaking: boolean
-  onSpeak: (path: string) => void
-}> = ({ answer, now, onNavigate, onRetry, busy, speaking, onSpeak }) => (
-  <div className="ai-msg flex gap-2.5">
-    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-ink">
-      <JappoEmblem className="h-4 w-4 text-on-ink" pulseClassName="text-critical-on-ink" />
-    </span>
-    <div className="min-w-0 flex-1 space-y-3 text-sm leading-relaxed text-fg">
-      <div className="space-y-1.5">
-        <p className="whitespace-pre-line" lang={answer.translation ? 'wo' : undefined}>
-          {withBold(answer.summary)}
-        </p>
-        {answer.translation && (
-          <p className="whitespace-pre-line text-xs leading-relaxed text-muted">
-            <span className="font-semibold">En français : </span>
-            {withBold(answer.translation)}
-          </p>
-        )}
-        {answer.audio && (
-          <button
-            type="button"
-            onClick={() => onSpeak(answer.audio!)}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-line-strong px-2.5 py-1 text-xs font-semibold text-fg transition-colors hover:border-ink"
-          >
-            {speaking ? <Square className="h-3 w-3 fill-current" aria-hidden="true" /> : <Volume2 className="h-3.5 w-3.5" aria-hidden="true" />}
-            {speaking ? 'Arrêter' : 'Écouter'}
-          </button>
-        )}
-      </div>
-
-      {answer.figures && answer.figures.length > 0 && (
-        <dl className="grid grid-cols-3 gap-2">
-          {answer.figures.map((f, i) => (
-            <div
-              key={f.label}
-              className={`ai-row rounded-xl border px-3 py-2.5 ${f.alert ? 'border-critical/30 bg-critical/5' : 'border-line bg-raised'}`}
-              style={{ '--i': i } as React.CSSProperties}
-            >
-              <dt className="truncate text-2xs text-muted">{f.label}</dt>
-              <dd className="mt-0.5 flex items-baseline gap-1">
-                <CountUp
-                  value={f.value}
-                  format={f.format === 'percent' ? (v) => formatPercent(v) : formatNumber}
-                  className={`text-base font-semibold leading-none ${f.alert ? 'text-critical' : 'text-fg'}`}
-                />
-                {f.unit && <span className="num truncate text-2xs text-muted">{f.unit}</span>}
-              </dd>
-            </div>
-          ))}
-        </dl>
-      )}
-
-      {answer.bullets && answer.bullets.length > 0 && (
-        <ul className="space-y-1.5">
-          {answer.bullets.map((b, i) => (
-            <li key={i} className="ai-row flex gap-2" style={{ '--i': i + 2 } as React.CSSProperties}>
-              <span aria-hidden="true" className="mt-2 h-1 w-1 shrink-0 rounded-full bg-fg/60" />
-              <span>{b}</span>
-            </li>
-          ))}
-        </ul>
-      )}
-
-      {answer.table && answer.table.rows.length > 0 && (
-        <div className="overflow-hidden rounded-xl border border-line">
-          <table className="w-full text-left text-xs">
-            <thead className="border-b border-line bg-raised text-muted">
-              <tr>
-                <th className="px-3 py-2 font-medium">{answer.table.headers[0]}</th>
-                <th className="px-3 py-2 font-medium">{answer.table.headers[1]}</th>
-                <th className="px-3 py-2 text-right font-medium">{answer.table.headers[2]}</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-line">
-              {answer.table.rows.map((row, i) => (
-                <tr key={`${row[0]}-${i}`} className="ai-row" style={{ '--i': i + 3 } as React.CSSProperties}>
-                  <td className="px-3 py-2 font-medium text-fg">{row[0]}</td>
-                  <td className="px-3 py-2 text-muted">{row[1]}</td>
-                  <td className="num px-3 py-2 text-right text-fg">{row[2]}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-
-      {answer.notice && (
-        <p className="flex items-start justify-between gap-3 rounded-xl border border-warning/25 bg-warning/8 px-3 py-2 text-xs text-fg">
-          <span>{answer.notice}</span>
-          {answer.sources.some((s) => s.updatedAt === null) && (
-            <button
-              type="button"
-              onClick={onRetry}
-              disabled={busy}
-              className="inline-flex shrink-0 cursor-pointer items-center gap-1 font-semibold text-fg hover:underline disabled:opacity-40"
-            >
-              <RotateCcw className="h-3 w-3" aria-hidden="true" /> Réessayer
-            </button>
-          )}
-        </p>
-      )}
-
-      {answer.action && (
-        <Link
-          to={answer.action.to}
-          onClick={onNavigate}
-          className="inline-flex items-center gap-1 text-xs font-semibold text-fg underline decoration-line-strong underline-offset-4 hover:decoration-fg"
-        >
-          {answer.action.label}
-          <ArrowRight className="h-3 w-3" aria-hidden="true" />
-        </Link>
-      )}
-
-      {answer.sources.length > 0 && (
-        <div className="border-t border-line pt-2.5">
-          <p className="kicker mb-1.5 text-[0.625rem]">Sources{answer.model && ` · texte rédigé par ${answer.model}`}</p>
-          <ul className="flex flex-wrap gap-1.5">
-            {answer.sources.map((s) => {
-              const stale = s.updatedAt !== null && now - s.updatedAt > 15 * 60_000
-              return (
-                <li
-                  key={s.key}
-                  className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[0.6875rem] ${
-                    s.updatedAt === null
-                      ? 'border-dashed border-line-strong text-subtle'
-                      : stale
-                        ? 'border-warning/30 bg-warning/8 text-warning'
-                        : 'border-line text-muted'
-                  }`}
-                >
-                  <span className="font-medium text-fg/85">{s.label}</span>
-                  <span aria-hidden="true">·</span>
-                  {s.updatedAt === null ? 'indisponible' : formatRelative(new Date(s.updatedAt), now)}
-                </li>
-              )
-            })}
-          </ul>
-        </div>
-      )}
-    </div>
-  </div>
-)

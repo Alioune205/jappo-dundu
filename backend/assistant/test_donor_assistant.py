@@ -131,12 +131,12 @@ class DonorAssistantTests(TestCase):
         self.addCleanup(shutil.rmtree, self.cache_dir, ignore_errors=True)
 
     def ask_voice(self, *responses, **fields):
-        with mock.patch('urllib.request.urlopen', side_effect=list(responses)) as call:
+        with mock.patch('assistant.connexions.urlopen', side_effect=list(responses)) as call:
             response = api_client(self.donor.user).post(URL, {'audio': audio(), **fields}, format='multipart')
         return response, call
 
     def ask_text(self, text, *responses, **fields):
-        with mock.patch('urllib.request.urlopen', side_effect=list(responses)) as call:
+        with mock.patch('assistant.connexions.urlopen', side_effect=list(responses)) as call:
             response = api_client(self.donor.user).post(URL, {'texte': text, **fields}, format='json')
         return response, call
 
@@ -292,7 +292,7 @@ class DonorAssistantTests(TestCase):
     @override_settings(ASSISTANT_DONOR_GEMINI_MODELS='gemini-rapide, gemini-secours:minimal')
     def test_modele_surcharge_puis_modele_de_secours(self):
         overloaded = urllib.error.HTTPError(URL, 503, 'surchargé', {}, None)
-        with mock.patch('urllib.request.urlopen', side_effect=[overloaded, gemini(HOURS)]) as call:
+        with mock.patch('assistant.connexions.urlopen', side_effect=[overloaded, gemini(HOURS)]) as call:
             response = api_client(self.donor.user).post(URL, {'texte': 'Ba kañ lay ubbi ?'}, format='json')
         self.assertEqual(response.data['source'], 'gemini')
         first, second = (c.args[0] for c in call.call_args_list)
@@ -312,7 +312,7 @@ class DonorAssistantTests(TestCase):
             return gemini(HOURS)
 
         started = time.monotonic()
-        with mock.patch('urllib.request.urlopen', side_effect=answer) as call:
+        with mock.patch('assistant.connexions.urlopen', side_effect=answer) as call:
             response = api_client(self.donor.user).post(URL, {'texte': 'Ba kañ lay ubbi ?'}, format='json')
         self.assertLess(time.monotonic() - started, 0.7)
         self.assertEqual(response.data['reponse']['francais'], HOURS['francais'])
@@ -398,7 +398,7 @@ class DonorAssistantTests(TestCase):
 
     def test_audio_ou_texte(self):
         client = api_client(self.donor.user)
-        with mock.patch('urllib.request.urlopen') as call:
+        with mock.patch('assistant.connexions.urlopen') as call:
             self.assertEqual(client.post(URL, {}, format='json').status_code, 400)
             both = client.post(URL, {'audio': audio(), 'texte': 'Fan ?'}, format='multipart')
             self.assertEqual(both.status_code, 400)
@@ -418,7 +418,7 @@ class DonorAssistantTests(TestCase):
         self.assertRegex(url, r'^http://testserver/api/assistant/voix/audio/[0-9a-f]{64}/$')
         path = url.removeprefix('http://testserver')
 
-        with mock.patch('urllib.request.urlopen', return_value=mp3()) as call:
+        with mock.patch('assistant.connexions.urlopen', return_value=mp3()) as call:
             first = self.client.get(path)  # sans connexion : le lecteur audio n'envoie pas de jeton
             self.assertEqual(first.status_code, 200)
             self.assertEqual(first['Content-Type'], 'audio/mpeg')
@@ -444,7 +444,7 @@ class DonorAssistantTests(TestCase):
     @override_settings(ELEVENLABS_VOICE_ID='voix-woof', ELEVENLABS_TTS_STREAM=False)
     def test_voix_en_fichier_entier(self):
         response, _ = self.ask_text('Ba kañ lay ubbi ?', gemini(HOURS))
-        with mock.patch('urllib.request.urlopen', return_value=mp3()) as call:
+        with mock.patch('assistant.connexions.urlopen', return_value=mp3()) as call:
             heard = self.client.get(response.data['reponse']['audio'].removeprefix('http://testserver'))
             self.assertEqual(b''.join(heard.streaming_content), b'ID3 voix')
             close_response(heard)
@@ -455,7 +455,7 @@ class DonorAssistantTests(TestCase):
         response, _ = self.ask_text('Ba kañ lay ubbi ?', gemini(HOURS))
         path = response.data['reponse']['audio'].removeprefix('http://testserver')
         key = path.rstrip('/').rsplit('/', 1)[-1]
-        with mock.patch('urllib.request.urlopen', side_effect=[mp3(b'ID3' + b'x' * 10000), mp3()]) as call:
+        with mock.patch('assistant.connexions.urlopen', side_effect=[mp3(b'ID3' + b'x' * 10000), mp3()]) as call:
             # Premier morceau, puis le téléphone s'en va : Django ferme le relais (``close``).
             # Relais pris directement : une réponse du client de test lue à moitié puis fermée
             # rebranche close_old_connections avant le signal de fin et coupe la base (PostgreSQL).
@@ -490,7 +490,7 @@ class DonorAssistantTests(TestCase):
     def test_voix_en_wolof(self):
         answer = {**HOURS, 'langue': 'wo'}
         response, _ = self.ask_text('Ba kañ lay ubbi ?', gemini(answer))
-        with mock.patch('urllib.request.urlopen', return_value=mp3()) as call:
+        with mock.patch('assistant.connexions.urlopen', return_value=mp3()) as call:
             close_response(self.client.get(response.data['reponse']['audio'].removeprefix('http://testserver')))
         body = json.loads(call.call_args.args[0].data)
         self.assertEqual((body['text'], body['language_code']), (HOURS['wolof'], 'wo'))
@@ -508,10 +508,10 @@ class DonorAssistantTests(TestCase):
         response, _ = self.ask_text('Ba kañ lay ubbi ?', gemini(HOURS))
         path = response.data['reponse']['audio'].removeprefix('http://testserver')
         error = urllib.error.HTTPError(URL, 422, 'langue refusée', {}, None)
-        with mock.patch('urllib.request.urlopen', side_effect=error):
+        with mock.patch('assistant.connexions.urlopen', side_effect=error):
             self.assertEqual(self.client.get(path).status_code, 503)
         # Le texte reste en attente : une nouvelle écoute retente la synthèse.
-        with mock.patch('urllib.request.urlopen', return_value=mp3()):
+        with mock.patch('assistant.connexions.urlopen', return_value=mp3()):
             ok = self.client.get(path)
             self.assertEqual(ok.status_code, 200)
             close_response(ok)
@@ -521,7 +521,7 @@ class DonorAssistantTests(TestCase):
         old = speech._cache_dir() / f'{"a" * 64}.mp3'
         old.parent.mkdir(parents=True, exist_ok=True)
         old.write_bytes(b'ancienne voix')
-        self.ask_text('Ba kañ lay ubbi ?', gemini(HOURS))
+        speech._prune(old.parent)
         self.assertFalse(old.exists())
 
     def test_empreinte_signee_et_liee_aux_reglages(self):
@@ -545,7 +545,7 @@ class DonorMemoryTests(TestCase):
         cls.other = make_donor('moussa', 'A+')
 
     def ask(self, text, answer, user=None):
-        with mock.patch('urllib.request.urlopen', side_effect=[gemini(answer)]) as call:
+        with mock.patch('assistant.connexions.urlopen', side_effect=[gemini(answer)]) as call:
             response = api_client((user or self.donor).user).post(URL, {'texte': text}, format='json')
         return response, sent_context(call.call_args.args[0])
 

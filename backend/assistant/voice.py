@@ -26,6 +26,8 @@ import uuid
 
 from django.conf import settings
 
+from . import connexions
+
 logger = logging.getLogger('jappo_dundu.assistant')
 
 STT_URL = 'https://api.elevenlabs.io/v1/speech-to-text'
@@ -76,7 +78,7 @@ def transcribe(data, filename='question.m4a', content_type='audio/mp4'):
         method='POST',
     )
     try:
-        with urllib.request.urlopen(request, timeout=settings.ELEVENLABS_TIMEOUT_SECONDS) as response:
+        with connexions.urlopen(request, timeout=settings.ELEVENLABS_TIMEOUT_SECONDS) as response:
             payload = json.load(response)
     except urllib.error.HTTPError as error:
         # 401 : clé refusée ; 429 : quota ; 422 : audio illisible. Le corps n'est pas journalisé.
