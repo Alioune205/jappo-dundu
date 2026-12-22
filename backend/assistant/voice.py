@@ -46,10 +46,11 @@ def voice_enabled():
 def _multipart(fields, file_field, filename, content_type, data):
     boundary = uuid.uuid4().hex
     parts = []
-    for name, value in fields.items():
-        parts.append(
-            f'--{boundary}\r\nContent-Disposition: form-data; name="{name}"\r\n\r\n{value}\r\n'.encode()
-        )
+    for name, values in fields.items():
+        for value in values if isinstance(values, (list, tuple)) else (values,):
+            parts.append(
+                f'--{boundary}\r\nContent-Disposition: form-data; name="{name}"\r\n\r\n{value}\r\n'.encode()
+            )
     parts.append(
         (
             f'--{boundary}\r\nContent-Disposition: form-data; name="{file_field}"; filename="{filename}"\r\n'
@@ -62,11 +63,16 @@ def _multipart(fields, file_field, filename, content_type, data):
     return b''.join(parts), f'multipart/form-data; boundary={boundary}'
 
 
-def transcribe(data, filename='question.m4a', content_type='audio/mp4'):
-    """Texte prononcé dans l'enregistrement (chaîne vide si rien n'est entendu)."""
+def transcribe(data, filename='question.m4a', content_type='audio/mp4', keyterms=()):
+    """Texte prononcé dans l'enregistrement (chaîne vide si rien n'est entendu).
+
+    ``keyterms`` : mots attendus (noms des hôpitaux, groupes…), que la transcription écrit alors correctement.
+    """
     if not voice_enabled():
         raise TranscriptionUnavailable
     fields = {'model_id': settings.ELEVENLABS_STT_MODEL, 'tag_audio_events': 'false'}
+    if keyterms:
+        fields['keyterms'] = keyterms
     if settings.ELEVENLABS_STT_LANGUAGE:
         # Langue imposée (wolof) : sans elle, une question courte peut être prise pour du français.
         fields['language_code'] = settings.ELEVENLABS_STT_LANGUAGE

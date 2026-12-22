@@ -18,7 +18,6 @@ from users.tests.factories import api_client, make_facility, make_user
 
 from .nombres import spoken, wolof_number
 from .politesses import courtesy, without_repeats
-from .providers import parse_supervision_answer
 from .snapshot import network_snapshot
 
 URL = '/api/assistant/ask/'
@@ -29,11 +28,9 @@ VOICE = {
     'ELEVENLABS_VOICE_ID': 'voix',
     'ASSISTANT_TTS_CACHE_DIR': str(Path(tempfile.gettempdir()) / 'jappo_tests_voix_supervision'),
 }
-WOLOF = {
-    'langue': 'wo',
-    'reponse': 'Léegi, am na 1 lit bu libre ci 16.',
-    'francais': 'Il y a 1 lit libre sur 16.',
-}
+# En wolof, le modèle dit ce qui est demandé ; le serveur rédige (voir test_wolof.py).
+WOLOF = {'langue': 'wo', 'sujet': 'lits', 'etablissements': ['CHU de Fann']}
+WOLOF_ANSWER = 'Hôpital Fann, **1** lit rekk moo fa des ci 16.'
 
 
 def reply(payload):
@@ -240,7 +237,9 @@ class AssistantTests(TestCase):
                 self.assertEqual(api_client(user).get(URL).data, {'ia': True, 'micro': True, 'voix': True})
                 response, _ = self.ask_aloud(reply({'text': 'Ñaata lit ñoo libre ?'}), gemini_says(WOLOF), user=user)
                 self.assertEqual(response.status_code, 200, response.data)
-                self.assertEqual(response.data['answer'], WOLOF['reponse'])
+                # Une question sur les lits : le gestionnaire du sang ne les consulte pas.
+                expected = WOLOF_ANSWER if user is self.bed_manager else 'Baal ma, gisuma loolu ci sa compte.'
+                self.assertEqual(response.data['answer'], expected)
                 self.assertEqual(warm.call_count, 2)  # Gemini et ElevenLabs, prêts dès l'ouverture du panneau
 
     def ask_aloud(self, *answers, user=None, **extra):
@@ -253,8 +252,8 @@ class AssistantTests(TestCase):
         with mock.patch('assistant.connexions.urlopen', return_value=gemini_says(WOLOF)):
             response = self.ask(self.admin, 'Ñaata lit ñoo libre ?')
         self.assertEqual(response.data['language'], 'wo')
-        self.assertEqual(response.data['answer'], WOLOF['reponse'])
-        self.assertEqual(response.data['translation'], WOLOF['francais'])
+        self.assertEqual(response.data['answer'], WOLOF_ANSWER)
+        self.assertEqual(response.data['translation'], "L'hôpital Fann : un seul lit libre sur 16.")
         self.assertIsNone(response.data['transcript'])
         # Chemin relatif : lu par le site sur sa propre origine.
         self.assertTrue(response.data['audio'].startswith('/api/assistant/voix/audio/'))
@@ -265,9 +264,11 @@ class AssistantTests(TestCase):
         response, call = self.ask_aloud(reply({'text': 'Ñaata lit ñoo libre ?'}), gemini_says(WOLOF), history=history)
         self.assertEqual(response.status_code, 200, response.data)
         self.assertEqual(response.data['transcript'], 'Ñaata lit ñoo libre ?')
-        self.assertEqual(response.data['answer'], WOLOF['reponse'])
+        self.assertEqual(response.data['answer'], WOLOF_ANSWER)
         sent = json.loads(call.call_args.args[0].data)
         self.assertEqual([turn['role'] for turn in sent['contents']], ['user', 'model', 'user'])
+        # Le modèle ne reçoit que les noms : les chiffres sont calculés par le serveur.
+        self.assertNotIn('lits_libres', sent['contents'][-1]['parts'][0]['text'])
         self.assertIn('Ñaata lit ñoo libre ?', sent['contents'][-1]['parts'][0]['text'])
 
     @override_settings(**KEYS, **VOICE)
@@ -275,6 +276,8 @@ class AssistantTests(TestCase):
         response, call = self.ask_aloud(reply({'text': 'Ñaata lit ñoo libre ?'}), transcribe_only='true')
         self.assertEqual((response.data['transcript'], response.data['answer']), ('Ñaata lit ñoo libre ?', None))
         self.assertEqual(call.call_count, 1)  # ElevenLabs seulement
+        # Les mots du métier sont annoncés à la transcription, un champ par mot.
+        self.assertIn('name="keyterms"\r\n\r\nhôpital Fann\r\n'.encode(), call.call_args.args[0].data)
 
     @override_settings(GEMINI_API_KEY='', GROK_API_KEY='', **VOICE)
     def test_question_parlee_sans_ia_rend_la_transcription(self):
@@ -339,12 +342,20 @@ class AssistantTests(TestCase):
 
     @override_settings(**KEYS)
     def test_tableau_et_suggestions_valides_seulement(self):
-        said = {**WOLOF, 'affichage': 'lits', 'suggestions': ['Kan moo soxla deret ?', 3, 'Ñaata lit ñoo des ?', 'Ban hôpital moo gën a fees ?']}
+        said = {'langue': 'fr', 'reponse': '7 lits libres.', 'affichage': 'lits', 'suggestions': ['Qui a besoin de sang ?', 3, 'Et à Fann ?']}
         with mock.patch('assistant.connexions.urlopen', return_value=gemini_says(said)):
             response = self.ask(self.admin)
-        self.assertEqual((response.data['display'], response.data['suggestions']), ('lits', ['Ñaata lit ñoo des ?', 'Ban hôpital moo gën a fees ?']))
-        with mock.patch('assistant.connexions.urlopen', return_value=gemini_says({**WOLOF, 'affichage': 'autre'})):
+        self.assertEqual((response.data['display'], response.data['suggestions']), ('lits', ['Qui a besoin de sang ?', 'Et à Fann ?']))
+        with mock.patch('assistant.connexions.urlopen', return_value=gemini_says({**said, 'affichage': 'autre'})):
             self.assertIsNone(self.ask(self.admin).data['display'])
+
+    @override_settings(**KEYS)
+    def test_question_proposee_en_wolof_sans_ia(self):
+        with mock.patch('assistant.connexions.urlopen') as call:
+            response = self.ask(self.admin, 'Ndax am na ku soxla deret ?')
+        call.assert_not_called()
+        self.assertIn('Hôpital Fann, ñu ngi wut **4** poche O-. Dafa jamp lool.', response.data['answer'])
+        self.assertEqual((response.data['language'], response.data['provider']), ('wo', None))
 
 
 class SpokenTests(SimpleTestCase):
@@ -362,12 +373,6 @@ class SpokenTests(SimpleTestCase):
     def test_poche_sans_e_final_en_wolof(self):
         self.assertEqual(spoken('CNTS bi, 10 poche O- ñoo fa des.', 'wo'), 'CNTS bi, fukki posh O négatif ñoo fa des.')
         self.assertEqual(spoken('Il reste 10 poches.', 'fr'), 'Il reste 10 poches.')
-
-    def test_noms_des_hopitaux_comme_on_les_dit_en_wolof(self):
-        said = 'Centre Hospitalier Universitaire de Fann moo gën a fees. **Hôpital Principal de Dakar** moo soxla deret, te Centre National de Transfusion Sanguine (CNTS) bi joxe na.'
-        answer = parse_supervision_answer(json.dumps({'langue': 'wo', 'reponse': said, 'francais': 'Centre Hospitalier Universitaire de Fann'}))
-        self.assertEqual(answer['reponse'], 'Hôpital Fann moo gën a fees. **Hôpital Principal** moo soxla deret, te CNTS bi joxe na.')
-        self.assertEqual(answer['francais'], 'Centre Hospitalier Universitaire de Fann')
 
     def test_la_voix_recoit_les_nombres_en_lettres(self):
         self.assertEqual(

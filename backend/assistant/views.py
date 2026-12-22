@@ -49,6 +49,7 @@ from .politesses import courtesy, without_repeats
 from .providers import DISPLAYS, GEMINI_URL, AssistantUnavailable, ask
 from .snapshot import network_snapshot
 from .voice import QUESTIONS, STT_URL, TranscriptionUnavailable, transcribe, voice_enabled
+from .wolof import HEARD_WORDS, clear_demand, compose, ready_demand
 
 
 class TurnSerializer(serializers.Serializer):
@@ -168,7 +169,7 @@ class AskAssistantView(APIView):
         data = serializer.validated_data
         transcript = None
         if 'audio' in data:
-            transcript, refusal = _heard(data['audio'])
+            transcript, refusal = _heard(data['audio'], keyterms=HEARD_WORDS)
             if refusal is not None:
                 return refusal
             transcript = without_repeats(transcript)
@@ -189,9 +190,13 @@ class AskAssistantView(APIView):
         try:
             # Une politesse a sa réponse toute prête : immédiate, et sans chiffres.
             polite = courtesy(question)
-            answer, provider = (polite, None) if polite else ask(
+            snapshot = None if polite else network_snapshot(request.user)
+            # Une question proposée, ou dite clairement en wolof, n'attend pas l'IA.
+            demand = None if polite else ready_demand(question) or clear_demand(question, bool(data.get('history')))
+            ready = polite or (compose(demand, snapshot) if demand else None)
+            answer, provider = (ready, None) if ready else ask(
                 question,
-                network_snapshot(request.user),
+                snapshot,
                 history=data.get('history', []),
                 first_name=request.user.first_name,
                 job=_job(request.user),
@@ -206,7 +211,8 @@ class AskAssistantView(APIView):
                 status=status.HTTP_503_SERVICE_UNAVAILABLE,
             )
         # Voix : le texte sans le gras (« ** ») ni les tirets de liste. Générée seulement si on l'écoute.
-        spoken = re.sub(r'(?m)^\s*[-•]\s+', '', answer['reponse'].replace('**', ''))
+        # Un point finit chaque ligne de liste : sinon la voix les enchaîne (« 74 B positif »).
+        spoken = re.sub(r'(?m)^\s*[-•]\s+(.*?)[.\s]*$', r'\1.', answer['reponse'].replace('**', ''))
         key = speech.prepare(spoken, answer['langue'])
         return Response(
             {
@@ -482,7 +488,7 @@ async def _async_chunks(voice):
         await sync_to_async(voice.close, thread_sensitive=False)()
 
 
-def _heard(audio, unavailable="Micro indisponible pour le moment. Écrivez votre question."):
+def _heard(audio, unavailable="Micro indisponible pour le moment. Écrivez votre question.", keyterms=()):
     """(texte de l'enregistrement, None), ou (None, réponse d'erreur à renvoyer)."""
     if not voice_enabled():
         return None, Response({'detail': unavailable}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
@@ -493,6 +499,7 @@ def _heard(audio, unavailable="Micro indisponible pour le moment. Écrivez votre
             audio.read(),
             filename=_safe_filename(audio.name),
             content_type=(audio.content_type or 'application/octet-stream').split(';')[0],
+            keyterms=keyterms,
         )
     except TranscriptionUnavailable:
         return None, Response({'detail': unavailable}, status=status.HTTP_503_SERVICE_UNAVAILABLE)

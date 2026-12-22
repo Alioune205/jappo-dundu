@@ -6,7 +6,8 @@ réponse vide ou illisible), la même question part vers Grok. Si les deux
 échouent, ``AssistantUnavailable`` est levée : le site web répond alors avec
 son assistant local, l'application mobile avec ses réponses enregistrées.
 
-Deux usages : ``ask`` (supervision, réponse en français ou en wolof) et ``ask_json``
+Deux usages : ``ask`` (supervision ; en wolof, le modèle dit seulement ce qui
+est demandé et wolof.py rédige) et ``ask_json``
 (assistant du donneur, réponse en JSON : voir donor_assistant.py). L'assistant
 du donneur parle : il essaie des modèles rapides (ASSISTANT_DONOR_GEMINI_MODELS),
 chacun avec un délai court, avant Grok. Il n'attend pas un modèle qui tarde :
@@ -28,12 +29,46 @@ from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 
 from django.conf import settings
 
-from . import connexions
+from . import connexions, wolof
 
 logger = logging.getLogger('jappo_dundu.assistant')
 
 GEMINI_URL = 'https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent'
 GROK_URL = 'https://api.x.ai/v1/chat/completions'
+
+WOLOF_RULES = """EN WOLOF
+La question est presque toujours dictée et mal transcrite : lis-la à voix haute, avec l'échange précédent, et cherche ce que la personne veut savoir. Mots utiles : deret (sang), lit/lal/palaas (lit), ñaata (combien), ban (quel), kan/ku (qui), fan (où), des (rester), am na (il y a), amul (il n'y a pas), « manke na », « mankéna » (ça manque), « mankewul », « maankéwul » (ça ne manque pas), soxla (avoir besoin), wut (chercher), fees (plein), ëpp / gën a bare (le plus), gën a néew (le moins), yépp (tous), yenn / yeneen (certains / d'autres), rekk / kesse, « kési » (seulement), walla / wala (ou), ndax (est-ce que), xew (se passer).
+Réponds par cet objet JSON :
+{"langue": "wo", "compris": "ce que la personne vient de dire, en français correct (jamais ta réponse)", "sujet": "…", "etablissements": [], "services": [], "groupes": [], "ordre": null, "compare": null}
+- "sujet" :
+  "lits" : combien de lits restent, s'il y a de la place, quelque part ou partout ;
+  "hopital_plein" : quel hôpital est le plus plein ;
+  "classement_lits" : quel hôpital a le plus ou le moins de lits libres ; « où envoyer un malade ? », c'est "ordre": "plus" ;
+  "stock" : combien de poches il y a, quels groupes il y a (« am na », « ñaata poche », « yenn groupe ») ;
+  "manque" : si un groupe manque ou pas, quels groupes manquent (« manke ») ;
+  "classement_stock" : quel hôpital ou quel groupe a le plus ou le moins de poches ;
+  "perime" : poches bientôt périmées ;
+  "besoin" : qui a besoin de sang, ce que l'on cherche, les demandes et alertes en cours (« soxla », « wut ») ;
+  "situation" : ce qui se passe en ce moment, comment va un établissement ;
+  "inconnu" : sur la plateforme, mais absent des données (hier, le mois dernier, un nom de personne, un numéro) ;
+  "hors_sujet" : sans rapport avec les lits, le sang ou la plateforme ;
+  "conversation" : une question sur toi ou ce que tu sais faire, une politesse, sans chiffre à donner ;
+  "reproche" : la personne dit que tu te trompes, que tu parles mal ou que tu n'as pas répondu, sans redire sa question ;
+  "incomprise" : vraiment aucun sens. Si un établissement, un groupe ou un mot clé se reconnaît, ce n'est pas "incomprise".
+- "etablissements" : noms exacts des données, ceux que nomme la question. Si elle n'en nomme pas mais continue l'échange précédent (elle précise, insiste, compare, demande « et les autres ? »), reprends ceux de cet échange : ne passe pas à tout le réseau. ["tous"] si elle vise tous les hôpitaux ; [] si rien n'est précisé.
+- "services" : noms exacts des services des données. "groupes" : parmi A+ A- B+ B- AB+ AB- O+ O- (« A positif » = A+ ; « A » seul = A+ et A-) ; [] si la question porte sur tous les groupes, ou sur « d'autres groupes ».
+- "ordre" : "plus" ou "moins", pour un classement. "compare" : "hopitaux" ou "groupes", pour "classement_stock".
+- « Je t'ai demandé… », « ce que je demande est clair, à Fann ? », « ce n'est pas ce que je demande » : ce n'est ni une conversation ni un reproche ; reprends le sujet de l'échange précédent, avec l'établissement et les groupes nommés maintenant. « Wax ma ko ci wolof », « waxaat ko » : reprends la demande précédente.
+Exemples :
+« Ma ni hôpital fan, ndax O négatif maankéna wala maankéwul, wala A positif maankéna » → {"langue": "wo", "compris": "À l'hôpital Fann, est-ce que le O négatif et le A positif manquent ou non ?", "sujet": "manque", "etablissements": [nom de Fann], "services": [], "groupes": ["O-", "A+"], "ordre": null, "compare": null}
+« Yenn groupe yi nekk ci Fann » → "sujet": "stock", "groupes": [] ; après une réponse sur Fann, « A positif kesse du doy, warna am négatif, warna am yeneen groupe » → "compris": "A positif seul ne suffit pas : et les négatifs, les autres groupes ?", "sujet": "stock", "etablissements": [nom de Fann], "groupes": [] ; « Wolof bi nga wax baaxul », « loolu laajuma la ko » → "sujet": "reproche" ; « Ana lit bu des ci réa ? » → "sujet": "lits", "services": ["Réanimation / soins intensifs"]."""
+
+# Question reconnue comme du wolof (wolof.is_wolof) : consigne courte et sans chiffres, donc réponse plus rapide.
+WOLOF_PROMPT = """Tu écoutes les questions en wolof posées à Jappo, l'assistant des tableaux de bord de Jappo Dundu (lits d'hôpital et banque de sang au Sénégal). Tu n'y réponds pas : tu dis ce qui est demandé, et le serveur répond.
+
+{rules}
+
+Un seul objet JSON, sans texte autour."""
 
 SYSTEM_PROMPT = """Tu es Jappo, l'assistant des tableaux de bord de la plateforme Jappo Dundu (banque de sang et lits d'hôpital au Sénégal ; la coordination des ambulances est une perspective du projet). Tu parles avec {first_name}, {job}. Ta réponse est affichée, et souvent lue à voix haute.
 
@@ -48,12 +83,7 @@ RÉPONDRE À LA QUESTION
 LANGUE
 - "wo" si la dernière question est en wolof (même avec des mots français), "fr" sinon, sauf si l'on t'a demandé une langue.
 - Français : naturel, phrases courtes, toujours au vouvoiement (jamais « tu », « ton », « ta »).
-- Wolof : celui de tous les jours à Dakar, avec l'orthographe courante (x et non kh). Garde en français les mots que tout le monde dit en français (réseau, hôpital, service, lit, réanimation, urgence, alerte, demande, poche, groupe, donneur) et les noms des établissements. Pas de mot anglais, pas de mot rare.
-- Orthographe à respecter : ñaata (combien), moo (c'est lui qui), ñoo (ce sont eux qui), gën a (le plus), mën a (pouvoir), bëgg a, léegi, deret, fees, ndax, naka, jërëjëf.
-- En wolof, dis « hôpital Fann », « hôpital Principal », « hôpital Dalal Jamm », « hôpital Idrissa Pouye », « hôpital Pikine », « CNTS bi », jamais le nom officiel complet.
-- Lits libres : « ñoo des » (qui restent). Urgent : « dafa jamp ». Hôpital plein : « moo gën a fees », avec les lits qui restent plutôt qu'un pourcentage.
-- Écris les nombres en chiffres, dans les deux langues (la voix les lit en toutes lettres).
-- Exemples de wolof (reprends ces tournures telles quelles) : « Léegi, 12 lit ñoo des ci 40. » (Il reste 12 lits libres sur 40.) « Hôpital Fann moo gën a fees : 17 lit rekk ñoo fa des. » (Fann est le plus plein : il n'y reste que 17 lits.) « Hôpital Principal moo gën a bare lit yu des : 42. » (Principal a le plus de lits libres : 42.) « Waaw, hôpital Principal moo soxla deret : ñu ngi wut 4 poche groupe O-. Dafa jamp. » (Oui, Principal a besoin de sang : on cherche 4 poches O-. C'est urgent.) « CNTS bi, 10 poche O- ñoo fa des. » (Il reste 10 poches O- au CNTS.) « Léegi, kenn soxlawul deret. » (Personne n'a besoin de sang en ce moment.)
+- Question en wolof : tu ne rédiges pas la réponse, tu dis seulement ce qui est demandé (voir EN WOLOF). Le serveur calcule et rédige.
 
 DONNÉES
 - Appuie-toi UNIQUEMENT sur les données fournies ; donne des chiffres exacts. Si l'information manque, dis-le.
@@ -63,36 +93,12 @@ DONNÉES
 {scope}
 - Pas d'avis médical sur un patient. Pour une urgence vitale individuelle : SAMU (1515).
 
-FORMAT : un seul objet JSON, sans texte autour :
-{{"langue": "wo" ou "fr", "reponse": "ta réponse dans cette langue", "francais": "la même réponse en français si langue vaut wo, sinon vide", "affichage": "lits" | "sang" | "situation" | null, "suggestions": ["…", "…"]}}
+{wolof_rules}
+
+EN FRANÇAIS, un seul objet JSON, sans texte autour :
+{{"langue": "fr", "reponse": "ta réponse", "affichage": "lits" | "sang" | "situation" | null, "suggestions": ["…", "…"]}}
 - "affichage" : le tableau à montrer sous ta réponse. "lits" si la question porte sur les lits de l'ensemble du réseau ou des services ; "sang" si elle porte sur les demandes de sang en général (jamais pour un stock) ; "situation" si l'on demande un point général ; null dans tous les autres cas (un seul établissement, une salutation, une traduction, une précision).
-- "suggestions" : deux questions courtes (7 mots au plus) que l'utilisateur pourrait poser ensuite, dans la langue de la réponse, auxquelles les données permettent de répondre. En wolof, choisis-les telles quelles dans cette liste : {questions} ; [] pour une salutation."""
-
-
-# Questions proposées en wolof : le modèle choisit, il n'en invente pas (ses phrases sonnaient faux).
-WOLOF_QUESTIONS = (
-    'Lan mooy xew léegi ?',
-    'Ñaata lit ñoo des ?',
-    'Ñaata lit ñoo des ci réanimation ?',
-    'Ñaata lit ñoo des ci hôpital Fann ?',
-    'Ñaata lit ñoo des ci hôpital Principal ?',
-    'Ñaata lit ñoo des ci hôpital Dalal Jamm ?',
-    'Ban hôpital moo gën a fees ?',
-    'Ndax am na ku soxla deret ?',
-    'Ban hôpital moo soxla deret ?',
-    'Ban groupe lañuy wut ?',
-)
-# En wolof, personne ne dit le nom officiel complet : le modèle le recopiait des données.
-SPOKEN_NAMES = [
-    (re.compile(pattern, re.IGNORECASE), name)
-    for pattern, name in (
-        (r"\b(?:centre hospitalier universitaire|chu) (?:de |bu )?fann\b", 'hôpital Fann'),
-        (r'\bcentre hospitalier national (?:de |bu )?pikine\b', 'hôpital Pikine'),
-        (r'\bhôpital général idrissa pouye\b', 'hôpital Idrissa Pouye'),
-        (r'\bhôpital principal (?:de|bu) dakar\b', 'hôpital Principal'),
-        (r'\bcentre national de transfusion sanguine(?: \(cnts\))?(?: bi\b)?', 'CNTS bi'),
-    )
-]
+- "suggestions" : deux questions courtes (7 mots au plus) que l'utilisateur pourrait poser ensuite, auxquelles les données permettent de répondre ; [] pour une salutation."""
 
 
 # Ce que l'interlocuteur voit et peut faire, selon son rôle (données : voir snapshot.py).
@@ -184,8 +190,34 @@ def ask(question, snapshot, history=(), first_name='', job="l'administrateur gé
     jointes qu'à la dernière question : elles sont toujours à jour, et
     l'historique reste court.
     """
+    if wolof.is_wolof(question):
+        system, prompt = WOLOF_PROMPT.replace('{rules}', WOLOF_RULES), _wolof_prompt(question, snapshot)
+    else:
+        system, prompt = _french_prompt(question, snapshot, first_name, job, supervisor)
+    answer, name = _fastest_answer(
+        site_providers(),
+        system,
+        history,
+        prompt,
+        parse=functools.partial(parse_supervision_answer, snapshot=snapshot, question=question),
+        json_mode=True,
+        hedge_after=SITE_HEDGE_SECONDS,
+    )
+    return answer, name.split(' ', 1)[0]
+
+
+def _wolof_prompt(question, snapshot):
+    names = {
+        'etablissements': [facility['nom'] for facility in snapshot['etablissements']],
+        'services': list(snapshot['totaux'].get('lits_par_service', {})),
+    }
+    return f"Données (noms exacts) : {json.dumps(names, ensure_ascii=False)}\n\nQuestion : {question}"
+
+
+def _french_prompt(question, snapshot, first_name, job, supervisor):
+    """Consigne complète : le français, et le wolof que l'on n'aurait pas reconnu."""
     system = SYSTEM_PROMPT.format(
-        questions=' '.join(f'« {q} »' for q in WOLOF_QUESTIONS),
+        wolof_rules=WOLOF_RULES,
         first_name=first_name or 'ton interlocuteur', job=job, scope=SUPERVISOR_SCOPE if supervisor else MANAGER_SCOPE
     )
     prompt = (
@@ -193,16 +225,7 @@ def ask(question, snapshot, history=(), first_name='', job="l'administrateur gé
         f"{json.dumps(snapshot, ensure_ascii=False, separators=(',', ':'))}\n\n"
         f"{_own_facility_rule(snapshot)}Question : {question}"
     )
-    answer, name = _fastest_answer(
-        site_providers(),
-        system,
-        history,
-        prompt,
-        parse=parse_supervision_answer,
-        json_mode=True,
-        hedge_after=SITE_HEDGE_SECONDS,
-    )
-    return answer, name.split(' ', 1)[0]
+    return system, prompt
 
 
 def _own_facility_rule(snapshot):
@@ -225,16 +248,10 @@ def _plain_answer(text):
     return {'langue': 'fr', 'reponse': text, 'francais': '', 'affichage': None, 'suggestions': []}
 
 
-def _in_wolof(text):
-    """Noms d'établissements comme on les dit, avec la majuscule en début de phrase."""
-    for pattern, name in SPOKEN_NAMES:
-        text = pattern.sub(name, text)
-    return re.sub(r'(^|[.!?]\s+)(\**)(h)(?=ôpital)', lambda m: f'{m[1]}{m[2]}H', text)
+def parse_supervision_answer(text, snapshot, question=''):
+    """Réponse de supervision ({langue, reponse, francais, affichage, suggestions}) ; None si elle est inutilisable.
 
-
-def parse_supervision_answer(text):
-    """{langue, reponse, francais, affichage, suggestions} d'une réponse de supervision ; None si elle est inutilisable.
-
+    En wolof, le modèle rend une demande : wolof.py en fait la réponse avec ``snapshot``.
     Un modèle qui répond en texte simple malgré la consigne reste lisible :
     son texte est repris tel quel, en français.
     """
@@ -243,22 +260,21 @@ def parse_supervision_answer(text):
     except ValueError:
         # Un objet JSON coupé ou mal formé ne se montre pas à l'administrateur.
         return None if text.lstrip().startswith(('{', '[', '```')) else _plain_answer(text)
-    answer, french = value.get('reponse'), value.get('francais')
+    if value.get('langue') == 'wo':
+        # Sans demande valable, le modèle suivant essaie : son propre wolof n'est jamais montré.
+        return wolof.compose({**value, 'produit': wolof.named_product(question)}, snapshot)
+    answer = value.get('reponse')
     if not isinstance(answer, str) or not answer.strip():
         return None
-    language = 'wo' if value.get('langue') == 'wo' else 'fr'
     suggestions = value.get('suggestions')
-    if language == 'wo':
-        answer = _in_wolof(answer)
-        suggestions = [q for q in WOLOF_QUESTIONS if isinstance(suggestions, list) and q in suggestions]
     display = value.get('affichage') if value.get('affichage') in DISPLAYS else None
     if display == 'sang' and 'stock' in answer.lower():
         # Ce tableau montre les demandes : sous une question de stock, il embrouille.
         display = None
     return {
-        'langue': language,
+        'langue': 'fr',
         'reponse': answer.strip(),
-        'francais': french.strip() if language == 'wo' and isinstance(french, str) else '',
+        'francais': '',
         'affichage': display,
         'suggestions': [
             s.strip()[:MAX_SUGGESTION_CHARS] for s in (suggestions if isinstance(suggestions, list) else [])
