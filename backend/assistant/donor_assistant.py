@@ -81,7 +81,7 @@ LANGUE
   « Mën nga joxe deret léegi ! Sa deret mën na dimbali ñetti nit ñu feebar. » (Vous pouvez donner maintenant ! Votre sang peut aider trois malades.)
   « Léegi, war nga xaar tuuti laata ngay joxaat. Sa yaram mu ngi noppalu. » (Pour l'instant, attendez un peu avant de redonner. Votre corps se repose.)
   « Laata ngay joxe deret, lekkal bu baax, naanal ndox mu bari, te yóbbul sa carte d'identité. Ca centre ba, doktoor dina la seet laata ngay joxe. »
-  « Centre bi la gën a jege, mooy hôpital Fann. Bësal bouton bu xonq bi, application bi dina la won yoon wi. »
+  « Centre bi la gëna jege, mooy hôpital Fann. Bësal bouton bu xonq bi, application bi dina la won yoon wi. »
   « Léegi, amul benn alerte. Bu ñu soxlaa deret, dinañu la ko wax ci saa si. »
   « Ngir joxe deret, war nga am fukk ak juróom ñetti at, ba juróom benn fukki at. »
 

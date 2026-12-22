@@ -34,13 +34,13 @@ PHRASES = {
     'lits_tous_service': ('Ci {s}, {n} lit ñoo des ci {t}, ci hôpital yi yépp.', '{S} : {n} lits libres sur {t}, dans tous les hôpitaux.'),
     'lit_tous_service': ('Ci {s}, {n} lit rekk moo des ci {t}, ci hôpital yi yépp.', '{S} : un seul lit libre sur {t}, dans tous les hôpitaux.'),
     'lits_tous_service_plein': ('Ci {s}, amatul benn lit ci hôpital yi yépp.', "{S} : il n'y a plus aucun lit, dans aucun hôpital."),
-    'plus_plein': ('{H} moo gën a fees : {n} lit rekk ñoo fa des ci {t}.', '{Hf} est le plus plein : {n} lits libres sur {t}.'),
-    'plus_plein_un': ('{H} moo gën a fees : {n} lit rekk moo fa des ci {t}.', '{Hf} est le plus plein : un seul lit libre sur {t}.'),
-    'plus_plein_zero': ('{H} moo gën a fees : amatul benn lit.', "{Hf} est le plus plein : il n'y a plus aucun lit."),
-    'plus_de_lits': ('{H} moo ëpp lit yu des : {n}.', '{Hf} a le plus de lits libres : {n}.'),
-    'plus_de_lits_eux': ('{H} ñoo ëpp lit yu des : {n} ci bu nekk.', '{Hf} ont le plus de lits libres : {n} chacun.'),
-    'moins_de_lits': ('{H} moo gën a néew lit yu des : {n}.', '{Hf} a le moins de lits libres : {n}.'),
-    'moins_de_lits_eux': ('{H} ñoo gën a néew lit yu des : {n} ci bu nekk.', '{Hf} ont le moins de lits libres : {n} chacun.'),
+    'plus_plein': ('{H} moo gëna fees : {n} lit rekk ñoo fa des ci {t}.', '{Hf} est le plus plein : {n} lits libres sur {t}.'),
+    'plus_plein_un': ('{H} moo gëna fees : {n} lit rekk moo fa des ci {t}.', '{Hf} est le plus plein : un seul lit libre sur {t}.'),
+    'plus_plein_zero': ('{H} moo gëna fees : amatul benn lit.', "{Hf} est le plus plein : il n'y a plus aucun lit."),
+    'plus_de_lits': ('{H} moo ëpp lit yu des : {reste}.', '{Hf} a le plus de lits libres : {n}.'),
+    'plus_de_lits_eux': ('{H} ñoo ëpp lit yu des : {reste}.', '{Hf} ont le plus de lits libres : {n} chacun.'),
+    'moins_de_lits': ('{H} moo gëna néew lit yu des : {reste}.', '{Hf} a le moins de lits libres : {n}.'),
+    'moins_de_lits_eux': ('{H} ñoo gëna néew lit yu des : {reste}.', '{Hf} ont le moins de lits libres : {n} chacun.'),
     'en_service': ('Ci {s}, {phrase}', '{S} : {phrase}'),
     # Poches en réserve
     'stock': ('{H}, {poches} ñoo fa des.', '{Hf} : il reste {poches}.'),
@@ -51,15 +51,15 @@ PHRASES = {
     'manque': ('{g} {manke} ci {ou} : amul benn poche.', '{g} : il en manque, aucune poche {ouf}.'),
     'manque_pas': ('{g} {mankewul} ci {ou} : {poches} ñoo fa des.', '{g} : il n’en manque pas {ouf}, il reste {poches}.'),
     'rien_ne_manque': ('Benn groupe mankewul ci {ou}.', "Aucun groupe ne manque {ouf}."),
-    'groupe_le_moins': ('{g} moo gën a néew : {n} poche rekk.', '{g} est le plus bas : {n} poches.'),
-    'groupes_les_moins': ('{g} ñoo gën a néew : {n} poche rekk ci bu nekk.', '{g} sont les plus bas : {n} poches chacun.'),
-    'groupe_le_plus': ('{g} moo ëpp : {n} poche.', '{g} est le plus haut : {n} poches.'),
-    'groupes_les_plus': ('{g} ñoo ëpp : {n} poche ci bu nekk.', '{g} sont les plus hauts : {n} poches chacun.'),
+    'groupe_le_moins': ('{g} moo fa gëna néew : {reste}.', '{g} est le plus bas : {n} poches.'),
+    'groupes_les_moins': ('{g} ñoo fa gëna néew : {reste}.', '{g} sont les plus bas : {n} poches chacun.'),
+    'groupe_le_plus': ('{g} moo fa ëpp : {reste}.', '{g} est le plus haut : {n} poches.'),
+    'groupes_les_plus': ('{g} ñoo fa ëpp : {reste}.', '{g} sont les plus hauts : {n} poches chacun.'),
     'ou': ('Ci {ou}, {phrase}', '{Ouf} : {phrase}'),
-    'plus_de_poches': ('{H} moo ëpp poche {g} : {n}.', '{Hf} a le plus de poches {g} : {n}.'),
-    'plus_de_poches_eux': ('{H} ñoo ëpp poche {g} : {n} ci bu nekk.', '{Hf} ont le plus de poches {g} : {n} chacun.'),
-    'moins_de_poches': ('{H} moo gën a néew poche {g} : {n}.', '{Hf} a le moins de poches {g} : {n}.'),
-    'moins_de_poches_eux': ('{H} ñoo gën a néew poche {g} : {n} ci bu nekk.', '{Hf} ont le moins de poches {g} : {n} chacun.'),
+    'plus_de_poches': ('{H} moo ëpp poche {g} : {reste}.', '{Hf} a le plus de poches {g} : {n}.'),
+    'plus_de_poches_eux': ('{H} ñoo ëpp poche {g} : {reste}.', '{Hf} ont le plus de poches {g} : {n} chacun.'),
+    'moins_de_poches': ('{H} moo gëna néew poche {g} : {reste}.', '{Hf} a le moins de poches {g} : {n}.'),
+    'moins_de_poches_eux': ('{H} ñoo gëna néew poche {g} : {reste}.', '{Hf} ont le moins de poches {g} : {n} chacun.'),
     'perime': ('Ci {ou}, {poches} ñooy périmer balaa 3 fan.', '{Ouf}, {poches} périment avant 3 jours.'),
     'perime_rien': ('Ci {ou}, amul benn poche buy périmer balaa 3 fan.', '{Ouf}, aucune poche ne périme avant 3 jours.'),
     # Demandes de sang
@@ -74,8 +74,11 @@ PHRASES = {
     'besoin_pas_groupe': ('Léegi, kenn wutul deret {g}.', 'En ce moment, personne ne cherche de sang {g}.'),
     # Quand il n'y a pas de chiffre à donner
     'incomprise': ('Baal ma, dégguma la bu baax. Waxaatal sa laaj.', "Pardon, je ne vous ai pas bien compris. Répétez votre question."),
-    'hors_sujet': ('Jéggalu, ci mbirum lit ak deret rekk laa lay mën a dimbali.', "Désolé, je peux vous aider seulement pour les lits et le sang."),
-    'inconnu': ('Baal ma, xamuma loolu.', "Pardon, je n'ai pas cette information."),
+    'hors_sujet': (
+        'Baal ma, loolu bokkul ci sama mbir. Man, ci mbirum deret ak lit yi ci hôpital yi kesse laay wax.',
+        "Pardon, cela ne fait pas partie de mon travail. Je parle seulement du sang et des lits dans les hôpitaux.",
+    ),
+    'inconnu': ('Baal ma, amuma xibaar ci loolu.', "Pardon, je n'ai pas cette information."),
     'conversation': ('Maa ngi fi ngir wax la ñaata lit ñoo des, ak ñaata poche deret ñoo am. Lan nga bëgg xam ?', "Je suis là pour vous dire combien de lits restent et combien de poches de sang il y a. Que voulez-vous savoir ?"),
     'reproche': ('Baal ma. Waxaatal sa laaj, ma tontu la.', 'Pardon. Répétez votre question, je vous réponds.'),
     'pas_acces': ('Baal ma, gisuma loolu ci sa compte.', "Pardon, votre compte ne donne pas accès à cette information."),
@@ -110,13 +113,13 @@ QUESTIONS = {
     'Lan mooy xew léegi ?': {'sujet': 'situation'},
     'Ñaata lit ñoo des ?': {'sujet': 'lits'},
     'Ñaata lit ñoo des ci réanimation ?': {'sujet': 'lits', 'services': ['Réanimation / soins intensifs']},
-    'Ban hôpital moo gën a fees ?': {'sujet': 'hopital_plein'},
+    'Ban hôpital moo gëna fees ?': {'sujet': 'hopital_plein'},
     'Ban hôpital moo ëpp lit yu des ?': {'sujet': 'classement_lits', 'ordre': 'plus'},
     'Ndax am na ku soxla deret ?': {'sujet': 'besoin'},
     'Ban groupe moo manke ?': {'sujet': 'manque'},
     'Ñaata poche ñoo des ?': {'sujet': 'stock'},
 }
-BED_QUESTIONS = ('Ban hôpital moo gën a fees ?', 'Ban hôpital moo ëpp lit yu des ?', 'Ñaata lit ñoo des ci réanimation ?')
+BED_QUESTIONS = ('Ban hôpital moo gëna fees ?', 'Ban hôpital moo ëpp lit yu des ?', 'Ñaata lit ñoo des ci réanimation ?')
 BLOOD_QUESTIONS = ('Ndax am na ku soxla deret ?', 'Ban groupe moo manke ?', 'Ñaata poche ñoo des ?')
 
 
@@ -191,6 +194,14 @@ def _bags(units, bold=True):
     wolof = [f'{mark}{n}{mark} poche {g}' for g, n in units.items()]
     french = [f"{mark}{n}{mark} poche{'s' if n > 1 else ''} {g}" for g, n in units.items()]
     return {'poches': _joined(wolof, 'ak')}, {'poches': _joined(french, 'et')}
+
+
+def _left(count, noun, verb, fewest, each=''):
+    """Fin d'un classement, en phrase entière : « 3 poche rekk ñoo fa nekk » (``each`` : « groupe bu nekk, … »)."""
+    if count <= 0:
+        return f'{"amatul" if verb == "des" else "amul"} benn {noun}'
+    start = f'{each} bu nekk, ' if each else ''
+    return f"{start}**{count}** {noun}{' rekk' if fewest else ''} {'moo' if count == 1 else 'ñoo'} fa {verb}"
 
 
 def _with(place, bags):
@@ -313,7 +324,8 @@ class _Composer:
                 continue
             key = ('moins' if self.fewest else 'plus') + '_de_lits' + ('_eux' if len(names) > 1 else '')
             words = _facility_words(names)
-            words['wo']['n'], words['fr']['n'] = ('amatul benn', 'aucun') if value <= 0 else (f'**{value}**',) * 2
+            words['wo']['reste'] = _left(value, 'lit', 'des', self.fewest, each='hôpital' if len(names) > 1 else '')
+            words['fr']['n'] = f'**{value}**' if value > 0 else 'aucun'
             wolof, french = self.said.phrase(key, **words)
             if service:
                 label = _service_name(service)
@@ -401,7 +413,8 @@ class _Composer:
         if value <= 0:
             return self._lacking('manque', groups, place)
         key = ('groupes_les_' if len(groups) > 1 else 'groupe_le_') + ('moins' if fewest else 'plus')
-        self.said.add(key, wo={'g': _joined(groups, 'ak')}, fr={'g': _joined(groups, 'et')}, n=f'**{value}**')
+        left = _left(value, 'poche', 'nekk', fewest, each='groupe' if len(groups) > 1 else '')
+        self.said.add(key, wo={'g': _joined(groups, 'ak'), 'reste': left}, fr={'g': _joined(groups, 'et'), 'n': f'**{value}**'})
 
     def classement_stock(self):
         if self.by_group or (self.cited and not self.groups):
@@ -430,7 +443,8 @@ class _Composer:
                 self._lacking('manque', [group], _place(None)) if group else self.said.add('stock_vide', **_place(None))
                 continue
             words = _facility_words(names)
-            words['wo'] |= {'g': group or 'deret', 'n': f'**{value}**' if value else 'amul benn'}
+            left = _left(value, 'poche', 'nekk', self.fewest, each='hôpital' if len(names) > 1 else '')
+            words['wo'] |= {'g': group or 'deret', 'reste': left}
             words['fr'] |= {'g': group or 'de sang', 'n': f'**{value}**' if value else 'aucune'}
             self.said.add(key, **words)
         return None

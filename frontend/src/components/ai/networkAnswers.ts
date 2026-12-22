@@ -167,7 +167,7 @@ function categoryAnswer(category: BedCategory, ctx: NetworkContext): AssistantRe
     wolof:
       free === 0
         ? `Ci ${label.toLowerCase()}, amul benn lit bu des léegi.`
-        : `Ci ${label.toLowerCase()}, ${free} lit ${free === 1 ? 'moo' : 'ñoo'} des ci ${total}. ${sentence(spokenName(services[0].facility.name))} moo gën a bare lit yu des.`,
+        : `Ci ${label.toLowerCase()}, ${free} lit ${free === 1 ? 'moo' : 'ñoo'} des ci ${total}. ${sentence(spokenName(services[0].facility.name))} moo gëna bare lit yu des.`,
     ...(services.length > 0 && {
       tableHeaders: ['Établissement', 'Lits libres', 'Occupation'] as [string, string, string],
       tableRows: services.map((c) => {
@@ -223,7 +223,7 @@ function rankingAnswer(rows: FacilityRow[]): AssistantResponseBlock {
     wolof:
       hospitals.length === 0
         ? 'Léegi, amuñu limu lit yi.'
-        : `${sentence(spokenName(hospitals[0].facility.name))} moo gën a fees : ${
+        : `${sentence(spokenName(hospitals[0].facility.name))} moo gëna fees : ${
             hospitals[0].availableBeds > 0 ? `${hospitals[0].availableBeds} lit rekk ${hospitals[0].availableBeds === 1 ? 'moo' : 'ñoo'} fa des` : 'amul benn lit bu fa des'
           }.`,
     tableHeaders: ['Établissement', 'Lits libres', 'Occupation'],

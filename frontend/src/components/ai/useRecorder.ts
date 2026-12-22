@@ -1,15 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 
-/** Une question dure quelques secondes ; au-delà, l'enregistrement s'arrête et part. */
-const MAX_MS = 30_000
+/** Micro oublié ouvert : au bout de deux minutes, l'enregistrement s'arrête et part. */
+const MAX_MS = 120_000
+/** Suffisant pour la voix ; deux minutes restent loin des 3 Mo acceptés par le serveur. */
+const BITS_PER_SECOND = 48_000
 /** Un simple clic par erreur n'est pas une question. */
 const MIN_MS = 400
-/** Silence après la question : elle est finie, elle part toute seule. */
-const SILENCE_MS = 1_500
 /** Voix entendue au moins ce temps : un bruit bref n'est pas une question. */
 const SPOKEN_MS = 250
-/** Personne ne parle : le micro se coupe. */
-const NOTHING_MS = 8_000
 const SAMPLE_MS = 50
 
 /** Formats acceptés par la transcription, dans l'ordre de préférence (Chrome et Firefox, puis Safari). */
@@ -24,12 +22,12 @@ export const canRecord = () =>
   typeof MediaRecorder !== 'undefined' && typeof navigator !== 'undefined' && !!navigator.mediaDevices?.getUserMedia
 
 /**
- * Suit le volume du micro : `onLevel` reçoit 0 à 1 ; `onEnd` signale la fin de la
- * phrase (`spoken`), ou que personne n'a parlé. Le seuil s'adapte au bruit de la
- * pièce. Retourne la fonction qui arrête l'écoute.
+ * Suit le volume du micro : `onLevel` reçoit 0 à 1. Le seuil de la voix s'adapte
+ * au bruit de la pièce. Retourne la fonction qui arrête l'écoute et dit si
+ * quelqu'un a parlé.
  */
-function watchVoice(stream: MediaStream, onLevel: (level: number) => void, onEnd: (spoken: boolean) => void) {
-  if (typeof AudioContext === 'undefined') return () => {}
+function watchVoice(stream: MediaStream, onLevel: (level: number) => void): () => boolean {
+  if (typeof AudioContext === 'undefined') return () => true
   const context = new AudioContext()
   const analyser = context.createAnalyser()
   analyser.fftSize = 1024
@@ -37,7 +35,6 @@ function watchVoice(stream: MediaStream, onLevel: (level: number) => void, onEnd
   const samples = new Float32Array(analyser.fftSize)
   let noise = 0.01
   let spokenMs = 0
-  let quietMs = 0
   let last = performance.now()
   const timer = setInterval(() => {
     const now = performance.now()
@@ -49,25 +46,19 @@ function watchVoice(stream: MediaStream, onLevel: (level: number) => void, onEnd
     noise = volume < noise ? volume * 0.3 + noise * 0.7 : Math.min(noise * 1.004, 0.05)
     const speaking = volume > Math.max(0.012, noise * 2.5)
     onLevel(Math.min(1, volume * 7))
-    if (speaking) {
-      spokenMs += elapsed
-      quietMs = 0
-    } else {
-      quietMs += elapsed
-    }
-    const heard = spokenMs >= SPOKEN_MS
-    if (heard ? quietMs >= SILENCE_MS : quietMs >= NOTHING_MS) onEnd(heard)
+    if (speaking) spokenMs += elapsed
   }, SAMPLE_MS)
   return () => {
     clearInterval(timer)
     void context.close()
+    return spokenMs >= SPOKEN_MS
   }
 }
 
 /**
  * Enregistrement d'une question au micro. `start` ouvre le micro ; la question
- * part dès que la personne se tait (ou avec `stop`) : `onDone` reçoit le
- * fichier. `cancel` coupe le micro sans rien envoyer. `level` : volume (0 à 1).
+ * part avec `stop`, jamais sur un silence (la personne réfléchit) : `onDone`
+ * reçoit le fichier. `cancel` coupe le micro sans rien envoyer. `level` : volume (0 à 1).
  */
 export function useRecorder(onDone: (audio: File) => void, onError: (message: string) => void) {
   const [recording, setRecording] = useState(false)
@@ -105,37 +96,30 @@ export function useRecorder(onDone: (audio: File) => void, onError: (message: st
     if (mine !== attempt.current) return release()
 
     const format = FORMATS.find((f) => MediaRecorder.isTypeSupported(f.mime))
-    const current = new MediaRecorder(stream, format ? { mimeType: format.mime } : undefined)
+    const current = new MediaRecorder(stream, {
+      audioBitsPerSecond: BITS_PER_SECOND,
+      ...(format && { mimeType: format.mime }),
+    })
     const chunks: Blob[] = []
     const started = Date.now()
     const limit = setTimeout(() => current.state === 'recording' && current.stop(), MAX_MS)
     cancelled.current = false
     recorder.current = current
-    const unwatch = watchVoice(
-      stream,
-      (value) => {
-        level.current = value
-      },
-      (spoken) => {
-        if (current.state !== 'recording') return
-        if (!spoken) {
-          cancelled.current = true
-          handlers.current.onError('Je n’ai rien entendu. Rapprochez-vous du micro et réessayez.')
-        }
-        current.stop()
-      }
-    )
+    const unwatch = watchVoice(stream, (value) => {
+      level.current = value
+    })
     current.ondataavailable = (event) => {
       if (event.data.size > 0) chunks.push(event.data)
     }
     current.onstop = () => {
       clearTimeout(limit)
-      unwatch()
+      const spoken = unwatch()
       release()
       level.current = 0
       recorder.current = null
       setRecording(false)
       if (cancelled.current || Date.now() - started < MIN_MS || chunks.length === 0) return
+      if (!spoken) return handlers.current.onError('Je n’ai rien entendu. Rapprochez-vous du micro et réessayez.')
       const type = current.mimeType || 'audio/webm'
       handlers.current.onDone(new File(chunks, `question.${format?.extension ?? 'webm'}`, { type }))
     }

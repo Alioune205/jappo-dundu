@@ -36,9 +36,13 @@ BLOOD_GROUP = re.compile(r'(?<!\w)(AB|A|B|O)([+\-−])(?![\w+\-−])')
 # le tient 200 ms au lieu de 125. (En français, aucune écriture essayée ne l'allonge.)
 # « poche » : lu à la wolof, le « e » final s'entend (« poché »). Essayés aussi, et bien dits
 # tels quels : groupe, demande, service, alerte, urgence, centre, médecine, chirurgie.
+# « lit » : le « t » s'entendait ; il se dit comme en français, « li ».
+# « gën a » : dit d'un seul souffle, « gëna ».
 PRONUNCIATIONS = (
     (re.compile(r'\bFann\b', re.IGNORECASE), 'Faan'),
     (re.compile(r'\bpoches?\b', re.IGNORECASE), 'posh'),
+    (re.compile(r'\blits?\b', re.IGNORECASE), 'li'),
+    (re.compile(r'\bgën a\b', re.IGNORECASE), 'gëna'),
 )
 SAMU = re.compile(r'(?<!\d)1515(?!\d)')
 

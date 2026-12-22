@@ -78,14 +78,15 @@ def _own_facility(user):
 def stock_scope(user):
     """Filtre des stocks et prédictions visibles par l'utilisateur.
 
-    - administrateur général : tout le pays ;
+    - administrateur général : toutes les régions couvertes (``REGIONS``). Des relevés
+      simulés d'anciennes régions restent en base : les compter gonflait les totaux ;
     - administrateur du sang d'un centre de transfusion : sa région ;
     - autre administrateur du sang : son établissement seulement.
     Les stocks sont rattachés par nom de centre (``center_name``) : le nom
     n'étant unique que par région, la région est toujours vérifiée avec lui.
     """
     if is_admin(user):
-        return Q()
+        return Q(region__in=REGION_CODES)
     facility = _own_facility(user)
     if facility is None:
         return Q(pk__in=[])

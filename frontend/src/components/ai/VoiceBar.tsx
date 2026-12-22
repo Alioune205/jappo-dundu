@@ -3,7 +3,7 @@ import { ArrowUp, X } from 'lucide-react'
 
 const BARS = 36
 
-/** Micro ouvert : la voix se dessine en direct. La question part au premier silence. */
+/** Micro ouvert : la voix se dessine en direct. La question part quand on touche « Envoyer ». */
 export const VoiceBar: React.FC<{
   level: React.RefObject<number>
   onCancel: () => void
@@ -43,7 +43,9 @@ export const VoiceBar: React.FC<{
           <span key={i} className="h-full w-[3px] shrink-0 rounded-full bg-on-ink transition-[scale] duration-75" style={{ scale: '1 0.1' }} />
         ))}
       </div>
-      <span className="num w-9 shrink-0 text-right text-xs text-on-ink/70">0:{String(seconds).padStart(2, '0')}</span>
+      <span className="num w-9 shrink-0 text-right text-xs text-on-ink/70">
+        {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}
+      </span>
       <button
         type="button"
         onClick={onSend}

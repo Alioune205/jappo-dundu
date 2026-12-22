@@ -552,7 +552,7 @@ export const JappoAIAssistant: React.FC<JappoAIAssistantProps> = ({ isOpen, onCl
         )}
         <p className="mt-2 text-center text-xs text-subtle">
           {recorder.recording
-            ? 'Votre question part dès que vous vous taisez'
+            ? 'Prenez votre temps, puis touchez la flèche pour envoyer'
             : abilities?.ia
               ? 'Une IA peut se tromper : vérifiez les chiffres importants'
               : 'Réponses calculées sur vos données, sans IA'}

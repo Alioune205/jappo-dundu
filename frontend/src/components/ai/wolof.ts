@@ -65,6 +65,6 @@ export const sentence = (text: string) => text.charAt(0).toUpperCase() + text.sl
 export const STARTERS = [
   { fr: 'Quelle est la situation en ce moment ?', wo: 'Lan mooy xew léegi ?', domain: null },
   { fr: 'Combien de lits sont libres ?', wo: 'Ñaata lit ñoo des ?', domain: 'beds' },
-  { fr: 'Quel hôpital est le plus plein ?', wo: 'Ban hôpital moo gën a fees ?', domain: 'beds' },
+  { fr: 'Quel hôpital est le plus plein ?', wo: 'Ban hôpital moo gëna fees ?', domain: 'beds' },
   { fr: 'Qui a besoin de sang ?', wo: 'Ndax am na ku soxla deret ?', domain: 'blood' },
 ] as const

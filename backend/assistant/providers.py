@@ -50,8 +50,8 @@ Réponds par cet objet JSON :
   "perime" : poches bientôt périmées ;
   "besoin" : qui a besoin de sang, ce que l'on cherche, les demandes et alertes en cours (« soxla », « wut ») ;
   "situation" : ce qui se passe en ce moment, comment va un établissement ;
-  "inconnu" : sur la plateforme, mais absent des données (hier, le mois dernier, un nom de personne, un numéro) ;
-  "hors_sujet" : sans rapport avec les lits, le sang ou la plateforme ;
+  "inconnu" : sur la plateforme, mais absent des données : tout le passé (« démb », hier, le mois dernier : les données ne disent que la situation actuelle), le nom d'un médecin, un numéro ;
+  "hors_sujet" : sans rapport avec les lits, le sang ou la plateforme (une célébrité, le sport, la météo, la politique, la culture générale : « Sadio Mané mooy kan ? ») ;
   "conversation" : une question sur toi ou ce que tu sais faire, une politesse, sans chiffre à donner ;
   "reproche" : la personne dit que tu te trompes, que tu parles mal ou que tu n'as pas répondu, sans redire sa question ;
   "incomprise" : vraiment aucun sens. Si un établissement, un groupe ou un mot clé se reconnaît, ce n'est pas "incomprise".

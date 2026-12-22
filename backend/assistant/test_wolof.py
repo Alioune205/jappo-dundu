@@ -59,7 +59,7 @@ class ComposeTests(SimpleTestCase):
         )
         self.assertEqual(self.said('manque', FANN, groupes=['O-']), 'O- mankewul ci hôpital Fann : **13** poche O- ñoo fa des.')
         self.assertTrue(self.said('manque', FANN).startswith('AB- manke na ci hôpital Fann : amul benn poche.'))
-        self.assertTrue(self.said('manque', CNTS).startswith('Benn groupe mankewul ci CNTS bi. AB- moo gën a néew : **2** poche rekk.'))
+        self.assertTrue(self.said('manque', CNTS).startswith('Benn groupe mankewul ci CNTS bi. AB- moo fa gëna néew : **2** poche rekk ñoo fa nekk.'))
 
     def test_tous_les_groupes_sont_cites(self):
         self.assertEqual(
@@ -74,15 +74,20 @@ class ComposeTests(SimpleTestCase):
         self.assertEqual(self.said('lits', FANN, services=[REA]), 'Ci réanimation, amatul benn lit ci hôpital Fann.')
         self.assertEqual(self.said('lits', PRINCIPAL, services=['réanimation']), 'Ci réanimation, **1** lit rekk moo des ci hôpital Principal, ci 10.')
         self.assertEqual(self.said('lits'), 'Léegi, **20** lit ñoo des ci 100, ci hôpital yi yépp.')
-        self.assertEqual(self.said('hopital_plein'), 'Hôpital Fann moo gën a fees : **4** lit rekk ñoo fa des ci 50.')
+        self.assertEqual(self.said('hopital_plein'), 'Hôpital Fann moo gëna fees : **4** lit rekk ñoo fa des ci 50.')
         self.assertEqual(
-            self.said('classement_lits', services=[REA], ordre='plus'), 'Ci réanimation, hôpital Principal moo ëpp lit yu des : **1**.'
+            self.said('classement_lits', services=[REA], ordre='plus'), 'Ci réanimation, hôpital Principal moo ëpp lit yu des : **1** lit moo fa des.'
         )
 
     def test_classements_du_sang(self):
-        self.assertEqual(self.said('classement_stock', groupes=['O-'], ordre='plus'), 'Hôpital Fann moo ëpp poche O- : **13**.')
-        self.assertEqual(self.said('classement_stock', groupes=['AB-'], ordre='moins'), 'Hôpital Fann moo gën a néew poche AB- : amul benn.')
-        self.assertEqual(self.said('classement_stock', CNTS, ordre='moins'), 'Ci CNTS bi, AB- moo gën a néew : **2** poche rekk.')
+        self.assertEqual(self.said('classement_stock', groupes=['O-'], ordre='plus'), 'Hôpital Fann moo ëpp poche O- : **13** poche ñoo fa nekk.')
+        self.assertEqual(self.said('classement_stock', groupes=['AB-'], ordre='moins'), 'Hôpital Fann moo gëna néew poche AB- : amul benn poche.')
+        self.assertEqual(self.said('classement_stock', CNTS, ordre='moins'), 'Ci CNTS bi, AB- moo fa gëna néew : **2** poche rekk ñoo fa nekk.')
+        self.assertEqual(self.said('classement_stock', FANN, ordre='plus'), 'Ci hôpital Fann, A+ moo fa ëpp : **37** poche ñoo fa nekk.')
+        self.assertEqual(
+            self.said('classement_stock', groupes=['A-'], ordre='plus'),
+            'Hôpital Principal ak CNTS bi ñoo ëpp poche A- : hôpital bu nekk, **9** poche ñoo fa nekk.',
+        )
         self.assertEqual(self.said('perime', FANN), 'Ci hôpital Fann, **3** poche A+ ñooy périmer balaa 3 fan.')
 
     def test_qui_a_besoin_de_sang_le_plus_urgent_d_abord(self):
@@ -143,14 +148,14 @@ class ComposeTests(SimpleTestCase):
             'Hôpital Fann, O négatif manke na walla mankewul, walla A+ manke na ?': ('manque', ['Fann'], ['O-', 'A+']),
             'Ñaata poche AB- ñoo nekk ci CNTS bi ?': ('stock', ['CNTS'], ['AB-']),
             'Kan moo soxla deret léegi ?': ('besoin', [], []),
-            'Ban hôpital moo gën a fees ?': ('hopital_plein', [], []),
+            'Ban hôpital moo gëna fees ?': ('hopital_plein', [], []),
             'Ban hôpital moo ëpp poche O- ?': ('classement_stock', [], ['O-']),
             'Ñaata lit ñoo des ci hôpital yi yépp ?': ('lits', ['tous'], []),
         }.items():
             demand = clear_demand(question)
             self.assertEqual((demand['sujet'], demand['etablissements'], demand['groupes']), expected, question)
             self.assertIn('reponse', compose(demand, network()))
-        self.assertEqual(clear_demand('Ban groupe moo gën a néew ci Fann ?')['compare'], 'groupes')
+        self.assertEqual(clear_demand('Ban groupe moo gëna néew ci Fann ?')['compare'], 'groupes')
 
     def test_au_moindre_doute_l_ia_decide(self):
         for question in (
@@ -167,7 +172,7 @@ class ComposeTests(SimpleTestCase):
             self.assertIsNone(clear_demand(question), question)
         # Au milieu d'une conversation, « ñaata lit » peut parler de l'hôpital d'avant.
         self.assertIsNone(clear_demand('Ñaata lit ñoo des ?', follows=True))
-        self.assertIsNone(clear_demand('Ban groupe moo gën a néew ?', follows=True))
+        self.assertIsNone(clear_demand('Ban groupe moo gëna néew ?', follows=True))
         for question in ('Ñaata lit ñoo des ci Pikine ?', 'Ban hôpital moo ëpp poche O- ?', 'Kan moo soxla deret léegi ?'):
             self.assertIsNotNone(clear_demand(question, follows=True), question)
 
@@ -175,7 +180,7 @@ class ComposeTests(SimpleTestCase):
         # Le modèle ajoutait « sang total » : la réponse devenait « je ne sais pas ».
         said = json.dumps({'langue': 'wo', 'sujet': 'classement_stock', 'groupes': ['O-'], 'ordre': 'plus', 'produit': 'sang total'})
         answer = parse_supervision_answer(said, network(), 'Ban hôpital moo ëpp poche O- ?')
-        self.assertEqual(answer['reponse'], 'Hôpital Fann moo ëpp poche O- : **13**.')
+        self.assertEqual(answer['reponse'], 'Hôpital Fann moo ëpp poche O- : **13** poche ñoo fa nekk.')
         answer = parse_supervision_answer(said, network(), 'Ban hôpital moo ëpp plaquettes O- ?')
         self.assertEqual(answer['reponse'], PHRASES['inconnu'][0])
 

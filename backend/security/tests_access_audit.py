@@ -166,7 +166,8 @@ class BloodStockScopeTests(TestCase):
 
         self.assertEqual(centers(self.blood_a), {self.hosp_a.name})
         self.assertEqual(centers(self.cnts_user), {self.hosp_a.name, self.hosp_b.name})
-        self.assertEqual(len(centers(self.admin)), 3)
+        # Administrateur général : tout le réseau couvert, sans les relevés hors de Dakar.
+        self.assertEqual(centers(self.admin), {self.hosp_a.name, self.hosp_b.name})
 
 
 # --- 6. Téléphone et e-mail ---------------------------------------------------

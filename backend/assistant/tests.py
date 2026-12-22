@@ -368,16 +368,20 @@ class SpokenTests(SimpleTestCase):
             self.assertEqual(wolof_number(number), words)
 
     def test_fann_se_dit_avec_un_a_long(self):
-        self.assertEqual(spoken('Hôpital Fann moo gën a fees.', 'wo'), 'Hôpital Faan moo gën a fees.')
+        self.assertEqual(spoken('Hôpital Fann moo gën a fees.', 'wo'), 'Hôpital Faan moo gëna fees.')
 
     def test_poche_sans_e_final_en_wolof(self):
         self.assertEqual(spoken('CNTS bi, 10 poche O- ñoo fa des.', 'wo'), 'CNTS bi, fukki posh O négatif ñoo fa des.')
         self.assertEqual(spoken('Il reste 10 poches.', 'fr'), 'Il reste 10 poches.')
 
+    def test_lit_se_dit_comme_en_francais(self):
+        self.assertEqual(spoken('Ñaata lit ñoo des ?', 'wo'), 'Ñaata li ñoo des ?')
+        self.assertEqual(spoken('4 lits libres', 'fr'), '4 lits libres')
+
     def test_la_voix_recoit_les_nombres_en_lettres(self):
         self.assertEqual(
             spoken('Am na 95 lit yu libre ci 491.', 'wo'),
-            'Am na juróom ñeent fukk ak juróomi lit yu libre ci ñeenti téeméer ak juróom ñeent fukk ak benn.',
+            'Am na juróom ñeent fukk ak juróomi li yu libre ci ñeenti téeméer ak juróom ñeent fukk ak benn.',
         )
         self.assertEqual(spoken('71 % ak 4 poche O-, AB+.', 'wo'), 'juróom ñaar fukk ak benn ci téeméer ak ñeenti posh O négatif, AB positif.')
         self.assertEqual(spoken('1 200 poches', 'wo'), 'junni ak ñaari téeméeri posh')

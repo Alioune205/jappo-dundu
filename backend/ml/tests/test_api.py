@@ -19,7 +19,7 @@ from rest_framework import status
 from rest_framework.test import APIClient
 from rest_framework.throttling import SimpleRateThrottle
 
-from ml.models import MLModelMetadata, PredictionResult
+from ml.models import BloodStockRecord, MLModelMetadata, PredictionResult
 from ml.services import jobs
 
 from .helpers import TEST_SERIES, TrainedModelTestCase
@@ -266,6 +266,17 @@ class ListingTests(MLAPITestCase):
         self.assertEqual(self.client.get('/api/ml/stocks/?region=thies').status_code, 400)
         for query in ('days=abc', 'days=0', 'days=366'):
             self.assertEqual(self.client.get(f'/api/ml/stocks/?{query}').status_code, 400)
+
+    def test_old_regions_are_left_out(self):
+        # Relevés simulés d'avant le recentrage sur Dakar : ils gonflaient le stock du tableau de bord.
+        BloodStockRecord.objects.create(
+            center_name='CTS Louga', region='louga', blood_group='O+', date=timezone.localdate(), units_available=40
+        )
+        self.create_prediction(1, 'CRITICAL')
+        self.create_prediction(1, 'CRITICAL', region='louga')
+        for url in ('/api/ml/stocks/?latest=true&page_size=500', '/api/ml/predictions/?page_size=500'):
+            rows = self.client.get(url).data['results']
+            self.assertEqual({row['region'] for row in rows}, {'dakar'}, url)
 
     def test_page_size_is_adjustable(self):
         # 50 par page par défaut ; ?page_size= jusqu'à 500 pour lire une liste en entier.
