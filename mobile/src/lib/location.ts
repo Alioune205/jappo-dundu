@@ -17,6 +17,9 @@ export interface Coords {
   longitude: number
 }
 
+/** Repli quand aucune position n'est connue : centre de Dakar (CNTS, Fann). */
+export const DAKAR: Coords = { latitude: 14.6928, longitude: -17.4467 }
+
 export type LocationStatus = 'checking' | 'granted' | 'undetermined' | 'denied' | 'unavailable'
 
 /**
