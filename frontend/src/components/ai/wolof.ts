@@ -20,7 +20,7 @@ const plain = (text: string) =>
 
 /** Mots qui ne se confondent avec aucun mot français : un seul suffit. */
 const STRONG =
-  /\b(deret|leegi|legui|naata|nyaata|ndax|naka|nakala|lopitaan|soxla|soxlaa|nanga|jamm|mooy|noo|amul|lan(?:a|la)|laa|yow|wax|waxma|won|wonma|gena|tey|fees|feesna|feebar|defa|dafa|lu bees|nu ngi|mu ngi|sama|naa|na nga def|salaam|salaamaalekum|jerejef)\b/
+  /\b(deret|leegi|legui|naata|nyaata|ndax|naka|nakala|lopitaan|soxla|soxlaa|nanga|jamm|mooy|noo|amul|lan(?:a|la)|laa|yow|wax|waxma|won|wonma|gena|gen a|xew|tey|fees|feesna|feebar|defa|dafa|lu bees|nu ngi|mu ngi|sama|naa|na nga def|salaam|salaamaalekum|jerejef)\b/
 
 /** Petits mots courants : il en faut deux (« yi », « ci »… peuvent apparaître en français). */
 const WEAK = /\b(yi|bi|ci|gi|ji|li|ak|am|na|moo|fan|lan|ban|kan|lu|nga|la|def)\b/g
@@ -38,7 +38,7 @@ const HINTS: [RegExp, string][] = [
   [/\bderet\b/, 'sang'],
   [/\b(lal|lit yi|palaas|place yi)\b/, 'lits'],
   [/\b(lopitaan|loppitaan|hopital yi|hopital bi)\b/, 'hopital'],
-  [/\b(fees|feesna|gena fees)\b/, 'sature hopitaux'],
+  [/\b(fees|feesna)\b/, 'sature hopitaux'],
   [/\b(ambulans|ambilaans)\b/, 'ambulance'],
   [/\b(xale|liir)\b/, 'pediatrie'],
   [/\b(wosin|matarnite)\b/, 'maternite'],
@@ -51,10 +51,20 @@ export function withFrenchHints(question: string): string {
   return hints.length ? `${question} ${hints.join(' ')}` : question
 }
 
-/** Suggestions de l'accueil, dans les deux langues. */
+/** Nom d'un établissement comme on le dit en wolof : « hôpital Fann », et non le nom officiel. */
+export function spokenName(name: string): string {
+  if (/transfusion/i.test(name)) return 'CNTS bi'
+  const short = name.replace(/^(centre hospitalier (universitaire|national|régional)|chu|chr|hôpital( général)?)( de)? /i, '').replace(/ de Dakar$/i, '')
+  return `hôpital ${short}`
+}
+
+/** Majuscule en début de phrase. */
+export const sentence = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
+
+/** Suggestions de l'accueil, dans les deux langues (tournures des enregistrements de l'équipe). */
 export const STARTERS = [
-  { fr: 'Quelle est la situation en ce moment ?', wo: 'Naka la réseau bi def léegi ?', domain: null },
-  { fr: 'Combien de lits sont libres ?', wo: 'Ñaata lit ñoo libre ?', domain: 'beds' },
-  { fr: 'Quel hôpital est le plus plein ?', wo: 'Ban hôpital moo gëna fees ?', domain: 'beds' },
+  { fr: 'Quelle est la situation en ce moment ?', wo: 'Lan mooy xew léegi ?', domain: null },
+  { fr: 'Combien de lits sont libres ?', wo: 'Ñaata lit ñoo des ?', domain: 'beds' },
+  { fr: 'Quel hôpital est le plus plein ?', wo: 'Ban hôpital moo gën a fees ?', domain: 'beds' },
   { fr: 'Qui a besoin de sang ?', wo: 'Ndax am na ku soxla deret ?', domain: 'blood' },
 ] as const

@@ -65,7 +65,7 @@ describe('JappoAIAssistant', () => {
   it('répond en wolof à une question en wolof, même sans modèle de langage', async () => {
     renderWithProviders(<JappoAIAssistant isOpen={true} onClose={() => {}} />)
     await ask('Ñaata lal ñoo libre ?')
-    expect(await screen.findByText(/Léegi, am na 7 lit yu libre ci 20/i, {}, { timeout: 3000 })).toBeInTheDocument()
+    expect(await screen.findByText(/Léegi, 7 lit ñoo des ci 20/i, {}, { timeout: 3000 })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Voir en français' }))
     expect(screen.getByText(/7 lits libres sur 20/i)).toBeInTheDocument()
   })
@@ -98,7 +98,7 @@ describe('JappoAIAssistant', () => {
   it('répond à une salutation sans donner de chiffres', async () => {
     renderWithProviders(<JappoAIAssistant isOpen={true} onClose={() => {}} />)
     await ask('Salam aleykoum')
-    expect(await screen.findByText(/En quoi puis-je vous aider|Lan laa la mëna jàppale/, {}, { timeout: 3000 })).toBeInTheDocument()
+    expect(await screen.findByText(/En quoi puis-je vous aider|Lan nga bëgg xam/, {}, { timeout: 3000 })).toBeInTheDocument()
     expect(screen.queryByText('Lits libres')).not.toBeInTheDocument()
     expect(screen.queryByText(/Données lues/)).not.toBeInTheDocument()
   })

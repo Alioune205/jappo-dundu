@@ -4,7 +4,8 @@ Texte à dire : ce que la voix de synthèse lit mal est écrit en toutes lettres
 En wolof, la voix bute sur les chiffres (« 491 » devient incompréhensible) :
 ``spoken`` les écrit comme on les dit (« ñeenti téeméer ak juróom ñeent fukk ak
 benn »). Les groupes sanguins (« O- ») sont développés dans les deux langues.
-Le texte affiché garde ses chiffres, plus rapides à lire.
+Un nom que la voix prononce mal y est écrit comme il se dit (« Fann » : « Faan »).
+Le texte affiché garde ses chiffres et l'orthographe officielle.
 
 Formes à faire relire par l'équipe, comme les autres textes en wolof.
 """
@@ -31,6 +32,14 @@ NUMBER = re.compile(
     re.IGNORECASE,
 )
 BLOOD_GROUP = re.compile(r'(?<!\w)(AB|A|B|O)([+\-−])(?![\w+\-−])')
+# Noms écrits comme ils se disent en wolof. Fann a un « a » long : écrit « Faan », la voix
+# le tient 200 ms au lieu de 125. (En français, aucune écriture essayée ne l'allonge.)
+# « poche » : lu à la wolof, le « e » final s'entend (« poché »). Essayés aussi, et bien dits
+# tels quels : groupe, demande, service, alerte, urgence, centre, médecine, chirurgie.
+PRONUNCIATIONS = (
+    (re.compile(r'\bFann\b', re.IGNORECASE), 'Faan'),
+    (re.compile(r'\bpoches?\b', re.IGNORECASE), 'posh'),
+)
 SAMU = re.compile(r'(?<!\d)1515(?!\d)')
 
 
@@ -79,4 +88,8 @@ def spoken(text, language):
     if language != 'wo':
         return text
     text = SAMU.sub('fukk ak juróom, fukk ak juróom', text)
-    return NUMBER.sub(_say, text)
+    text = NUMBER.sub(_say, text)
+    # Après les nombres : « 10 poche » a besoin du mot pour prendre sa forme liée, « fukki ».
+    for word, said in PRONUNCIATIONS:
+        text = word.sub(said, text)
+    return text

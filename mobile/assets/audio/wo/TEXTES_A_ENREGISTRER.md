@@ -22,7 +22,8 @@ les dise en wolof.
 
 ## Changer ou refaire un message
 
-1. Collez dans ElevenLabs **seulement le texte** de la ligne voulue.
+1. Collez dans ElevenLabs **seulement le texte** de la ligne voulue. Pour
+   « Fann », écrivez « Faan » : sinon la voix dit un « a » trop court.
 2. Téléchargez le MP3 et nommez-le comme dans la colonne « Fichier » (ex.
    `groupe_O_negatif.mp3`).
 3. Remplacez le fichier dans ce dossier (`mobile/assets/audio/wo/`).

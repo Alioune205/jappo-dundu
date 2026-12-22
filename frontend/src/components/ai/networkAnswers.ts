@@ -7,6 +7,7 @@
 import { BED_CATEGORIES, BLOOD_GROUPS } from '@/lib/constants'
 import { formatPercent } from '@/lib/format'
 import { facilityRows, type FacilityRow, type NetworkLevel } from '@/pages/dashboard/facilityRows'
+import { sentence, spokenName } from './wolof'
 import type { BedCapacity, BedCategory, BloodGroup, BloodRequest, FacilitySummary } from '@/types/api'
 
 export interface AssistantMetric {
@@ -111,6 +112,7 @@ const s = (n: number) => (n > 1 ? 's' : '')
 
 function facilityAnswer(row: FacilityRow, ctx: NetworkContext): AssistantResponseBlock {
   const services = ctx.capacities.filter((c) => c.facility?.id === row.facility.id)
+  const name = spokenName(row.facility.name)
   const parts = [
     row.totalBeds > 0
       ? `${row.availableBeds} lit${s(row.availableBeds)} libre${s(row.availableBeds)} sur ${row.totalBeds} (${formatPercent(row.occupancy ?? 0)} d’occupation)`
@@ -119,10 +121,10 @@ function facilityAnswer(row: FacilityRow, ctx: NetworkContext): AssistantRespons
   ].filter(Boolean)
   return {
     summary: `${row.facility.name} (${row.facility.city}) : ${parts.join(' · ')}.`,
-    wolof: `${row.facility.name} : ${row.totalBeds > 0 ? `am na ${row.availableBeds} lit yu libre ci ${row.totalBeds}. ` : ''}${
+    wolof: `${row.totalBeds > 0 ? `Ci ${name}, ${row.availableBeds} lit ${row.availableBeds === 1 ? 'moo' : 'ñoo'} des ci ${row.totalBeds}. ` : `${sentence(name)} : `}${
       row.openRequests > 0
-        ? `Am na ${row.openRequests} demande deret${row.criticalRequests > 0 ? `, ${row.criticalRequests} ci ñoom dañu urgent lool` : ''}.`
-        : 'Amul benn demande deret.'
+        ? `Am na ${row.openRequests} demande deret.${row.criticalRequests > 0 ? ' Dafa jamp lool.' : ''}`
+        : 'Soxlawuñu deret léegi.'
     }`,
     metrics: [
       { label: 'Lits libres', value: row.totalBeds > 0 ? `${row.availableBeds} / ${row.totalBeds}` : '—', tone: 'info' },
@@ -164,8 +166,8 @@ function categoryAnswer(category: BedCategory, ctx: NetworkContext): AssistantRe
           }`,
     wolof:
       free === 0
-        ? `Amul benn lit bu libre ci ${label.toLowerCase()} léegi.`
-        : `Am na ${free} lit yu libre ci ${label.toLowerCase()} ci ${total}. ${services[0].facility.name} moo gëna am place.`,
+        ? `Ci ${label.toLowerCase()}, amul benn lit bu des léegi.`
+        : `Ci ${label.toLowerCase()}, ${free} lit ${free === 1 ? 'moo' : 'ñoo'} des ci ${total}. ${sentence(spokenName(services[0].facility.name))} moo gën a bare lit yu des.`,
     ...(services.length > 0 && {
       tableHeaders: ['Établissement', 'Lits libres', 'Occupation'] as [string, string, string],
       tableRows: services.map((c) => {
@@ -191,10 +193,8 @@ function bloodGroupAnswer(group: BloodGroup, ctx: NetworkContext): AssistantResp
           }.`,
     wolof:
       requests.length === 0
-        ? `Amul benn demande deret ${group} léegi.`
-        : `Am na ${requests.length} demande deret ${group}, ñu ngi soxla ${missing} poche.${
-            critical.length > 0 ? ` ${critical.length} ci ñoom dañu urgent lool.` : ''
-          }`,
+        ? `Léegi, kenn soxlawul deret groupe ${group}.`
+        : `Ñu ngi wut ${missing} poche deret groupe ${group}.${critical.length > 0 ? ' Dafa jamp lool.' : ''}`,
     ...(requests.length > 0 && {
       tableHeaders: ['Établissement', 'Poches manquantes', 'Urgence'] as [string, string, string],
       tableRows: requests.map((r) => ({
@@ -222,10 +222,10 @@ function rankingAnswer(rows: FacilityRow[]): AssistantResponseBlock {
         : `${alerts.length} établissement${s(alerts.length)} en alerte sur ${hospitals.length}. Le plus tendu : ${hospitals[0].facility.name} (${formatPercent(hospitals[0].occupancy ?? 0)} d’occupation).`,
     wolof:
       hospitals.length === 0
-        ? 'Benn hôpital joxewul limu lit yi léegi.'
-        : `${hospitals[0].facility.name} moo gëna fees (${formatPercent(hospitals[0].occupancy ?? 0)}). ${
-            alerts.length > 0 ? `${alerts.length} hôpital ñu ngi ci alerte.` : 'Amul benn hôpital bu nekk ci alerte.'
-          }`,
+        ? 'Léegi, amuñu limu lit yi.'
+        : `${sentence(spokenName(hospitals[0].facility.name))} moo gën a fees : ${
+            hospitals[0].availableBeds > 0 ? `${hospitals[0].availableBeds} lit rekk ${hospitals[0].availableBeds === 1 ? 'moo' : 'ñoo'} fa des` : 'amul benn lit bu fa des'
+          }.`,
     tableHeaders: ['Établissement', 'Lits libres', 'Occupation'],
     tableRows: hospitals.map((r) => ({
       col1: r.facility.name,

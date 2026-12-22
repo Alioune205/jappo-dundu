@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { detectIntent } from './assistantEngine'
 import { answerNetworkQuestion } from './networkAnswers'
-import { STARTERS, isWolof, withFrenchHints } from './wolof'
+import { STARTERS, isWolof, spokenName, withFrenchHints } from './wolof'
 
 describe('questions en wolof', () => {
   it('reconnaît le wolof, même mêlé de français', () => {
@@ -30,12 +30,23 @@ describe('questions en wolof', () => {
     expect(detectIntent(withFrenchHints('Ñaata lit ñoo libre ?'))).toBe('beds')
     expect(detectIntent(withFrenchHints('Ndax am na ku soxla deret ?'))).toBe('blood')
     expect(detectIntent(withFrenchHints('Ana ambulans yi ?'))).toBe('future')
-    expect(detectIntent(withFrenchHints('Naka la réseau bi def léegi ?'))).toBe('general')
+    expect(detectIntent(withFrenchHints('Lan mooy xew léegi ?'))).toBe('general')
+  })
+
+  it.each([
+    ['Centre Hospitalier Universitaire de Fann', 'hôpital Fann'],
+    ['Centre Hospitalier National de Pikine', 'hôpital Pikine'],
+    ['Hôpital Principal de Dakar', 'hôpital Principal'],
+    ['Hôpital Général Idrissa Pouye', 'hôpital Idrissa Pouye'],
+    ['Hôpital Dalal Jamm', 'hôpital Dalal Jamm'],
+    ['Centre National de Transfusion Sanguine (CNTS)', 'CNTS bi'],
+  ])('dit %s comme on le dit en wolof', (official, said) => {
+    expect(spokenName(official)).toBe(said)
   })
 
   it('répond en wolof à une question précise', () => {
     const empty = { facilities: [], capacities: [], bloodRequests: [] }
     const answer = answerNetworkQuestion(withFrenchHints('Ndax am na ku soxla deret O- ?'), empty)
-    expect(answer?.wolof).toBe('Amul benn demande deret O- léegi.')
+    expect(answer?.wolof).toBe('Léegi, kenn soxlawul deret groupe O-.')
   })
 })

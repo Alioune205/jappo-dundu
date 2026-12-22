@@ -28,8 +28,8 @@ PATTERNS = [(kind, language, re.compile(rf'\b(?:{pattern})\b')) for kind, langua
 FILLERS = re.compile(r'\b(?:euh|heu|hum|ah|oh|jappo|ia|cher|chere|monsieur|madame|docteur|waay|et|ak)\b')
 
 REPLIES = {
-    ('salut', 'wo'): ('Maalekum salaam. Lan laa la mëna jàppale ?', 'Wa aleykoum salam. En quoi puis-je vous aider ?'),
-    ('forme', 'wo'): ('Maa ngi fi rekk, jërëjëf. Lan laa la mëna jàppale ?', 'Je vais bien, merci. En quoi puis-je vous aider ?'),
+    ('salut', 'wo'): ('Maalekum salaam ! Lan nga bëgg xam ?', 'Wa aleykoum salam ! Que voulez-vous savoir ?'),
+    ('forme', 'wo'): ('Maa ngi fi rekk, jërëjëf. Lan nga bëgg xam ?', 'Je vais bien, merci. Que voulez-vous savoir ?'),
     ('merci', 'wo'): ('Ñoo ko bokk.', 'Avec plaisir.'),
     ('depart', 'wo'): ('Ba beneen yoon. Jàmm ak jàmm.', 'À la prochaine. Prenez soin de vous.'),
     ('salut', 'fr'): ('Bonjour. En quoi puis-je vous aider ?', ''),

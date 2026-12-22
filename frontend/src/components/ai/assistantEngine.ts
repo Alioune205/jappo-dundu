@@ -218,7 +218,7 @@ export function buildAnswer(intent: Intent, keys: SourceKey[], ctx: Context): As
   if (intent === 'chat') {
     return {
       summary: 'Bonjour. En quoi puis-je vous aider ?',
-      wolof: 'Maa ngi fi. Lan laa la mëna jàppale ?',
+      wolof: 'Maa ngi fi. Lan nga bëgg xam ?',
       sources: [],
     }
   }
@@ -227,7 +227,7 @@ export function buildAnswer(intent: Intent, keys: SourceKey[], ctx: Context): As
     return {
       summary:
         'La coordination des ambulances ne fait pas encore partie de Jappo Dundu : elle est prévue dans les perspectives du projet. Je peux vous renseigner sur les lits et le sang.',
-      wolof: 'Ambulance yi bokkuñu ci Jappo Dundu léegi. Mën naa la wax ci lit yi ak deret ji.',
+      wolof: 'Ambulance yi nekkaguñu ci Jappo Dundu. Mën naa la wax lu jëm ci lit yi walla deret.',
       sources: [],
     }
   }
@@ -251,6 +251,10 @@ export function buildAnswer(intent: Intent, keys: SourceKey[], ctx: Context): As
   const criticalReqs = openReqs.filter((r) => r.urgency === 'critical')
   const missingUnits = openReqs.reduce((s, r) => s + r.units_remaining, 0)
 
+  const bedsLeft = `Léegi, ${formatNumber(availBeds)} lit ${availBeds === 1 ? 'moo' : 'ñoo'} des ci ${formatNumber(totalBeds)}.`
+  const pressing =
+    criticalReqs.length > 1 ? `${criticalReqs.length} ci ñoom dañu jamp lool.` : criticalReqs.length === 1 ? 'Benn ci ñoom dafa jamp lool.' : ''
+
   if (intent === 'beds') {
     return {
       summary:
@@ -263,9 +267,9 @@ export function buildAnswer(intent: Intent, keys: SourceKey[], ctx: Context): As
             }`,
       wolof:
         totalBeds === 0
-          ? 'Benn hôpital joxewul limu lit yi léegi.'
-          : `Léegi, am na ${formatNumber(availBeds)} lit yu libre ci ${formatNumber(totalBeds)}. ${
-              tenseBeds.length > 0 ? `${tenseBeds.length} service ñu ngi bëgga fees.` : 'Amul benn service bu fees.'
+          ? 'Léegi, amuñu limu lit yi.'
+          : `${bedsLeft} ${
+              tenseBeds.length > 1 ? `${tenseBeds.length} service ñu ngi bëgg a fees.` : tenseBeds.length === 1 ? 'Benn service mu ngi bëgg a fees.' : 'Amul benn service bu fees.'
             }`,
       figures:
         totalBeds === 0
@@ -299,10 +303,8 @@ export function buildAnswer(intent: Intent, keys: SourceKey[], ctx: Context): As
       summary: `On compte ${openReqs.length} demande(s) de sang ouverte(s) pour un besoin total de ${formatNumber(missingUnits)} poche(s), dont ${criticalReqs.length} en urgence vitale. Les prévisions à 7 jours indiquent ${ctx.criticalForecasts} alerte(s) critique(s).`,
       wolof:
         openReqs.length === 0
-          ? 'Amul benn demande deret léegi.'
-          : `Léegi, am na ${openReqs.length} demande deret, ñu ngi soxla ${formatNumber(missingUnits)} poche. ${
-              criticalReqs.length > 0 ? `${criticalReqs.length} ci ñoom dañu urgent lool.` : 'Amul benn bu urgent lool.'
-            }`,
+          ? 'Léegi, kenn soxlawul deret.'
+          : `Waaw, am na ${openReqs.length} demande : ñu ngi soxla ${formatNumber(missingUnits)} poche deret. ${pressing || 'Jampul lool.'}`,
       figures: [
         { label: 'Demandes ouvertes', value: openReqs.length },
         { label: 'Poches manquantes', value: missingUnits },
@@ -345,9 +347,9 @@ export function buildAnswer(intent: Intent, keys: SourceKey[], ctx: Context): As
         ? 'Voici le point de situation actuel sur votre périmètre. Les points en rouge demandent une action.'
         : 'Voici le point de situation actuel sur votre périmètre : aucune situation critique en cours.',
     wolof: [
-      keys.includes('beds') ? `Léegi, am na ${formatNumber(availBeds)} lit yu libre ci ${formatNumber(totalBeds)}.` : '',
-      keys.includes('blood') ? `Am na ${openReqs.length} demande deret, ${criticalReqs.length} ci ñoom dañu urgent lool.` : '',
-      urgent > 0 ? 'Lu xonk li, moom la war a topp.' : 'Amul dara lu urgent léegi.',
+      keys.includes('beds') ? bedsLeft : '',
+      keys.includes('blood') ? (openReqs.length > 0 ? `Am na ${openReqs.length} demande deret. ${pressing}`.trim() : 'Kenn soxlawul deret.') : '',
+      urgent > 0 ? 'Li xonk dafa jamp.' : 'Dara jampul.',
     ]
       .filter(Boolean)
       .join(' '),

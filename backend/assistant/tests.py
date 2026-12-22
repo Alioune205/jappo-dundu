@@ -18,6 +18,7 @@ from users.tests.factories import api_client, make_facility, make_user
 
 from .nombres import spoken, wolof_number
 from .politesses import courtesy, without_repeats
+from .providers import parse_supervision_answer
 from .snapshot import network_snapshot
 
 URL = '/api/assistant/ask/'
@@ -338,10 +339,10 @@ class AssistantTests(TestCase):
 
     @override_settings(**KEYS)
     def test_tableau_et_suggestions_valides_seulement(self):
-        said = {**WOLOF, 'affichage': 'lits', 'suggestions': ['Ak Fann ?', 3, ' ', 'Ak réa ?', 'Trop']}
+        said = {**WOLOF, 'affichage': 'lits', 'suggestions': ['Kan moo soxla deret ?', 3, 'Ñaata lit ñoo des ?', 'Ban hôpital moo gën a fees ?']}
         with mock.patch('assistant.connexions.urlopen', return_value=gemini_says(said)):
             response = self.ask(self.admin)
-        self.assertEqual((response.data['display'], response.data['suggestions']), ('lits', ['Ak Fann ?', 'Ak réa ?']))
+        self.assertEqual((response.data['display'], response.data['suggestions']), ('lits', ['Ñaata lit ñoo des ?', 'Ban hôpital moo gën a fees ?']))
         with mock.patch('assistant.connexions.urlopen', return_value=gemini_says({**WOLOF, 'affichage': 'autre'})):
             self.assertIsNone(self.ask(self.admin).data['display'])
 
@@ -355,13 +356,26 @@ class SpokenTests(SimpleTestCase):
         }.items():
             self.assertEqual(wolof_number(number), words)
 
+    def test_fann_se_dit_avec_un_a_long(self):
+        self.assertEqual(spoken('Hôpital Fann moo gën a fees.', 'wo'), 'Hôpital Faan moo gën a fees.')
+
+    def test_poche_sans_e_final_en_wolof(self):
+        self.assertEqual(spoken('CNTS bi, 10 poche O- ñoo fa des.', 'wo'), 'CNTS bi, fukki posh O négatif ñoo fa des.')
+        self.assertEqual(spoken('Il reste 10 poches.', 'fr'), 'Il reste 10 poches.')
+
+    def test_noms_des_hopitaux_comme_on_les_dit_en_wolof(self):
+        said = 'Centre Hospitalier Universitaire de Fann moo gën a fees. **Hôpital Principal de Dakar** moo soxla deret, te Centre National de Transfusion Sanguine (CNTS) bi joxe na.'
+        answer = parse_supervision_answer(json.dumps({'langue': 'wo', 'reponse': said, 'francais': 'Centre Hospitalier Universitaire de Fann'}))
+        self.assertEqual(answer['reponse'], 'Hôpital Fann moo gën a fees. **Hôpital Principal** moo soxla deret, te CNTS bi joxe na.')
+        self.assertEqual(answer['francais'], 'Centre Hospitalier Universitaire de Fann')
+
     def test_la_voix_recoit_les_nombres_en_lettres(self):
         self.assertEqual(
             spoken('Am na 95 lit yu libre ci 491.', 'wo'),
             'Am na juróom ñeent fukk ak juróomi lit yu libre ci ñeenti téeméer ak juróom ñeent fukk ak benn.',
         )
-        self.assertEqual(spoken('71 % ak 4 poche O-, AB+.', 'wo'), 'juróom ñaar fukk ak benn ci téeméer ak ñeenti poche O négatif, AB positif.')
-        self.assertEqual(spoken('1 200 poches', 'wo'), 'junni ak ñaari téeméeri poches')
+        self.assertEqual(spoken('71 % ak 4 poche O-, AB+.', 'wo'), 'juróom ñaar fukk ak benn ci téeméer ak ñeenti posh O négatif, AB positif.')
+        self.assertEqual(spoken('1 200 poches', 'wo'), 'junni ak ñaari téeméeri posh')
         self.assertEqual(spoken('Woo leen 1515.', 'wo'), 'Woo leen fukk ak juróom, fukk ak juróom.')
         # Une date ou une heure n'est pas un nombre ; en français, la voix lit bien les chiffres.
         self.assertEqual(spoken('22/12 à 8h30', 'wo'), '22/12 à 8h30')
