@@ -4,10 +4,7 @@ import { ArrowUpRight, Check, Eye, EyeOff, TriangleAlert } from 'lucide-react'
 import { useAuth } from '@/context/AuthContext'
 import { Alert } from '@/components/ui/Alert'
 import { DEMO_ACCOUNTS } from '@/lib/demoAccounts'
-import { markEntrance, prefersReducedMotion } from '@/lib/entrance'
-
-/** Durée de la sortie de la carte (voir .login-card[data-leaving] dans index.css). */
-const LEAVE_MS = 640
+import { coverScreen } from '@/lib/entrance'
 
 /** Couleurs de la maquette : panneau bordeaux, texte et bouton crème. */
 const PANEL = 'bg-[#510113] bg-gradient-to-br from-[#5a0214] to-[#4c0111]'
@@ -59,13 +56,10 @@ export const Login: React.FC = () => {
     setErrorMsg(null)
     try {
       await login(username, password, needOtp ? otp : undefined)
-      // Session ouverte : la carte s'efface pendant que le tableau de bord se
-      // charge, puis l'interface arrive en cascade (AppLayout, lib/entrance).
-      markEntrance()
+      // Session ouverte : le bordeaux recouvre l'écran pendant que le tableau de
+      // bord se charge ; AppLayout dissipe le voile une fois les données prêtes.
       setLeaving(true)
-      const preload = import('@/pages/Dashboard').catch(() => undefined)
-      const pause = new Promise((resolve) => window.setTimeout(resolve, prefersReducedMotion() ? 0 : LEAVE_MS))
-      await Promise.all([preload, pause])
+      await Promise.all([import('@/pages/Dashboard').catch(() => undefined), coverScreen()])
       navigate('/', { replace: true })
     } catch (err: unknown) {
       const code = (err as { data?: { code?: string } })?.data?.code

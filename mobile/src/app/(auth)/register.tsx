@@ -8,6 +8,7 @@ import { AccountFrame, type HelpContent } from '@/features/auth/account/AccountF
 import { AccountField, PhoneField, PrivacyHint } from '@/features/auth/account/Field'
 import {
   BloodGroupGrid,
+  ChoiceGrid,
   FooterLink,
   PrimaryButton,
   SheetTitle,
@@ -17,19 +18,43 @@ import {
   type GroupChoice,
 } from '@/features/auth/account/Parts'
 import { ACCOUNT, LEXEND } from '@/features/auth/account/theme'
-import { forgetRegistrationGroup, rememberRegistrationGroup } from '@/features/auth/registrationGroup'
 import { TermsSheet } from '@/features/auth/TermsSheet'
 import { ApiError, type FieldErrors } from '@/lib/api'
+import { maskFrDate, parseFrDate } from '@/lib/dates'
 import { motion } from '@/theme'
-import { EMPTY_REGISTRATION, formatPhoneInput, nationalDigits, validateRegistration, type RegistrationForm } from '@/lib/validation'
+import type { Sex } from '@/types/api'
+import {
+  EMPTY_DONOR,
+  EMPTY_REGISTRATION,
+  formatPhoneInput,
+  nationalDigits,
+  validateDonor,
+  validateRegistration,
+  type RegistrationForm,
+} from '@/lib/validation'
 
-type Step = 1 | 2 | 3
+type Step = 1 | 2 | 3 | 4
+const STEPS: Step[] = [1, 2, 3, 4]
+const LAST: Step = 4
 
 /** Champs contrôlés à chaque étape (les erreurs du serveur ramènent à la bonne étape). */
 const STEP_FIELDS: Record<Step, string[]> = {
   1: ['first_name', 'last_name', 'phone_number'],
   2: ['blood_group'],
-  3: ['password', 'confirm', 'terms'],
+  3: ['sex', 'date_of_birth', 'weight_kg'],
+  4: ['password', 'confirm', 'terms'],
+}
+
+const SEXES = [
+  { value: 'F' as Sex, label: 'Femme' },
+  { value: 'M' as Sex, label: 'Homme' },
+] as const
+
+/** Ce que le CNTS demande avant tout don : saisi une seule fois, ici. */
+interface AboutForm {
+  sex: Sex | null
+  date_of_birth: string
+  weight_kg: string
 }
 
 const HELP: HelpContent = {
@@ -51,12 +76,14 @@ const HELP: HelpContent = {
 }
 
 /**
- * Inscription en trois étapes, d'après la maquette de l'équipe :
- * 1. coordonnées (prénom, nom, téléphone, région) ;
+ * Inscription en quatre étapes, d'après la maquette de l'équipe :
+ * 1. coordonnées (prénom, nom, téléphone) ;
  * 2. groupe sanguin (ou « Je ne sais pas ») ;
- * 3. mot de passe et conditions, puis création du compte.
+ * 3. sexe, date de naissance et poids (règles du CNTS) ;
+ * 4. mot de passe et conditions, puis création du compte.
  * L'affiche reste en place ; seule la feuille change d'étape, en glissant.
- * Le profil donneur (sexe, âge, poids, alertes) suit, groupe déjà rempli.
+ * Le compte et le profil donneur sont créés ensemble : rien n'est redemandé
+ * à l'ouverture de l'application.
  *
  * Responsable du domaine : Pape Alioune Sene (application mobile)
  */
@@ -67,10 +94,12 @@ export default function RegisterScreen() {
   const [forward, setForward] = useState(true)
   const [form, setForm] = useState<RegistrationForm>(EMPTY_REGISTRATION)
   const [group, setGroup] = useState<GroupChoice | null>(null)
+  const [about, setAbout] = useState<AboutForm>({ sex: null, date_of_birth: '', weight_kg: '' })
   const [errors, setErrors] = useState<FieldErrors>({})
   const [formError, setFormError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const [termsOpen, setTermsOpen] = useState(false)
+  const weightRef = useRef<TextInputInstance>(null)
   const lastNameRef = useRef<TextInputInstance>(null)
   const phoneRef = useRef<TextInputInstance>(null)
   const confirmRef = useRef<TextInputInstance>(null)
@@ -110,6 +139,14 @@ export default function RegisterScreen() {
       return next
     })
   }
+  const setAboutField = (patch: Partial<AboutForm>) => {
+    setAbout((current) => ({ ...current, ...patch }))
+    setErrors((current) => {
+      const next = { ...current }
+      for (const key of Object.keys(patch)) delete next[key]
+      return next
+    })
+  }
   const errorOf = (field: string) => errors[field]?.[0]
 
   const refuse = (found: FieldErrors) => {
@@ -124,7 +161,8 @@ export default function RegisterScreen() {
   }
 
   const errorsOfStep = (s: Step): FieldErrors => {
-    const all: FieldErrors = { ...validateRegistration(form) }
+    const donor = validateDonor({ ...EMPTY_DONOR, ...about, blood_group: group === null ? null : '' })
+    const all: FieldErrors = { ...validateRegistration(form), ...donor }
     if (!group) all.blood_group = ['Choisissez votre groupe, ou « Je ne sais pas ».']
     return Object.fromEntries(Object.entries(all).filter(([key]) => STEP_FIELDS[s].includes(key)))
   }
@@ -133,7 +171,7 @@ export default function RegisterScreen() {
     const found = errorsOfStep(step)
     if (Object.keys(found).length) return refuse(found)
     setErrors({})
-    if (step < 3) goTo((step + 1) as Step)
+    if (step < LAST) goTo((step + 1) as Step)
     else submit()
   }
 
@@ -141,8 +179,6 @@ export default function RegisterScreen() {
     const digits = nationalDigits(form.phone_number)!
     setSubmitting(true)
     setFormError(null)
-    // Gardé pour le profil donneur, où mène la session ouverte (voir registrationGroup).
-    rememberRegistrationGroup(group === null ? null : group === UNKNOWN_GROUP ? '' : group)
     try {
       await register({
         first_name: form.first_name.trim(),
@@ -154,11 +190,16 @@ export default function RegisterScreen() {
         username: digits,
         password: form.password,
         accept_terms: form.terms,
+        donor: {
+          blood_group: group === UNKNOWN_GROUP || group === null ? '' : group,
+          sex: about.sex!,
+          date_of_birth: parseFrDate(about.date_of_birth)!,
+          weight_kg: Number(about.weight_kg.trim()),
+          is_available: true,
+        },
       })
-      // Rien à ouvrir ici : la session ouverte mène seule au profil donneur
-      // (accueil → « donor-setup »), une seule fois, groupe déjà choisi.
+      // La session ouverte mène directement à l'accueil : le profil donneur existe déjà.
     } catch (err) {
-      forgetRegistrationGroup()
       let fieldErrors: FieldErrors = {}
       if (err instanceof ApiError && Object.keys(err.fieldErrors).length) {
         const { username, ...rest } = err.fieldErrors
@@ -166,7 +207,7 @@ export default function RegisterScreen() {
         fieldErrors = username ? { ...rest, phone_number: rest.phone_number ?? ['Ce numéro a déjà un compte : connectez-vous.'] } : rest
       }
       // Ramène à l'étape du premier champ refusé (ex. numéro déjà inscrit → étape 1).
-      const target = ([1, 2, 3] as Step[]).find((s) => STEP_FIELDS[s].some((key) => key in fieldErrors))
+      const target = STEPS.find((s) => STEP_FIELDS[s].some((key) => key in fieldErrors))
       if (target && target !== step) goTo(target)
       refuse(fieldErrors)
       setFormError(err instanceof Error ? err.message : 'Inscription impossible.')
@@ -190,12 +231,12 @@ export default function RegisterScreen() {
               {formError}
             </Text>
           ) : null}
-          <PrimaryButton label={step < 3 ? 'Continuer' : 'Créer mon compte'} onPress={next} loading={submitting} />
+          <PrimaryButton label={step < LAST ? 'Continuer' : 'Créer mon compte'} onPress={next} loading={submitting} />
           <FooterLink question="Déjà inscrit ?" action="Se connecter" onPress={() => router.replace('/login')} />
         </>
       }
     >
-      <StepHeader current={step} total={3} />
+      <StepHeader current={step} total={LAST} />
       <Animated.View key={step} entering={entering} style={[styles.step, shakeStyle]}>
         {step === 1 ? (
           <>
@@ -251,6 +292,42 @@ export default function RegisterScreen() {
               }}
               error={errorOf('blood_group')}
             />
+          </>
+        ) : step === 3 ? (
+          <>
+            <SheetTitle title="À propos de vous" subtitle="Le CNTS en a besoin pour savoir si vous pouvez donner." />
+            <ChoiceGrid label="Sexe" options={SEXES} value={about.sex} onChange={(sex) => setAboutField({ sex })} error={errorOf('sex')} />
+            <View style={styles.row}>
+              <View style={styles.half}>
+                <AccountField
+                  label="Date de naissance"
+                  placeholder="JJ/MM/AAAA"
+                  value={about.date_of_birth}
+                  onChangeText={(v) => setAboutField({ date_of_birth: maskFrDate(v) })}
+                  keyboardType="number-pad"
+                  maxLength={10}
+                  autoComplete="birthdate-full"
+                  returnKeyType="next"
+                  onSubmitEditing={() => weightRef.current?.focus()}
+                  error={errorOf('date_of_birth')}
+                />
+              </View>
+              <View style={styles.half}>
+                <AccountField
+                  ref={weightRef}
+                  label="Poids (kg)"
+                  placeholder="ex. 68"
+                  value={about.weight_kg}
+                  onChangeText={(v) => setAboutField({ weight_kg: v.replace(/\D/g, '').slice(0, 3) })}
+                  keyboardType="number-pad"
+                  maxLength={3}
+                  returnKeyType="done"
+                  onSubmitEditing={next}
+                  error={errorOf('weight_kg')}
+                />
+              </View>
+            </View>
+            <PrivacyHint>Il faut avoir au moins 18 ans et peser au moins 50 kg pour donner.</PrivacyHint>
           </>
         ) : (
           <>

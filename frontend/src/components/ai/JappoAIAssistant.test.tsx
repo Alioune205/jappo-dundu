@@ -4,8 +4,8 @@ import { renderWithProviders } from '@/test/render'
 import { bloodRequest, capacity } from '@/test/fixtures'
 import { JappoAIAssistant } from './JappoAIAssistant'
 
-const api = vi.hoisted(() => ({ get: vi.fn() }))
-vi.mock('@/lib/api', () => ({ api }))
+const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }))
+vi.mock('@/lib/api', () => ({ api, API_BASE_URL: '', ApiError: class extends Error {} }))
 
 const auth = vi.hoisted(() => ({
   user: { id: 1, username: 'admin', first_name: 'Moussa', full_name: 'Moussa Diop' },
@@ -28,7 +28,9 @@ const RESPONSES: Record<string, unknown> = {
 
 describe('JappoAIAssistant', () => {
   beforeEach(() => {
+    auth.roles = ['admin']
     api.get.mockClear()
+    api.post.mockReset().mockRejectedValue(new Error('Assistant IA indisponible'))
     api.get.mockImplementation(async (path: string) => RESPONSES[path])
   })
 
@@ -52,6 +54,70 @@ describe('JappoAIAssistant', () => {
 
     fireEvent.keyDown(document, { key: 'Escape' })
     expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  const ask = async (question: string) => {
+    const input = await screen.findByLabelText('Question pour l’assistant IA', {}, { timeout: 2000 })
+    fireEvent.change(input, { target: { value: question } })
+    fireEvent.keyDown(input, { key: 'Enter' })
+  }
+
+  it('répond en wolof à une question en wolof, même sans modèle de langage', async () => {
+    renderWithProviders(<JappoAIAssistant isOpen={true} onClose={() => {}} />)
+    await ask('Ñaata lal ñoo libre ?')
+    expect(await screen.findByText(/Léegi, am na 7 lit yu libre ci 20/i, {}, { timeout: 3000 })).toBeInTheDocument()
+    expect(screen.getByText(/7 lits libres sur 20/i)).toBeInTheDocument()
+  })
+
+  it('affiche la réponse wolof du modèle, sa traduction et la lit à la demande', async () => {
+    const play = vi.spyOn(window.HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined)
+    vi.spyOn(window.HTMLMediaElement.prototype, 'pause').mockImplementation(() => {})
+    api.post.mockResolvedValue({
+      answer: 'Fann moo gëna fees.',
+      provider: 'gemini',
+      language: 'wo',
+      translation: 'Fann est le plus plein.',
+      transcript: null,
+      audio: '/api/assistant/voix/audio/abc/',
+    })
+    renderWithProviders(<JappoAIAssistant isOpen={true} onClose={() => {}} />)
+    await ask('Ban hôpital moo gëna fees ?')
+    expect(await screen.findByText('Fann moo gëna fees.', {}, { timeout: 3000 })).toBeInTheDocument()
+    expect(screen.getByText('Fann est le plus plein.')).toBeInTheDocument()
+    // Question écrite : la voix ne part que si on la demande.
+    expect(play).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Écouter' }))
+    expect(play).toHaveBeenCalledTimes(1)
+    expect(screen.getByRole('button', { name: 'Arrêter' })).toBeInTheDocument()
+  })
+
+  it('n’affiche pas de micro quand le serveur ne sait pas transcrire', async () => {
+    renderWithProviders(<JappoAIAssistant isOpen={true} onClose={() => {}} />)
+    await screen.findByLabelText('Question pour l’assistant IA')
+    expect(screen.queryByRole('button', { name: /micro/i })).not.toBeInTheDocument()
+  })
+
+  it.each([
+    ['bed_manager', 'Combien de lits libres ?', 'Qui a besoin de sang ?'],
+    ['blood_manager', 'Qui a besoin de sang ?', 'Combien de lits libres ?'],
+  ])('donne le micro et l’IA au rôle %s, avec les suggestions de son domaine', async (role, shown, hidden) => {
+    auth.roles = [role]
+    vi.stubGlobal('MediaRecorder', class {})
+    Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { getUserMedia: vi.fn() } })
+    api.get.mockImplementation(async (path: string) =>
+      path === '/api/assistant/ask/' ? { ia: true, micro: true, voix: true } : RESPONSES[path]
+    )
+    try {
+      renderWithProviders(<JappoAIAssistant isOpen={true} onClose={() => {}} />)
+      expect(await screen.findByRole('button', { name: /micro/i }, { timeout: 2000 })).toBeInTheDocument()
+      expect(screen.getByText(shown)).toBeInTheDocument()
+      expect(screen.queryByText(hidden)).not.toBeInTheDocument()
+      await ask('Que dois-je surveiller ?')
+      expect(api.post).toHaveBeenCalledWith('/api/assistant/ask/', expect.objectContaining({ question: 'Que dois-je surveiller ?' }))
+    } finally {
+      vi.unstubAllGlobals()
+      Reflect.deleteProperty(navigator, 'mediaDevices')
+    }
   })
 
   it('répond que les ambulances sont une perspective, sans rien inventer', async () => {

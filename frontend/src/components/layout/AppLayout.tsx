@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { Link, Outlet, useLocation } from 'react-router'
 import { ShieldAlert } from 'lucide-react'
 import { Sidebar } from './Sidebar'
@@ -11,7 +12,7 @@ import { CriticalAlertsBanner } from './CriticalAlertsBanner'
 import { AssistantProvider } from '@/components/ai/AssistantContext'
 import { canOpen, primaryRoleLabel } from '@/lib/access'
 import { FULL_FEATURES } from '@/lib/features'
-import { clearEntrance, hasEntrance } from '@/lib/entrance'
+import { HOLD_MAX_MS, HOLD_MIN_MS, isVeiled, liftVeil } from '@/lib/entrance'
 
 /** Page hors du rôle (URL saisie à la main, ancien favori). */
 const AccessDenied: React.FC<{ roleLabel: string }> = ({ roleLabel }) => (
@@ -40,17 +41,29 @@ export const AppLayout: React.FC = () => {
   useFallbackPolling()
   // Poste partagé : déconnexion après une longue inactivité (avertissement 2 min avant).
   const idleWarning = useIdleLogout(logout)
-  // Juste après la connexion : arrivée en cascade, une seule fois. Le drapeau
-  // est lu au premier rendu et effacé après coup (StrictMode rend deux fois).
-  // L'attribut est retiré ensuite : les modules ouverts plus tard gardent
-  // l'entrée de page habituelle, sans les délais de l'arrivée.
-  const [entrance, setEntrance] = useState(hasEntrance)
+  // Juste après la connexion, sous le voile (lib/entrance) : l'interface attend
+  // en pause (`wait`) que ses premières données soient là, puis arrive en
+  // cascade pendant que le voile se dissipe (`play`). L'attribut est retiré
+  // ensuite : les modules ouverts plus tard gardent l'entrée de page habituelle.
+  const queryClient = useQueryClient()
+  const [entrance, setEntrance] = useState<'wait' | 'play' | null>(() => (isVeiled() ? 'wait' : null))
   useEffect(() => {
-    if (!entrance) return
-    clearEntrance()
-    const timer = window.setTimeout(() => setEntrance(false), 2000)
-    return () => window.clearTimeout(timer)
-  }, [entrance])
+    if (entrance === 'wait') {
+      const mounted = Date.now()
+      const timer = window.setInterval(() => {
+        const waited = Date.now() - mounted
+        if (waited < HOLD_MIN_MS || (queryClient.isFetching() > 0 && waited < HOLD_MAX_MS)) return
+        window.clearInterval(timer)
+        liftVeil()
+        setEntrance('play')
+      }, 60)
+      return () => window.clearInterval(timer)
+    }
+    if (entrance === 'play') {
+      const timer = window.setTimeout(() => setEntrance(null), 2600)
+      return () => window.clearTimeout(timer)
+    }
+  }, [entrance, queryClient])
 
   return (
     <AssistantProvider>
@@ -58,7 +71,7 @@ export const AppLayout: React.FC = () => {
        * Un seul plan : la navigation et le contenu partagent le même fond
        * clair, seules les cartes blanches s'en détachent.
        */}
-      <div className="app-shell flex h-full bg-canvas text-fg print:block" data-entrance={entrance || undefined}>
+      <div className="app-shell flex h-full bg-canvas text-fg print:block" data-entrance={entrance ?? undefined}>
         <div className="contents print:hidden">
           <Sidebar />
         </div>

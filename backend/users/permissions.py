@@ -109,6 +109,21 @@ def facility_for_write(user, requested=None, *, domain, field='facility_id'):
     return requested
 
 
+def facilities_in_scope(user, domain):
+    """Établissements actifs du périmètre de l'utilisateur dans ce domaine (mêmes règles que ``in_scope``)."""
+    facilities = HealthFacility.objects.filter(is_active=True)
+    if is_admin(user):
+        return facilities
+    if not manages(user, domain):
+        return facilities.none()
+    own = user_facility(user)
+    scope = Q(pk__in=emergency_facility_ids(user, domain))
+    if own is not None:
+        region = regional_scope(user, domain, own)
+        scope |= Q(pk=own.pk) if region is None else Q(region=region)
+    return facilities.filter(scope)
+
+
 def scope_to_facility(queryset, user, domain, field='facility'):
     """Restreint un queryset au périmètre de l'utilisateur dans ce domaine."""
     if is_admin(user):

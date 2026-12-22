@@ -24,6 +24,8 @@ export interface AssistantTableRow {
 
 export interface AssistantResponseBlock {
   summary: string
+  /** La même réponse en wolof, montrée à une question posée en wolof. */
+  wolof: string
   metrics?: AssistantMetric[]
   tableHeaders?: [string, string, string]
   tableRows?: AssistantTableRow[]
@@ -117,6 +119,11 @@ function facilityAnswer(row: FacilityRow, ctx: NetworkContext): AssistantRespons
   ].filter(Boolean)
   return {
     summary: `${row.facility.name} (${row.facility.city}) : ${parts.join(' · ')}.`,
+    wolof: `${row.facility.name} : ${row.totalBeds > 0 ? `am na ${row.availableBeds} lit yu libre ci ${row.totalBeds}. ` : ''}${
+      row.openRequests > 0
+        ? `Am na ${row.openRequests} demande deret${row.criticalRequests > 0 ? `, ${row.criticalRequests} ci ñoom dañu urgent lool` : ''}.`
+        : 'Amul benn demande deret.'
+    }`,
     metrics: [
       { label: 'Lits libres', value: row.totalBeds > 0 ? `${row.availableBeds} / ${row.totalBeds}` : '—', tone: 'info' },
       { label: 'Services saturés', value: `${row.saturatedServices}`, tone: row.saturatedServices > 0 ? 'danger' : 'success' },
@@ -155,6 +162,10 @@ function categoryAnswer(category: BedCategory, ctx: NetworkContext): AssistantRe
         : `${free} lit${s(free)} libre${s(free)} en ${label.toLowerCase()} sur ${total}, dans ${services.length} établissement${s(services.length)}.${
             services[0].available_beds > 0 ? ` Le plus de places : ${services[0].facility.name}.` : ' Tous les services sont complets.'
           }`,
+    wolof:
+      free === 0
+        ? `Amul benn lit bu libre ci ${label.toLowerCase()} léegi.`
+        : `Am na ${free} lit yu libre ci ${label.toLowerCase()} ci ${total}. ${services[0].facility.name} moo gëna am place.`,
     ...(services.length > 0 && {
       tableHeaders: ['Établissement', 'Lits libres', 'Occupation'] as [string, string, string],
       tableRows: services.map((c) => {
@@ -178,6 +189,12 @@ function bloodGroupAnswer(group: BloodGroup, ctx: NetworkContext): AssistantResp
         : `${requests.length} demande${s(requests.length)} ${group} ouverte${s(requests.length)}, ${missing} poche${s(missing)} manquante${s(missing)}${
             critical.length > 0 ? `, dont ${critical.length} en urgence vitale` : ''
           }.`,
+    wolof:
+      requests.length === 0
+        ? `Amul benn demande deret ${group} léegi.`
+        : `Am na ${requests.length} demande deret ${group}, ñu ngi soxla ${missing} poche.${
+            critical.length > 0 ? ` ${critical.length} ci ñoom dañu urgent lool.` : ''
+          }`,
     ...(requests.length > 0 && {
       tableHeaders: ['Établissement', 'Poches manquantes', 'Urgence'] as [string, string, string],
       tableRows: requests.map((r) => ({
@@ -203,6 +220,12 @@ function rankingAnswer(rows: FacilityRow[]): AssistantResponseBlock {
       hospitals.length === 0
         ? 'Aucun établissement ne déclare de lits.'
         : `${alerts.length} établissement${s(alerts.length)} en alerte sur ${hospitals.length}. Le plus tendu : ${hospitals[0].facility.name} (${formatPercent(hospitals[0].occupancy ?? 0)} d’occupation).`,
+    wolof:
+      hospitals.length === 0
+        ? 'Benn hôpital joxewul limu lit yi léegi.'
+        : `${hospitals[0].facility.name} moo gëna fees (${formatPercent(hospitals[0].occupancy ?? 0)}). ${
+            alerts.length > 0 ? `${alerts.length} hôpital ñu ngi ci alerte.` : 'Amul benn hôpital bu nekk ci alerte.'
+          }`,
     tableHeaders: ['Établissement', 'Lits libres', 'Occupation'],
     tableRows: hospitals.map((r) => ({
       col1: r.facility.name,

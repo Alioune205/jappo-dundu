@@ -152,7 +152,9 @@ async function readBody(response: Response): Promise<unknown> {
 export async function apiRequest<T>(path: string, options: RequestOptions = {}, retried = false): Promise<T> {
   const { method = 'GET', body, params, signal, auth = true, acceptStatuses = [] } = options
   const headers: Record<string, string> = { Accept: 'application/json' }
-  if (body !== undefined) headers['Content-Type'] = 'application/json'
+  // Fichier (FormData) : le navigateur pose lui-même le type et sa frontière.
+  const isForm = body instanceof FormData
+  if (body !== undefined && !isForm) headers['Content-Type'] = 'application/json'
   const access = session.getAccess()
   if (auth && access) headers.Authorization = `Bearer ${access}`
 
@@ -161,7 +163,7 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}, 
     response = await fetch(buildUrl(path, params), {
       method,
       headers,
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: isForm ? body : body === undefined ? undefined : JSON.stringify(body),
       signal,
     })
   } catch (error) {

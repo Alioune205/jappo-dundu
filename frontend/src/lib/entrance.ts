@@ -1,36 +1,72 @@
 /**
- * Entrée dans l'interface juste après la connexion.
+ * Passage de la page de connexion à l'interface.
  *
- * La page de connexion pose un drapeau de session avant de rediriger ;
- * AppLayout le lit pour jouer une seule fois l'arrivée en cascade
- * (menu, en-tête, contenu), puis l'efface. Les changements de module
- * suivants gardent l'entrée de page habituelle, plus discrète.
+ * La connexion est un plein écran bordeaux, le tableau de bord est clair :
+ * enchaînés tels quels, l'œil reçoit un flash, puis voit les chiffres surgir
+ * un à un. Un voile bordeaux (EntranceVeil, monté au-dessus du routeur) fait
+ * donc le lien :
+ *
+ * 1. `cover`  : la connexion réussit, le voile recouvre l'écran en fondu ;
+ * 2. `hold`   : dessous, le tableau de bord se monte et charge ses données ;
+ * 3. `lift`   : tout est prêt, le voile se dissipe pendant que l'interface
+ *               arrive en cascade (AppLayout, `data-entrance` dans index.css).
+ *
+ * L'arrivée ne se joue qu'une fois par connexion ; les changements de module
+ * gardent l'entrée de page habituelle, plus discrète.
  */
-const KEY = 'jd:entrance'
+import { useSyncExternalStore } from 'react'
 
-export const markEntrance = () => {
-  try {
-    sessionStorage.setItem(KEY, '1')
-  } catch {
-    /* stockage indisponible : pas d'animation d'arrivée, rien de grave */
-  }
+export type VeilPhase = 'off' | 'cover' | 'hold' | 'lift'
+
+/** Durées partagées avec index.css (.entrance-veil). */
+export const COVER_MS = 620
+export const LIFT_MS = 1100
+/** Le voile reste au moins ce temps sur le tableau de bord monté… */
+export const HOLD_MIN_MS = 450
+/** … et jamais plus longtemps, même si une donnée tarde. */
+export const HOLD_MAX_MS = 2600
+/** Secours : le voile ne reste jamais à l'écran si l'interface ne s'ouvre pas. */
+const FAILSAFE_MS = 7000
+
+let phase: VeilPhase = 'off'
+let timer: ReturnType<typeof setTimeout> | undefined
+const listeners = new Set<() => void>()
+
+function setPhase(next: VeilPhase) {
+  phase = next
+  listeners.forEach((listener) => listener())
 }
 
-export const hasEntrance = () => {
-  try {
-    return sessionStorage.getItem(KEY) === '1'
-  } catch {
-    return false
-  }
+function after(ms: number, action: () => void) {
+  clearTimeout(timer)
+  timer = setTimeout(action, ms)
 }
 
-export const clearEntrance = () => {
-  try {
-    sessionStorage.removeItem(KEY)
-  } catch {
-    /* rien à effacer */
-  }
+/** Recouvre l'écran ; la promesse se résout une fois la connexion entièrement masquée. */
+export function coverScreen(): Promise<void> {
+  setPhase('cover')
+  return new Promise((resolve) => {
+    after(COVER_MS, () => {
+      setPhase('hold')
+      after(FAILSAFE_MS, liftVeil)
+      resolve()
+    })
+  })
 }
 
-export const prefersReducedMotion = () =>
-  typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true
+/** Dissipe le voile (sans effet s'il n'est pas là). */
+export function liftVeil() {
+  if (phase === 'off' || phase === 'lift') return
+  setPhase('lift')
+  after(LIFT_MS, () => setPhase('off'))
+}
+
+/** Vrai juste après la connexion : l'interface doit jouer son arrivée. */
+export const isVeiled = () => phase === 'cover' || phase === 'hold'
+
+const subscribe = (listener: () => void) => {
+  listeners.add(listener)
+  return () => listeners.delete(listener)
+}
+
+export const useVeilPhase = () => useSyncExternalStore(subscribe, () => phase)

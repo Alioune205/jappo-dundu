@@ -60,6 +60,21 @@ class RegistrationTests(TestCase):
         self.assertNotIn('password', response.data['user'])
         self.assertEqual(AccessToken(response.data['access'])['role'], 'donor')
 
+    def test_registration_with_donor_profile_creates_it_at_once(self):
+        donor = {'blood_group': 'O+', 'sex': 'F', 'date_of_birth': '1998-04-12', 'weight_kg': 62}
+        response = self.client.post(REGISTER_URL, registration(donor=donor), format='json')
+        self.assertEqual(response.status_code, 201, response.data)
+        profile = User.objects.get(username='awa').donor_profile
+        self.assertEqual((profile.blood_group, profile.sex, profile.weight_kg), ('O+', 'F', 62))
+        self.assertEqual(str(profile.date_of_birth), '1998-04-12')
+
+    def test_invalid_donor_profile_blocks_the_whole_registration(self):
+        donor = {'blood_group': 'O+', 'sex': 'F', 'date_of_birth': '2020-01-01', 'weight_kg': 62}
+        response = self.client.post(REGISTER_URL, registration(donor=donor), format='json')
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('date_of_birth', response.data['donor'])
+        self.assertFalse(User.objects.filter(username='awa').exists())
+
     def test_tokens_are_usable_and_refresh_is_revocable(self):
         tokens = self.client.post(REGISTER_URL, registration(), format='json').data
         self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {tokens["access"]}')

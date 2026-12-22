@@ -204,6 +204,7 @@ La sécurité de Jappo Dundu repose sur un modèle hybride rigoureux :
 | **Gamification : Badges & Points** | L (Tous) | 403 | 403 | 403 | L (Propre) | 403 |
 | **Stocks Sang : Saisie & Ajustement** | L+É (Tous) | 403 | L+É (Étab. ; CNTS : Région) | L+É (Étab.) | 403 | L+É (Étab., clé sang) |
 | **IA : Prédictions de pénuries** | L+É (Tous) | 403 | L (Étab. ; CNTS : Région) | L (Étab.) | 403 | 403 |
+| **Jappo IA : Questions & micro (site)** | L (Tous) | L (Lits : Tous) | L (Sang : Étab. ; CNTS : Région) | L (Lits : Tous ; Sang : Étab.) | 403 | 403 |
 | **IA : Réentraînement du modèle** | CLI serveur | 403 | 403 | 403 | 403 | 403 |
 | **Comptes & Établissements** | L+É (Tous) | 403 | 403 | 403 | 403 | 403 |
 | **Clés API SIH (Gestion)** | L+É (Toutes) | L+É (Étab., clés lits) | L+É (Étab., clés sang) | L+É (Étab.) | 403 | 403 |

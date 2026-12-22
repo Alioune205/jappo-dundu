@@ -40,6 +40,14 @@ export interface RegisterInput {
   email?: string
   /** Case « J'accepte les conditions » cochée : horodatée par le serveur. */
   accept_terms?: boolean
+  /** Profil donneur saisi à l'inscription : créé avec le compte, pas redemandé ensuite. */
+  donor?: {
+    blood_group: DonorGroup
+    sex: Sex
+    date_of_birth: string
+    weight_kg: number
+    is_available: boolean
+  }
 }
 
 export interface FacilitySummary {

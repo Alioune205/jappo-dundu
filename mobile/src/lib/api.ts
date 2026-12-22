@@ -54,6 +54,14 @@ export function parseError(status: number, data: unknown): ApiError {
     // « code » est à la fois le code technique de DRF (chaîne, à ignorer) et un
     // vrai champ de formulaire (liste de messages, ex. code de réinitialisation).
     if (key === 'detail' || key === 'non_field_errors' || (key === 'code' && typeof value === 'string')) continue
+    // Objet imbriqué (ex. « donor » à l'inscription) : ses champs remontent au premier niveau.
+    if (value && typeof value === 'object' && !Array.isArray(value)) {
+      for (const [inner, nested] of Object.entries(value as Record<string, unknown>)) {
+        const found = toMessages(nested)
+        if (found.length) fieldErrors[inner] = found
+      }
+      continue
+    }
     const messages = toMessages(value)
     if (messages.length) fieldErrors[key] = messages
   }

@@ -5,6 +5,7 @@ import { AuthProvider } from '@/context/AuthContext'
 import { RealtimeProvider } from '@/context/RealtimeContext'
 import { ThemeProvider } from '@/context/ThemeContext'
 import { ErrorBoundary } from '@/components/ErrorBoundary'
+import { EntranceVeil } from '@/components/layout/EntranceVeil'
 import { routes } from './routes'
 
 const queryClient = new QueryClient({
@@ -27,6 +28,7 @@ export const App: React.FC = () => {
           <AuthProvider>
             <RealtimeProvider>
               <RouterProvider router={router} />
+              <EntranceVeil />
             </RealtimeProvider>
           </AuthProvider>
         </QueryClientProvider>

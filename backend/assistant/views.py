@@ -1,9 +1,10 @@
 """
-POST /api/assistant/ask/ — question de l'administrateur général à Jappo IA.
+GET/POST /api/assistant/ask/ — question à Jappo IA depuis le site, écrite ou parlée, en français ou en wolof : la réponse est dans la même langue,
+avec sa traduction française et sa voix (speech.py) si elles existent.
 
-Réservé à l'administrateur général (supervision nationale, lecture seule) :
-la question part vers Gemini (Grok en secours) avec la photographie agrégée
-du réseau. 503 si aucun fournisseur n'est configuré ou joignable : le site
+Ouvert à l'administrateur général et aux gestionnaires des lits et du sang : la
+question part vers Gemini (Grok en secours) avec la photographie agrégée de ce
+que l'utilisateur consulte déjà sur le site (snapshot.py), en lecture seule. 503 si aucun fournisseur n'est configuré ou joignable : le site
 web répond alors avec son assistant local.
 
 GET/POST /api/assistant/voix/ — assistant vocal du donneur (application
@@ -19,6 +20,8 @@ GET/PATCH/DELETE /api/assistant/voix/memoire/ — ce que l'assistant retient du
 donneur (memory.py) ; DELETE …/memoire/<id>/ efface un souvenir.
 """
 
+import json
+import re
 from pathlib import Path
 
 from asgiref.sync import sync_to_async
@@ -36,8 +39,8 @@ from rest_framework.views import APIView
 
 from geo.serializers import validate_finite
 from sang.views import current_donor
-from security.permissions import IsAdmin, role_permission
-from security.roles import Role
+from security.permissions import role_permission
+from security.roles import WEB_ROLES, Domain, Role, can_view, is_supervisor
 
 from . import memory, speech
 from .donor_assistant import ai_enabled, locate, reply
@@ -51,26 +54,93 @@ class TurnSerializer(serializers.Serializer):
     content = serializers.CharField(max_length=4000, allow_blank=True, trim_whitespace=True)
 
 
+MAX_ADMIN_QUESTION_CHARS = 500
+UsesDashboards = role_permission(*WEB_ROLES, message="Jappo IA est réservée aux administrateurs et aux gestionnaires.")
+
+
+def _job(user):
+    """Fonction de l'utilisateur, telle que le modèle la lit."""
+    if is_supervisor(user):
+        return "l'administrateur général"
+    domains = [
+        name
+        for domain, name in ((Domain.BEDS, 'des lits'), (Domain.BLOOD, 'du sang'))
+        if can_view(user, domain)
+    ]
+    return f"responsable {' et '.join(domains)} de son établissement"
+
+
 class QuestionSerializer(serializers.Serializer):
-    question = serializers.CharField(max_length=500, trim_whitespace=True)
+    question = serializers.CharField(
+        max_length=MAX_ADMIN_QUESTION_CHARS, trim_whitespace=True, required=False, help_text="Question écrite."
+    )
+    audio = serializers.FileField(required=False, help_text="Question parlée (webm, m4a, ogg…). Sinon : question.")
     # Derniers échanges de la conversation, pour les questions de suivi (« et à Fann ? »).
     history = TurnSerializer(many=True, required=False, max_length=8)
 
+    def to_internal_value(self, data):
+        # Question parlée (multipart) : l'historique arrive en chaîne JSON.
+        if isinstance(data.get('history'), str):
+            try:
+                history = json.loads(data['history'])
+            except ValueError:
+                raise serializers.ValidationError({'history': ["Liste JSON attendue."]}) from None
+            data = {key: data[key] for key in ('question', 'audio') if key in data} | {'history': history}
+        return super().to_internal_value(data)
+
+    def validate(self, attrs):
+        if 'question' not in attrs and 'audio' not in attrs:
+            raise serializers.ValidationError({'question': ["Écrivez ou dites votre question."]})
+        if 'question' in attrs and 'audio' in attrs:
+            raise serializers.ValidationError("Envoyez soit l'enregistrement (audio), soit la question écrite.")
+        return attrs
+
 
 class AskAssistantView(APIView):
-    permission_classes = [IsAdmin]
+    """Jappo IA des tableaux de bord. L'enregistrement n'est jamais conservé (comme pour le donneur)."""
+
+    permission_classes = [UsesDashboards]
+    parser_classes = [JSONParser, MultiPartParser]
     throttle_scope = 'assistant'
-    throttle_classes = [ScopedRateThrottle]
+
+    def get_throttles(self):
+        # Seule une question est facturée ; la vérification (GET) ne compte pas.
+        return [ScopedRateThrottle()] if self.request.method == 'POST' else super().get_throttles()
 
     @extend_schema(
-        summary="Poser une question à Jappo IA (administrateur général)",
-        request=QuestionSerializer,
+        summary="Ce que Jappo IA sait faire sur le site",
+        responses=inline_serializer(
+            'AssistantStatus',
+            fields={
+                'ia': serializers.BooleanField(help_text="Réponses rédigées par un modèle de langage."),
+                'micro': serializers.BooleanField(help_text="Questions parlées (transcription ElevenLabs)."),
+                'voix': serializers.BooleanField(help_text="Réponses dites à voix haute."),
+            },
+        ),
+    )
+    def get(self, request):
+        return Response({'ia': ai_enabled(), 'micro': voice_enabled(), 'voix': speech.speech_enabled()})
+
+    @extend_schema(
+        summary="Poser une question à Jappo IA, écrite ou parlée (administrateur général, gestionnaires)",
+        request={'application/json': QuestionSerializer, 'multipart/form-data': QuestionSerializer},
         responses={
             200: inline_serializer(
                 'AssistantAnswer',
                 fields={
-                    'answer': serializers.CharField(),
-                    'provider': serializers.CharField(help_text="Fournisseur qui a répondu."),
+                    'answer': serializers.CharField(
+                        allow_null=True,
+                        help_text="Null : question parlée comprise ou vide, mais sans réponse de l'IA (voir transcript).",
+                    ),
+                    'provider': serializers.CharField(allow_null=True, help_text="Fournisseur qui a répondu."),
+                    'language': serializers.ChoiceField(choices=['fr', 'wo'], allow_null=True),
+                    'translation': serializers.CharField(
+                        allow_null=True, help_text="Traduction française d'une réponse en wolof."
+                    ),
+                    'transcript': serializers.CharField(allow_null=True, help_text="Question parlée, mise en texte."),
+                    'audio': serializers.CharField(
+                        allow_null=True, help_text="Chemin du MP3 de la réponse (sans jeton), si la voix est disponible."
+                    ),
                 },
             ),
             503: inline_serializer('AssistantUnavailable', fields={'detail': serializers.CharField()}),
@@ -79,19 +149,55 @@ class AskAssistantView(APIView):
     def post(self, request):
         serializer = QuestionSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        transcript = None
+        if 'audio' in data:
+            transcript, refusal = _heard(data['audio'])
+            if refusal is not None:
+                return refusal
+        question = (transcript if transcript is not None else data['question'])[:MAX_ADMIN_QUESTION_CHARS]
+        without_answer = {
+            'answer': None,
+            'provider': None,
+            'language': None,
+            'translation': None,
+            'transcript': transcript,
+            'audio': None,
+        }
+        if not question.strip():
+            # Rien entendu : le site le dit, sans appeler l'IA.
+            return Response(without_answer)
         try:
             answer, provider = ask(
-                serializer.validated_data['question'],
-                network_snapshot(),
-                history=serializer.validated_data.get('history', []),
+                question,
+                network_snapshot(request.user),
+                history=data.get('history', []),
                 first_name=request.user.first_name,
+                job=_job(request.user),
+                supervisor=is_supervisor(request.user),
             )
         except AssistantUnavailable:
+            if transcript is not None:
+                # La question est transcrite : l'assistant local du site peut y répondre.
+                return Response(without_answer)
             return Response(
                 {'detail': "Assistant IA indisponible : aucune clé valide ou service injoignable."},
                 status=status.HTTP_503_SERVICE_UNAVAILABLE,
             )
-        return Response({'answer': answer, 'provider': provider})
+        # Voix : le texte sans le gras (« ** ») ni les tirets de liste. Générée seulement si on l'écoute.
+        spoken = re.sub(r'(?m)^\s*[-•]\s+', '', answer['reponse'].replace('**', ''))
+        key = speech.prepare(spoken, answer['langue'])
+        return Response(
+            {
+                'answer': answer['reponse'],
+                'provider': provider,
+                'language': answer['langue'],
+                'translation': answer['francais'] or None,
+                'transcript': transcript,
+                # Chemin relatif : le site le lit sur sa propre origine (proxy de Vite, Caddy).
+                'audio': reverse('assistant-voice-audio', args=[key]) if key else None,
+            }
+        )
 
 
 # Une question dure quelques secondes : 3 Mo laissent de la marge (≈ 3 min en AAC 128 kb/s).
@@ -223,19 +329,9 @@ class VoiceQuestionView(APIView):
         donor = current_donor(request.user)
         transcript = None
         if 'audio' in data:
-            if not voice_enabled():
-                return Response({'detail': VOICE_UNAVAILABLE}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
-            audio = data['audio']
-            if audio.size > MAX_VOICE_BYTES:
-                return Response({'audio': ["Enregistrement trop long."]}, status=status.HTTP_400_BAD_REQUEST)
-            try:
-                transcript = transcribe(
-                    audio.read(),
-                    filename=_safe_filename(audio.name),
-                    content_type=(audio.content_type or 'application/octet-stream').split(';')[0],
-                )
-            except TranscriptionUnavailable:
-                return Response({'detail': VOICE_UNAVAILABLE}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+            transcript, refusal = _heard(data['audio'], VOICE_UNAVAILABLE)
+            if refusal is not None:
+                return refusal
             question = transcript
         else:
             question = data['texte']
@@ -361,6 +457,23 @@ async def _async_chunks(voice):
             yield chunk
     finally:
         await sync_to_async(voice.close, thread_sensitive=False)()
+
+
+def _heard(audio, unavailable="Micro indisponible pour le moment. Écrivez votre question."):
+    """(texte de l'enregistrement, None), ou (None, réponse d'erreur à renvoyer)."""
+    if not voice_enabled():
+        return None, Response({'detail': unavailable}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+    if audio.size > MAX_VOICE_BYTES:
+        return None, Response({'audio': ["Enregistrement trop long."]}, status=status.HTTP_400_BAD_REQUEST)
+    try:
+        text = transcribe(
+            audio.read(),
+            filename=_safe_filename(audio.name),
+            content_type=(audio.content_type or 'application/octet-stream').split(';')[0],
+        )
+    except TranscriptionUnavailable:
+        return None, Response({'detail': unavailable}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+    return text, None
 
 
 def _safe_filename(name):

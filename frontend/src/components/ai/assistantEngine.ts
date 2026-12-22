@@ -64,6 +64,12 @@ export interface AssistantAnswer {
   sources: AnswerSource[]
   /** Données manquantes ou hors périmètre : dit clairement, sans estimation. */
   notice?: string
+  /** La même réponse en wolof, montrée à une question posée en wolof (textes à faire relire par l'équipe). */
+  wolof?: string
+  /** Traduction française affichée sous une réponse en wolof. */
+  translation?: string
+  /** Adresse du MP3 de la réponse (voix du serveur). */
+  audio?: string
   /** Modèle de langage qui a rédigé le texte (Gemini, Grok) ; absent : calcul local. */
   model?: string
 }
@@ -201,6 +207,7 @@ export function buildAnswer(intent: Intent, keys: SourceKey[], ctx: Context): As
     return {
       summary:
         'La coordination des ambulances ne fait pas encore partie de Jappo Dundu : elle est prévue dans les perspectives du projet. Je peux vous renseigner sur les lits et le sang.',
+      wolof: 'Ambulance yi bokkuñu ci Jappo Dundu léegi. Mën naa la wax ci lit yi ak deret ji.',
       sources: [],
     }
   }
@@ -208,6 +215,7 @@ export function buildAnswer(intent: Intent, keys: SourceKey[], ctx: Context): As
   if (intent !== 'general' && keys.length === 0) {
     return {
       summary: `Les données sur ${DOMAIN_NAME[intent]} ne relèvent pas de votre rôle : je ne peux pas les consulter.`,
+      wolof: 'Sa rôle mayu la nga gis loolu.',
       sources: [],
       notice: 'L’assistant n’accorde jamais plus de droits que votre tableau de bord.',
     }
@@ -232,6 +240,12 @@ export function buildAnswer(intent: Intent, keys: SourceKey[], ctx: Context): As
               tenseBeds.length > 0
                 ? `${tenseBeds.length} service(s) dépassent 85 % d’occupation.`
                 : 'Aucun service ne dépasse le seuil de 85 %.'
+            }`,
+      wolof:
+        totalBeds === 0
+          ? 'Benn hôpital joxewul limu lit yi léegi.'
+          : `Léegi, am na ${formatNumber(availBeds)} lit yu libre ci ${formatNumber(totalBeds)}. ${
+              tenseBeds.length > 0 ? `${tenseBeds.length} service ñu ngi bëgga fees.` : 'Amul benn service bu fees.'
             }`,
       figures:
         totalBeds === 0
@@ -263,6 +277,12 @@ export function buildAnswer(intent: Intent, keys: SourceKey[], ctx: Context): As
   if (intent === 'blood') {
     return {
       summary: `On compte ${openReqs.length} demande(s) de sang ouverte(s) pour un besoin total de ${formatNumber(missingUnits)} poche(s), dont ${criticalReqs.length} en urgence vitale. Les prévisions à 7 jours indiquent ${ctx.criticalForecasts} alerte(s) critique(s).`,
+      wolof:
+        openReqs.length === 0
+          ? 'Amul benn demande deret léegi.'
+          : `Léegi, am na ${openReqs.length} demande deret, ñu ngi soxla ${formatNumber(missingUnits)} poche. ${
+              criticalReqs.length > 0 ? `${criticalReqs.length} ci ñoom dañu urgent lool.` : 'Amul benn bu urgent lool.'
+            }`,
       figures: [
         { label: 'Demandes ouvertes', value: openReqs.length },
         { label: 'Poches manquantes', value: missingUnits },
@@ -304,6 +324,13 @@ export function buildAnswer(intent: Intent, keys: SourceKey[], ctx: Context): As
       urgent > 0
         ? 'Voici le point de situation actuel sur votre périmètre. Les points en rouge demandent une action.'
         : 'Voici le point de situation actuel sur votre périmètre : aucune situation critique en cours.',
+    wolof: [
+      keys.includes('beds') ? `Léegi, am na ${formatNumber(availBeds)} lit yu libre ci ${formatNumber(totalBeds)}.` : '',
+      keys.includes('blood') ? `Am na ${openReqs.length} demande deret, ${criticalReqs.length} ci ñoom dañu urgent lool.` : '',
+      urgent > 0 ? 'Lu xonk li, moom la war a topp.' : 'Amul dara lu urgent léegi.',
+    ]
+      .filter(Boolean)
+      .join(' '),
     figures,
     bullets,
     sources,

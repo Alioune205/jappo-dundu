@@ -200,6 +200,44 @@ function GroupCell({
   )
 }
 
+/** Choix exclusif en cases (ex. sexe), même dessin que la grille des groupes. */
+export function ChoiceGrid<T extends string>({
+  label,
+  options,
+  value,
+  onChange,
+  error,
+}: {
+  label: string
+  options: readonly { value: T; label: string }[]
+  value: T | null
+  onChange: (value: T) => void
+  error?: string
+}) {
+  return (
+    <View style={styles.groupWrap}>
+      <Text style={styles.choiceLabel}>{label}</Text>
+      <View style={styles.grid} accessibilityRole="radiogroup" accessibilityLabel={label}>
+        {options.map((option) => (
+          <GroupCell
+            key={option.value}
+            label={option.label}
+            wide={false}
+            selected={value === option.value}
+            invalid={!!error}
+            onPress={() => onChange(option.value)}
+          />
+        ))}
+      </View>
+      {error ? (
+        <Text style={styles.error} accessibilityLiveRegion="polite">
+          {error}
+        </Text>
+      ) : null}
+    </View>
+  )
+}
+
 /** Case des conditions : la coche arrive d'un petit ressort. */
 export function TermsCheck({ checked, onChange, onOpenTerms, error }: { checked: boolean; onChange: (v: boolean) => void; onOpenTerms: () => void; error?: string }) {
   const mark = useDerivedValue(() => withSpring(checked ? 1 : 0, motion.spring))
@@ -269,6 +307,7 @@ const styles = StyleSheet.create({
   cellText: { fontFamily: LEXEND.semibold, fontSize: 21, color: ACCOUNT.ink, letterSpacing: 0.3 },
   cellWideText: { fontFamily: LEXEND.medium, fontSize: 17, color: ACCOUNT.ink },
   error: { fontFamily: LEXEND.regular, fontSize: 13, lineHeight: 18, color: ACCOUNT.red },
+  choiceLabel: { fontFamily: LEXEND.medium, fontSize: 16, lineHeight: 22, color: ACCOUNT.ink },
   termsWrap: { gap: 6 },
   termsRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 14 },
   box: { width: 26, height: 26, borderRadius: 6, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center', marginTop: 2 },

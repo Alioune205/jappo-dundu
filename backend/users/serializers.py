@@ -504,6 +504,21 @@ class RegisterSerializer(serializers.Serializer):
         write_only=True,
         help_text="Conditions d'utilisation et politique de confidentialité acceptées (horodaté).",
     )
+    # Profil donneur saisi pendant l'inscription (groupe, sexe, naissance, poids) :
+    # créé avec le compte, il n'est plus redemandé à l'ouverture de l'application.
+    donor = serializers.DictField(
+        required=False,
+        write_only=True,
+        help_text="Champs de PUT /api/sang/donors/me/ (facultatif).",
+    )
+
+    def validate_donor(self, value):
+        from sang.serializers import DonorSerializer
+
+        donor = DonorSerializer(data=value)
+        if not donor.is_valid():
+            raise serializers.ValidationError(donor.errors)
+        return donor.validated_data
 
     def validate_username(self, value):
         if User.objects.filter(username__iexact=value).exists():
@@ -534,9 +549,15 @@ class RegisterSerializer(serializers.Serializer):
         return attrs
 
     def create(self, validated_data):
+        from sang.serializers import DonorSerializer
+
         accepted = validated_data.pop('accept_terms', False)
+        donor = validated_data.pop('donor', None)
         try:
-            user = services.register_citizen(**validated_data)
+            with transaction.atomic():
+                user = services.register_citizen(**validated_data)
+                if donor is not None:
+                    DonorSerializer().create({**donor, 'user': user})
         except IntegrityError as exc:
             raise serializers.ValidationError(
                 "Nom d'utilisateur ou téléphone déjà utilisé."
