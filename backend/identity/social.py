@@ -31,6 +31,8 @@ APPLE_JWKS = 'https://appleid.apple.com/auth/keys'
 APPLE_ISSUER = 'https://appleid.apple.com'
 GRAPH = 'https://graph.facebook.com/v19.0'
 TIMEOUT = 10
+# Horloge du serveur en léger retard : un jeton émis « dans quelques secondes » reste valable.
+CLOCK_LEEWAY_SECONDS = 30
 
 _jwk_clients = {}
 
@@ -87,6 +89,7 @@ def _decode(token, jwks_url, audiences, issuers, label):
             signing_key.key,
             algorithms=['RS256'],
             audience=audiences,
+            leeway=CLOCK_LEEWAY_SECONDS,
             options={'require': ['exp', 'iat', 'iss', 'aud', 'sub']},
         )
     except jwt.PyJWKClientConnectionError as exc:

@@ -18,24 +18,20 @@ class RecommendationTests(SangFixturesMixin, TestCase):
     def test_critical_risk_becomes_actions(self):
         today = timezone.localdate()
         PredictionResult.objects.create(
-            center_name='CRTS Thiès', region='thies', blood_group='O-', prediction_date=today + timedelta(days=5),
+            center_name='Hôpital A', region='dakar', blood_group='O-', prediction_date=today + timedelta(days=5),
             predicted_units=2, lower_bound=1, upper_bound=4, days_of_supply=1.5, risk_level='CRITICAL',
             confidence_score=0.8,
         )
         for day in range(3):
             BloodStockRecord.objects.create(
-                center_name='CRTS Thiès', region='thies', blood_group='O-', date=today - timedelta(days=day),
+                center_name='Hôpital A', region='dakar', blood_group='O-', date=today - timedelta(days=day),
                 units_available=5, units_donated=1, units_used=3,
             )
-        BloodStockRecord.objects.create(
-            center_name='CNTS Dakar', region='dakar', blood_group='O-', date=today, units_available=40,
-        )
         rows = api_client(self.admin).get('/api/ml/recommendations/').data
-        self.assertEqual(rows[0]['region'], 'thies')
+        self.assertEqual(rows[0]['region'], 'dakar')
         self.assertEqual(rows[0]['days_until'], 5)
         self.assertIn('3.0 poche(s)/jour', rows[0]['reason'])
-        self.assertEqual([a['type'] for a in rows[0]['actions']], ['campaign', 'drive', 'transfer'])
-        self.assertIn('CNTS Dakar', rows[0]['actions'][2]['label'])
+        self.assertEqual([a['type'] for a in rows[0]['actions']], ['campaign', 'drive'])
 
 
 class CampaignTests(SangFixturesMixin, TestCase):

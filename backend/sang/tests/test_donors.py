@@ -11,7 +11,7 @@ from django.test import TestCase
 from django.utils import timezone
 
 from security.roles import Role, get_user_roles
-from users.tests.factories import api_client, make_user
+from users.tests.factories import api_client, make_facility, make_user
 
 from ..models import Donation, Donor, DonorResponse
 from .helpers import SangFixturesMixin, make_donor, make_request
@@ -100,6 +100,35 @@ class DonorProfileTests(TestCase):
         self.assertFalse(response.data['is_eligible'])
         self.assertEqual(response.data['next_eligible_date'], str(last + timedelta(days=90)))
         self.assertEqual(len(response.data['ineligibility_reasons']), 1)
+
+    def test_recorded_donation_fixes_group_and_last_date(self):
+        recorded = timezone.localdate() - timedelta(days=3)
+        self.client.put(ME_URL, profile_payload(last_donation_date='2026-01-10'), format='json')
+        # Aucun don enregistré par un centre : le donneur corrige librement.
+        response = self.client.patch(ME_URL, {'blood_group': 'B+', 'last_donation_date': None}, format='json')
+        self.assertEqual(response.status_code, 200)
+
+        donor = Donor.objects.get(user=self.user)
+        Donation.objects.create(donor=donor, facility=make_facility(), donated_on=recorded)
+        donor.record_donation_date(recorded)
+        for change, field in (
+            ({'blood_group': 'O-'}, 'blood_group'),
+            ({'last_donation_date': None}, 'last_donation_date'),
+            ({'last_donation_date': str(recorded - timedelta(days=1))}, 'last_donation_date'),
+        ):
+            with self.subTest(change=change):
+                response = self.client.patch(ME_URL, change, format='json')
+                self.assertEqual(response.status_code, 400)
+                self.assertIn(field, response.data)
+        # Le formulaire renvoie tout le profil : les valeurs inchangées passent.
+        same = profile_payload(blood_group='B+', last_donation_date=str(recorded), weight_kg=70)
+        self.assertEqual(self.client.put(ME_URL, same, format='json').status_code, 200)
+
+    def test_group_left_unknown_can_still_be_filled_after_a_donation(self):
+        self.client.put(ME_URL, profile_payload(blood_group=''), format='json')
+        donor = Donor.objects.get(user=self.user)
+        Donation.objects.create(donor=donor, facility=make_facility(), donated_on=timezone.localdate())
+        self.assertEqual(self.client.patch(ME_URL, {'blood_group': 'A+'}, format='json').status_code, 200)
 
     def test_weight_under_50_kg_makes_donor_ineligible(self):
         """CNTS : au moins 50 kg ; un poids absent ne bloque pas (anciens profils)."""

@@ -38,9 +38,14 @@ staticfiles/
 
 # Docker
 postgres_data/
+# Réglages Docker propres à un poste
+docker-compose.override.yml
 
 # Voix générées par l'assistant du donneur (assistant/speech.py)
 cache/
 
 # Logs
 *.log
+
+# Ruff
+.ruff_cache/

@@ -32,6 +32,7 @@ from security.roles import Domain, manages
 from users.filters import choice_param, int_param
 from users.models import HealthFacility
 from users.permissions import is_admin, user_facility
+from users.services import user_facility_id
 
 from . import interop, services
 from .authentication import HospitalApiKeyAuthentication, SIHBurstThrottle, SIHSustainedThrottle
@@ -217,10 +218,10 @@ class SIHLogsView(generics.ListAPIView):
 class HospitalApiKeyViewSet(viewsets.ModelViewSet):
     """Gestion des clés API SIH (création, consultation, désactivation).
 
-    Réservée à l'administrateur général et aux administrateurs des lits ou du
-    sang, pour leur établissement. Une clé ne reçoit que les domaines que son
-    créateur administre ; ce dernier ne voit ni ne révoque les clés des autres
-    domaines. La clé en clair n'est renvoyée qu'une fois, à la création.
+    Réservée aux administrateurs des lits ou du sang, pour leur établissement.
+    Une clé ne reçoit que les domaines que son créateur administre ; ce dernier
+    ne voit ni ne révoque les clés des autres domaines. L'administrateur général
+    les liste et les révoque toutes, sans en créer. La clé en clair n'est renvoyée qu'une fois, à la création.
     """
 
     permission_classes = [CanManageSIHKeys]
@@ -250,26 +251,12 @@ class HospitalApiKeyViewSet(viewsets.ModelViewSet):
     def perform_create(self, serializer):
         user = self.request.user
         data = serializer.validated_data
-        facility_id = data.pop('facility_id', None)
-
-        if is_admin(user):
-            if facility_id is None:
-                raise ValidationError({'facility_id': ["Obligatoire pour un administrateur."]})
-            facility = HealthFacility.objects.filter(pk=facility_id, is_active=True).first()
-            if not facility:
-                raise ValidationError({'facility_id': ["Établissement introuvable ou inactif."]})
-            domains = {'allow_beds': True, 'allow_blood': True}
-        else:
-            facility = user_facility(user)
-            if not facility:
-                raise PermissionDenied("Vous devez être rattaché à un établissement actif.")
-            facility = HealthFacility.objects.get(pk=facility.pk)
-            if not facility.is_active:
-                raise PermissionDenied("Vous devez être rattaché à un établissement actif.")
-            domains = key_domains_for(user)
+        facility = HealthFacility.objects.filter(pk=user_facility_id(user), is_active=True).first()
+        if facility is None:
+            raise PermissionDenied("Vous devez être rattaché à un établissement actif.")
 
         flags = {}
-        for flag, allowed in domains.items():
+        for flag, allowed in key_domains_for(user).items():
             requested = data.pop(flag, None)
             if requested and not allowed:
                 raise PermissionDenied("Vous ne pouvez déléguer que les domaines que vous administrez.")

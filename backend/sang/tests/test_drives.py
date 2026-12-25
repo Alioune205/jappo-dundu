@@ -59,3 +59,16 @@ class BloodDriveTests(SangFixturesMixin, TestCase):
         self.assertEqual(api_client(self.cnts_manager).post(DRIVES, bad, format='json').status_code, 400)
         donor = make_donor('binta')
         self.assertEqual(api_client(donor.user).post(DRIVES, self.body(), format='json').status_code, 403)
+
+    def test_organizer_edits_and_deletes_its_drive(self):
+        client = api_client(self.cnts_manager)
+        url = f"{DRIVES}{client.post(DRIVES, self.body(), format='json').data['id']}/"
+        # L'organisateur ne change pas, même vers un établissement de sa région.
+        change = {'title': 'Collecte EBAD', 'organizer_id': self.hospital.pk}
+        response = client.patch(url, change, format='json')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual((response.data['title'], response.data['organizer']['id']), ('Collecte EBAD', self.cnts.pk))
+        self.assertIn(api_client(self.other_staff).delete(url).status_code, (403, 404))
+        self.assertEqual(api_client(self.admin).delete(url).status_code, 403)
+        self.assertEqual(api_client(self.cnts_manager).delete(url).status_code, 204)
+        self.assertFalse(BloodDrive.objects.exists())

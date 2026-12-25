@@ -39,14 +39,15 @@ REPLIES = {
 }
 
 
-def _plain(text):
+def plain(text):
+    """Texte en minuscules, sans accents ni ponctuation."""
     text = ''.join(c for c in unicodedata.normalize('NFD', text.lower()) if not unicodedata.combining(c))
     return ' '.join(re.sub(r'[^\w]+', ' ', text).split())
 
 
 def courtesy(question):
     """{langue, reponse, francais} si la phrase n'est qu'une politesse, sinon None."""
-    rest = _plain(question)
+    rest = plain(question)
     found = set()
     for kind, language, pattern in PATTERNS:
         rest, count = pattern.subn(' ', rest)
@@ -66,10 +67,10 @@ def without_repeats(transcript):
     text = re.sub(r'(?i)\b(?:euh+|heu+|hum+)\b[\s,.…]*', '', transcript).strip()
     kept = []
     for part in re.findall(r'[^.,!?;…]+[.,!?;…]*', text):
-        if kept and _plain(part) == _plain(kept[-1]):
+        if kept and plain(part) == plain(kept[-1]):
             # La répétition finit la phrase : on garde sa ponctuation.
             kept[-1] = part
-        elif _plain(part):
+        elif plain(part):
             kept.append(part)
     text = ''.join(kept).strip()
     return text[:1].upper() + text[1:]

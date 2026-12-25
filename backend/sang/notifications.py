@@ -1,7 +1,7 @@
 """
 Diffusion temps réel des événements du module Sang.
 
-- Alertes (``/ws/alerts/``, flux national, régional et de l'hôpital) :
+- Alertes (``/ws/alerts/``, flux général, régional et de l'hôpital) :
   création, mise à jour et clôture d'une demande. Ces messages atteignent
   les donneurs : ils ne contiennent aucune donnée personnelle.
 - Tableau de bord (``/ws/dashboard/``) : les mêmes événements, plus les

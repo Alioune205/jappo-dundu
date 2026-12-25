@@ -68,6 +68,12 @@ def classify(units, daily_demand, critical_days, warning_days):
     )
 
 
+def units_to_order(units, daily_demand, warning_days):
+    """Poches à recevoir pour repasser au-dessus du seuil de vigilance (0 si rien ne manque)."""
+    missing = warning_days * np.asarray(daily_demand, dtype=float) - np.asarray(units, dtype=float)
+    return np.ceil(np.maximum(missing, 0)).astype(int)
+
+
 def confidence(point, lower, upper, daily_demand, levels, critical_days, warning_days):
     """Probabilité que le stock réel tombe dans la classe de risque annoncée.
 

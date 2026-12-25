@@ -71,7 +71,7 @@ class DonorQuerySet(models.QuerySet):
 
 
 class RarePhenotype(models.TextChoices):
-    """Phénotypes rares recherchés au niveau national (liste à compléter avec le CNTS)."""
+    """Phénotypes rares recherchés dans toute la région de Dakar (liste à compléter avec le CNTS)."""
 
     BOMBAY = 'bombay', "Phénotype Bombay (Oh)"
     RH_NULL = 'rh_null', "Rh nul"
@@ -136,7 +136,7 @@ class Donor(models.Model):
         null=True, blank=True, verbose_name="Date du dernier don"
     )
     # Registre des groupes rares (inscription volontaire) : ces donneurs sont
-    # recherchés dans tout le pays quand un patient a besoin de leur phénotype.
+    # recherchés dans toute la région de Dakar quand un patient a besoin de leur phénotype.
     rare_phenotype = models.CharField(
         max_length=20,
         choices=RarePhenotype.choices,
@@ -256,7 +256,7 @@ class BloodRequest(models.Model):
         choices=RarePhenotype.choices,
         blank=True,
         verbose_name="Phénotype rare requis",
-        help_text="Les donneurs inscrits au registre de ce phénotype sont alertés dans tout le pays.",
+        help_text="Les donneurs inscrits au registre de ce phénotype sont alertés dans toute la région de Dakar.",
     )
     notes = models.CharField(
         max_length=500,

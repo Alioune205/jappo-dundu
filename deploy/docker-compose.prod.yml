@@ -2,12 +2,13 @@
 # Jappo Dundu — Stack de PRODUCTION
 #
 #   Internet ──► Caddy (80/443, HTTPS automatique)
-#                 ├── /api/*, /admin/*, /ws/*  ──► web (Daphne : API + WebSockets)
+#                 ├── /api/*, /ws/*            ──► web (Daphne : API + WebSockets)
 #                 ├── /static/*                ──► fichiers statiques Django
 #                 └── /*                       ──► frontend React (build)
 #                web ──► db (PostgreSQL/PostGIS), redis (Channels + cache)
 #
 # Seul Caddy est exposé ; la base et Redis restent sur le réseau interne.
+# /admin/* n'est joignable que depuis le serveur (127.0.0.1:8081, tunnel SSH).
 #
 # Usage (depuis deploy/, après avoir créé deploy/.env) :
 #   docker compose -f docker-compose.prod.yml up -d --build
@@ -91,6 +92,8 @@ services:
       - "${HTTP_PORT:-80}:80"
       - "${HTTPS_PORT:-443}:443"
       - "${HTTPS_PORT:-443}:443/udp"
+      # Administration Django : jamais sans « 127.0.0.1: », sinon elle est sur Internet
+      - "127.0.0.1:8081:8081"
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - static_files:/srv/static:ro

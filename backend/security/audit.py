@@ -7,18 +7,29 @@ une action sensible ; l'échec de l'écriture ne bloque jamais l'action métier
 
 - ``donor.lookup``           : recherche d'un donneur (téléphone ou carte) ;
 - ``emergency_access.open``  : ouverture d'un accès d'urgence ;
+- ``user.created``           : compte créé par un administrateur ;
 - ``user.role_changed``      : rôle ou établissement d'un compte modifié ;
+- ``user.password_reset``    : mot de passe changé par un administrateur ;
+- ``user.deactivated`` / ``user.reactivated`` ;
 - ``two_factor.enabled`` / ``two_factor.disabled``.
 """
 
+import ipaddress
 import logging
+
+from .middleware import get_client_ip
 
 logger = logging.getLogger('jappo_dundu.security')
 
 
 def _client_ip(request):
-    forwarded = request.META.get('HTTP_X_FORWARDED_FOR', '')
-    return (forwarded.split(',')[0].strip() or request.META.get('REMOTE_ADDR')) or None
+    """Adresse du client (règle NUM_PROXIES) ; None si l'en-tête n'en contient pas une."""
+    address = get_client_ip(request)
+    try:
+        ipaddress.ip_address(address)
+    except ValueError:
+        return None
+    return address
 
 
 def record(actor, action, target=None, *, facility=None, **detail):

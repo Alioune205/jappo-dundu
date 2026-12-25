@@ -18,7 +18,7 @@ from rest_framework_simplejwt.token_blacklist.models import (
     OutstandingToken,
 )
 
-from security.roles import GROUP_ROLES, Role, get_user_roles
+from security.roles import GROUP_ROLES, Role
 
 from .models import UserProfile
 
@@ -52,22 +52,6 @@ def user_facility_id(user):
         )
         setattr(user, _FACILITY_CACHE_ATTR, facility_id)
     return getattr(user, _FACILITY_CACHE_ATTR)
-
-
-def roles_of(user):
-    """Rôles d'un utilisateur, sans requête si ses groupes sont préchargés.
-
-    Même règle que ``security.roles.get_user_roles`` ; les listes d'utilisateurs
-    appellent ``prefetch_related('groups')`` pour éviter une requête par ligne.
-    """
-    if 'groups' not in getattr(user, '_prefetched_objects_cache', {}):
-        return get_user_roles(user)
-    roles = set()
-    if user.is_staff or user.is_superuser:
-        roles.add(Role.ADMIN)
-    group_roles = {role.value for role in GROUP_ROLES}
-    roles.update(Role(group.name) for group in user.groups.all() if group.name in group_roles)
-    return frozenset(roles)
 
 
 def role_groups():
@@ -119,8 +103,6 @@ TERMS_VERSION = '2026-10'
 
 def record_terms_acceptance(user, version=TERMS_VERSION):
     """Horodate l'acceptation des conditions (preuve du consentement)."""
-    from django.utils import timezone
-
     UserProfile.objects.filter(user=user).update(terms_accepted_at=timezone.now(), terms_version=version)
 
 
@@ -136,7 +118,7 @@ def register_citizen(*, username, password, phone_number, region, **user_fields)
 
 
 def revoke_refresh_tokens(user):
-    """Révoque tous les refresh tokens valides du compte (liste noire).
+    """Ferme les sessions du compte : refresh tokens en liste noire, WebSockets coupés.
 
     Les access tokens déjà émis restent valides jusqu'à leur expiration
     (30 minutes par défaut) ; aucun nouveau ne peut être obtenu.
@@ -152,4 +134,7 @@ def revoke_refresh_tokens(user):
     )
     if revoked:
         logger.info("Sessions révoquées : user=%s tokens=%d", user.pk, len(revoked))
+    from realtime.broadcast import close_user_sessions
+
+    close_user_sessions(user.pk)
     return len(revoked)

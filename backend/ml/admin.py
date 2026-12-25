@@ -6,12 +6,14 @@ Auteur : El Hadji Massogui Diop
 
 from django.contrib import admin
 
+from core.admin import ReadOnlyAdmin
+
 from .models import BloodStockRecord, MLModelMetadata, PredictionResult
 
 
 @admin.register(BloodStockRecord)
-class BloodStockRecordAdmin(admin.ModelAdmin):
-    """Historique des stocks (saisie manuelle possible)."""
+class BloodStockRecordAdmin(ReadOnlyAdmin):
+    """Historique des stocks."""
 
     list_display = [
         'center_name',
@@ -32,8 +34,8 @@ class BloodStockRecordAdmin(admin.ModelAdmin):
 
 
 @admin.register(PredictionResult)
-class PredictionResultAdmin(admin.ModelAdmin):
-    """Prédictions (lecture seule : produites par le modèle)."""
+class PredictionResultAdmin(ReadOnlyAdmin):
+    """Prédictions, produites par le modèle."""
 
     list_display = [
         'center_name',
@@ -50,12 +52,6 @@ class PredictionResultAdmin(admin.ModelAdmin):
     search_fields = ['center_name']
     ordering = ['prediction_date']
     list_per_page = 50
-
-    def has_add_permission(self, request):
-        return False
-
-    def has_change_permission(self, request, obj=None):
-        return False
 
 
 @admin.register(MLModelMetadata)

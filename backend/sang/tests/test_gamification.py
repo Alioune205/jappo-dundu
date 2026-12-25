@@ -13,7 +13,9 @@ Auteur : Pape Alioune Sene
 
 from datetime import timedelta
 
+from django.db import connection
 from django.test import TestCase
+from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APIClient
@@ -66,7 +68,7 @@ class GamificationLogicTests(TestCase):
         # Niveau 4 (600-999)
         lvl4 = gamification.get_level_info(600)
         self.assertEqual(lvl4['level'], 4)
-        self.assertEqual(lvl4['title'], 'Héros National')
+        self.assertEqual(lvl4['title'], 'Héros de Dakar')
 
         # Niveau 5 (1000+)
         lvl5 = gamification.get_level_info(1500)
@@ -217,6 +219,29 @@ class GamificationAPITests(TestCase):
         self.assertEqual(len(data['badges']), 1)
         self.assertEqual(data['badges'][0]['code'], 'first_donation')
         self.assertTrue(len(data['locked_badges']) >= 6)
+
+    def test_reading_badges_never_writes_and_costs_the_same_with_more_donations(self):
+        self.client.force_authenticate(user=self.donor_user)
+
+        def queries():
+            with CaptureQueriesContext(connection) as captured:
+                for url in ('/api/sang/donors/me/gamification/', '/api/sang/badges/'):
+                    self.assertEqual(self.client.get(url).status_code, 200)
+            return [query['sql'] for query in captured]
+
+        def donate(count):
+            for _ in range(count):
+                self.donor.donations.create(
+                    facility=self.facility,
+                    donated_on=timezone.localdate(),
+                    blood_request=make_request(self.facility, urgency='critical'),
+                )
+
+        donate(1)
+        before = queries()
+        self.assertTrue(all(sql.startswith('SELECT') for sql in before), before)
+        donate(5)
+        self.assertEqual(len(queries()), len(before))
 
     def test_badge_list_endpoint(self):
         self.client.force_authenticate(user=self.donor_user)

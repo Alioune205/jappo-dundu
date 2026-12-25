@@ -159,7 +159,16 @@ class JappoDunduTokenObtainPairView(TokenObtainPairView):
 
 
 class JappoDunduTokenRefreshView(TokenRefreshView):
-    """POST /api/auth/token/refresh/ — rotation du refresh token."""
+    """POST /api/auth/token/refresh/ — rotation du refresh token.
+
+    Quota propre : les sessions ouvertes d'un hôpital partagent une adresse IP et ne
+    doivent pas épuiser les requêtes anonymes (connexion, inscription) des autres.
+    """
+
+    throttle_scope = 'refresh'
+
+    def get_throttles(self):
+        return [ScopedRateThrottle()]
 
 
 @extend_schema_view(

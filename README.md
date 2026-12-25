@@ -2,7 +2,7 @@
 
 > **Sujet du projet de fin d'études :** Conception et développement d’une plateforme intégrée de coordination des ressources sanitaires : disponibilité des lits hospitaliers, dons de sang et prévision des pénuries.
 
-**Jappo Dundu** (« Soigner ensemble » en wolof) est une plateforme numérique intégrée de gestion des urgences médicales au Sénégal.
+**Jappo Dundu** (« Soigner ensemble » en wolof) est une plateforme qui réunit le sang et les lits des hôpitaux de la région de Dakar.
 Ce projet de fin d'études vise à interconnecter les établissements de santé, les centres de transfusion sanguine et les citoyens donneurs de sang pour réduire les délais de prise en charge et optimiser les ressources.
 
 > **Périmètre :** la version actuelle couvre deux modules, **Jappo Sang** et **Jappo Lits**. Sur demande de l'encadreur, la coordination des ambulances a été retirée du prototype et placée dans les perspectives (voir plus bas).
@@ -13,7 +13,7 @@ Ce projet de fin d'études vise à interconnecter les établissements de santé,
 
 État du dépôt :
 1. **`/backend`** : API **Django REST Framework**, **PostgreSQL/PostGIS**, temps réel **Django Channels** (Redis) et modèle de prévision des pénuries de sang.
-2. **`/frontend`** : interface web **React** des hôpitaux, du CNTS et de la supervision nationale.
+2. **`/frontend`** : interface web **React** des hôpitaux, du CNTS et de l'administration générale.
 3. **`/mobile`** : application **Expo / React Native** des citoyens donneurs (alertes
    des hôpitaux proches, réponse, historique, notifications push) — voir `mobile/README.md`.
 4. **`/deploy`** : déploiement de production (Docker Compose, reverse proxy Caddy, tests de fumée).
@@ -24,7 +24,7 @@ Ce projet de fin d'études vise à interconnecter les établissements de santé,
 
 | Rôle | Gère | Périmètre |
 |---|---|---|
-| Administrateur général | tout, comptes et établissements | national |
+| Administrateur général | comptes et établissements ; consulte le reste sans le modifier | région de Dakar |
 | Administrateur des lits | capacités, entrées / sorties, réservations de lits | son hôpital |
 | Administrateur du sang | demandes de sang, dons, prévisions de pénurie | son établissement (CNTS : sa région) |
 
@@ -41,11 +41,12 @@ python manage.py setup_demo --skip-ml  # relance rapide : garde l'historique et 
 
 La commande enchaîne :
 - les migrations ;
-- les comptes, les établissements du pilote de Dakar, les lits et les demandes ;
+- les comptes, les établissements du pilote de Dakar et les lits ;
+- 90 jours d'activité : demandes, réponses de donneurs, dons, commandes de poches, réservations de lits ;
 - 150 donneurs ;
 - l'historique de stock simulé (2 ans) et l'entraînement du modèle ;
 - le stock réel des banques de sang, aligné sur le dernier relevé ;
-- les collectes à venir ;
+- les collectes passées et à venir ;
 - les prévisions à 7 jours.
 
 Elle est idempotente : la relancer remet la démonstration d'aplomb. Pour repartir d'une base vide en SQLite, supprimez le fichier `backend/jappo_db` (`DB_NAME`), puis relancez. `python seed_demo_data.py` ne crée que les comptes et les établissements.
@@ -54,10 +55,12 @@ Comptes de démonstration (mot de passe `Password123!`) :
 
 | Compte | Rôle |
 |---|---|
-| `admin` | administrateur général (supervision nationale, lecture seule) |
+| `admin` | administrateur général (consultation et comptes) |
 | `cnts.dakar` | administrateur du sang du CNTS |
 | `banque.principal` | administrateur du sang de l'Hôpital Principal (demandes, commandes de poches au CNTS) |
 | `dr.diop` | administrateur des lits de l'Hôpital Principal |
+| `banque.fann`, `banque.dalaljamm`, `banque.idrissapouye`, `banque.pikine` | administrateurs du sang des autres hôpitaux |
+| `lits.fann`, `lits.dalaljamm`, `lits.idrissapouye`, `lits.pikine` | administrateurs des lits des autres hôpitaux |
 | `awa.ndiaye` | donneuse (application mobile) |
 
 Le stock réel (page Banque de sang, commandes, SIH) fait foi. Chaque mouvement écrit le relevé du jour dans l'historique ML, et `predict_shortages` en prend un chaque matin : tableaux de bord et prévisions lisent les mêmes chiffres que la banque de sang.

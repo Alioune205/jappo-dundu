@@ -98,10 +98,16 @@ class SIHKeyAccessTests(TestCase):
         self.assertEqual(api_client(self.bed_a).get(KEYS).data, [])
         self.assertEqual(len(api_client(self.blood_a).get(KEYS).data), 1)
 
-    def test_admin_must_name_the_facility(self):
-        self.assertEqual(api_client(self.admin).post(KEYS, {'name': 'x'}, format='json').status_code, 400)
-        response = api_client(self.admin).post(KEYS, {'name': 'x', 'facility_id': self.hosp_b.pk}, format='json')
-        self.assertEqual(response.status_code, 201)
+    def test_general_admin_lists_and_revokes_but_never_creates(self):
+        # Une clé écrit dans les lits et le sang : l'administrateur général n'en crée pas.
+        key = HospitalApiKey.objects.create(facility=self.hosp_b, name='OpenMRS')
+        client = api_client(self.admin)
+        response = client.post(KEYS, {'name': 'x', 'facility_id': self.hosp_b.pk}, format='json')
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual([row['id'] for row in client.get(KEYS).data], [key.pk])
+        self.assertEqual(client.delete(f'{KEYS}{key.pk}/').status_code, 204)
+        key.refresh_from_db()
+        self.assertFalse(key.is_active)
 
     def test_jwt_user_cannot_call_sync_endpoints(self):
         # Les flux SIH n'acceptent que la clé : un utilisateur connecté n'y a pas accès.

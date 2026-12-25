@@ -20,6 +20,7 @@ from sang.tests.helpers import make_donor, make_request
 from users.tests.factories import api_client, make_facility
 
 from . import memory, speech
+from .donor_assistant import BASE_FRENCH, FRENCH_CHOSEN
 from .faq import OFF_TOPIC
 from .views import _async_chunks
 
@@ -223,6 +224,71 @@ class DonorAssistantTests(TestCase):
         response, _ = self.ask_voice(transcription('Où donner mon sang ?'), gemini(answer))
         self.assertFalse(response.data['enregistree'])
         self.assertEqual(response.data['reponse']['francais'], WHERE_WOLOF['francais'])
+
+    # --- Français choisi dans l'application --------------------------------------
+
+    def test_francais_choisi_micro_et_reponse_en_francais(self):
+        # L'IA se trompe de langue : la réponse reste celle choisie par le donneur.
+        answer = {**HOURS, 'langue': 'wo'}
+        response, call = self.ask_voice(transcription("Jusqu'à quelle heure c'est ouvert ?"), gemini(answer), langue='fr')
+        self.assertEqual(response.status_code, 200)
+        stt, ai = (c.args[0] for c in call.call_args_list)
+        self.assertIn(b'name="language_code"\r\n\r\nfra\r\n', stt.data)
+        prompt = json.loads(ai.data)['contents'][-1]['parts'][0]['text']
+        self.assertTrue(prompt.endswith(FRENCH_CHOSEN))
+        self.assertEqual(sent_context(ai)['donneur']['prenom'], self.donor.user.first_name or None)
+        self.assertEqual(response.data['reponse']['langue'], 'fr')
+        self.assertEqual(response.data['reponse']['francais'], HOURS['francais'])
+
+    def test_francais_choisi_question_de_base_a_l_ia(self):
+        # En wolof, cette question a sa réponse enregistrée ; en français, l'IA la dit en français.
+        response, call = self.ask_text('Fan laa mën a joxe deret ?', gemini(WHERE_WOLOF), langue='fr')
+        self.assertEqual(call.call_count, 1)
+        self.assertEqual(response.data['carte'], 'where')
+        self.assertFalse(response.data['enregistree'])
+        self.assertEqual(response.data['reponse']['langue'], 'fr')
+        self.assertEqual(response.data['reponse']['francais'], WHERE_WOLOF['francais'])
+
+    def test_francais_choisi_reponse_frequente_et_hors_sujet(self):
+        response, call = self.ask_text('Ñaata weer la wara xaar ba joxaat?', langue='fr')
+        self.assertEqual(call.call_count, 0)  # réponse rapide, sans l'IA
+        said = response.data['reponse']
+        self.assertEqual((said['langue'], said['clip']), ('fr', None))  # voix générée, pas l'enregistrement wolof
+        self.assertTrue(said['francais'])
+
+        response, _ = self.ask_text('Qui a gagné le match hier ?', gemini({**HOURS, 'hors_sujet': True}), langue='fr')
+        said = response.data['reponse']
+        self.assertEqual((said['langue'], said['francais'], said['clip']), ('fr', OFF_TOPIC.francais, None))
+
+    def test_salutation_et_tatouage_dits_en_francais(self):
+        for question, start in (('Bonjour', 'Bonjour'), ('Bonsoir docteur', 'Bonjour'), ("J'ai un tatouage, je peux donner ?", 'Après un tatouage')):
+            with self.subTest(question):
+                response, call = self.ask_text(question)
+                self.assertEqual(call.call_count, 0)  # tout de suite, sans l'IA
+                said = response.data['reponse']
+                self.assertEqual((said['langue'], said['clip']), ('fr', None))
+                self.assertTrue(said['francais'].startswith(start), said['francais'])
+                self.assertIsNone(response.data['carte'])  # pas de carte qui dirait le contraire
+        # Un vrai sujet en plus : l'IA répond à l'ensemble.
+        _, call = self.ask_text("J'ai un tatouage et je prends des médicaments, je peux donner ?", gemini(HOURS))
+        self.assertEqual(call.call_count, 1)
+
+    def test_francais_choisi_sans_ia(self):
+        with override_settings(GEMINI_API_KEY=''):
+            response, call = self.ask_text('Où est-ce que je peux donner ?', langue='fr')
+            unknown, _ = self.ask_text('Qui sera le prochain président ?', langue='fr')
+        self.assertEqual(call.call_count, 0)
+        self.assertEqual(response.data['carte'], 'where')
+        self.assertFalse(response.data['enregistree'])
+        self.assertEqual(response.data['reponse'], {'langue': 'fr', 'wolof': '', 'francais': BASE_FRENCH['where'], 'clip': None, 'audio': None})
+        # Rien de reconnu : « pas compris », comme en wolof.
+        self.assertIsNone(unknown.data['carte'])
+        self.assertIsNone(unknown.data['reponse'])
+
+    def test_langue_inconnue_refusee(self):
+        response, call = self.ask_text('Où donner ?', langue='en')
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(call.call_count, 0)
 
     def test_historique_de_la_conversation(self):
         history = [

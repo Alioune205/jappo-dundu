@@ -185,10 +185,7 @@ class MatchingTests(SangFixturesMixin, TestCase):
     def test_matching_donors_sorted_by_distance(self):
         response = self.matches()
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(
-            [row['donor_id'] for row in response.data['results']],
-            [self.near_o_neg.pk, self.mid_a_pos.pk, self.far_o_pos.pk],
-        )
+        self.assertEqual([row['blood_group'] for row in response.data['results']], ['O-', 'A+', 'O+'])
         first = response.data['results'][0]
         self.assertAlmostEqual(first['distance_km'], 1.0, delta=0.01)
         self.assertFalse(first['is_exact_match'])
@@ -198,7 +195,7 @@ class MatchingTests(SangFixturesMixin, TestCase):
         row = self.matches().data['results'][0]
         self.assertEqual(
             set(row),
-            {'donor_id', 'blood_group', 'blood_group_display', 'is_exact_match', 'distance_km'},
+            {'blood_group', 'blood_group_display', 'is_exact_match', 'distance_km'},
         )
 
     def test_radius_and_limit(self):
@@ -212,8 +209,7 @@ class MatchingTests(SangFixturesMixin, TestCase):
             donor=self.near_o_neg,
             status=DonorResponse.Status.DECLINED,
         )
-        ids = [row['donor_id'] for row in self.matches().data['results']]
-        self.assertNotIn(self.near_o_neg.pk, ids)
+        self.assertEqual([row['blood_group'] for row in self.matches().data['results']], ['A+', 'O+'])
 
     def test_closed_request(self):
         self.blood_request.status = BloodRequest.Status.CANCELLED

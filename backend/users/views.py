@@ -52,6 +52,8 @@ logger = logging.getLogger('jappo_dundu.users')
 User = get_user_model()
 
 ROLE_CODES = tuple(role.value for role in Role)
+# Filtre « personnel » : tous les comptes sauf ceux des donneurs.
+STAFF_FILTER = 'staff'
 FACILITY_TYPE_CODES = tuple(HealthFacility.FacilityType.values)
 
 
@@ -73,7 +75,7 @@ class RegisterView(generics.CreateAPIView):
 
     POST /api/users/register/
     {"username", "password", "first_name", "last_name", "phone_number",
-     "region", "email" (facultatif)}
+     "region", "accept_terms": true, "email" (facultatif)}
     """
 
     serializer_class = RegisterSerializer
@@ -103,10 +105,17 @@ class AccountView(generics.RetrieveUpdateAPIView):
 
     serializer_class = AccountSerializer
     permission_classes = [IsAuthenticated]
+    throttle_scope = 'credential_check'
     http_method_names = ['get', 'patch', 'head', 'options']
 
     def get_object(self):
         return self.request.user
+
+    def get_throttles(self):
+        # Le mot de passe actuel accompagne un changement de téléphone ou d'e-mail : essais limités.
+        if 'current_password' in self.request.data:
+            return [*super().get_throttles(), ScopedRateThrottle()]
+        return super().get_throttles()
 
 
 class PasswordChangeView(APIView):
@@ -118,6 +127,10 @@ class PasswordChangeView(APIView):
     """
 
     permission_classes = [IsAuthenticated]
+    throttle_scope = 'credential_check'
+
+    def get_throttles(self):
+        return [*super().get_throttles(), ScopedRateThrottle()]
 
     @extend_schema(
         summary="Changer son mot de passe (ferme les autres sessions)",
@@ -147,7 +160,7 @@ class UserAdminViewSet(
 ):
     """Gestion des comptes (administrateurs uniquement).
 
-    GET   /api/users/   ?role=hospital_staff &facility=3 &region=dakar
+    GET   /api/users/   ?role=hospital_staff (ou staff : tous sauf les donneurs) &facility=3 &region=dakar
                         &is_active=true &search=diallo
     POST  /api/users/   création d'un compte avec son rôle
     GET   /api/users/<id>/
@@ -170,8 +183,11 @@ class UserAdminViewSet(
             .order_by('username')
         )
 
-        role = choice_param(params, 'role', ROLE_CODES)
-        if role == Role.ADMIN:
+        role = choice_param(params, 'role', (*ROLE_CODES, STAFF_FILTER))
+        if role == STAFF_FILTER:
+            donors = Q(is_staff=False, is_superuser=False, groups__name=Role.DONOR)
+            queryset = queryset.exclude(pk__in=User.objects.filter(donors).values('pk'))
+        elif role == Role.ADMIN:
             queryset = queryset.filter(Q(is_staff=True) | Q(is_superuser=True))
         elif role:
             queryset = queryset.filter(groups__name=role)
@@ -329,18 +345,21 @@ class FacilityApplicationViewSet(mixins.ListModelMixin, mixins.CreateModelMixin,
         longitude = request.data.get('longitude', application.longitude)
         if latitude in (None, '') or longitude in (None, ''):
             raise ValidationError({'latitude': ["Position de l'établissement requise pour le valider."]})
-        facility = HealthFacility.objects.create(
-            name=application.name,
-            facility_type=application.facility_type,
-            region=application.region,
-            city=application.city,
-            address=application.address,
-            phone_number=application.contact_phone,
-            latitude=float(latitude),
-            longitude=float(longitude),
+        facility = HealthFacilitySerializer(
+            data={
+                'name': application.name,
+                'facility_type': application.facility_type,
+                'region': application.region,
+                'city': application.city,
+                'address': application.address,
+                'phone_number': application.contact_phone,
+                'latitude': latitude,
+                'longitude': longitude,
+            }
         )
+        facility.is_valid(raise_exception=True)
         application.status = FacilityApplication.Status.APPROVED
-        application.facility = facility
+        application.facility = facility.save()
         application.reviewed_at = timezone.now()
         application.save()
         return Response(self.get_serializer(application).data)

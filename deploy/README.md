@@ -9,7 +9,7 @@ de données, le temps réel et l'hébergement du frontend web sur un seul serveu
 
 ```
 Internet ──► Caddy (ports 80/443, certificat HTTPS automatique)
-              ├── /api/*, /admin/*, /ws/*  ──► web : Daphne (API REST + WebSockets)
+              ├── /api/*, /ws/*            ──► web : Daphne (API REST + WebSockets)
               ├── /static/*                ──► fichiers statiques Django (admin)
               └── /*                       ──► build du frontend React
              web ──► db : PostgreSQL 16 + PostGIS
@@ -17,6 +17,8 @@ Internet ──► Caddy (ports 80/443, certificat HTTPS automatique)
 ```
 
 - Seul Caddy est exposé. La base, Redis et l'API restent sur le réseau Docker interne.
+- L'administration Django (`/admin/`) répond 404 sur Internet : voir
+  [Administration Django](#administration-django-tunnel-ssh).
 - Le frontend et l'API partagent le même domaine : aucun réglage CORS n'est
   nécessaire en production. Le frontend appelle `/api/...` et `wss://<domaine>/ws/...`.
 - Caddy obtient et renouvelle seul le certificat Let's Encrypt.
@@ -112,6 +114,28 @@ jamais relancées et les donneurs ne reçoivent que la première vague.
 Chaque requête HTTP est journalisée avec un identifiant `X-Request-ID`, renvoyé au
 client et utilisable pour retrouver une erreur dans les journaux.
 
+### Administration Django (tunnel SSH)
+
+`/admin/` n'est pas servi sur le domaine public. Caddy l'écoute sur le port 8081,
+publié seulement sur `127.0.0.1` du serveur. Depuis son poste :
+
+```bash
+ssh -L 8081:127.0.0.1:8081 <utilisateur>@<serveur>
+```
+
+Laisser cette fenêtre ouverte, puis aller sur `http://localhost:8081/admin/` avec
+Chrome, Edge ou Firefox. Écrire `localhost` et non `127.0.0.1` : c'est l'adresse
+autorisée par la configuration.
+
+`deploy/.env` doit contenir `localhost` dans `ALLOWED_HOSTS` et
+`http://localhost:8081` dans `CSRF_TRUSTED_ORIGINS` (déjà dans `.env.example`).
+Sur un serveur déjà en place, ajouter ces deux valeurs, puis `up -d`. Sans la
+première, la page répond « Bad Request (400) » ; sans la seconde, la connexion est
+refusée (403).
+
+La gestion courante des comptes se fait dans l'interface web, page
+« Comptes et établissements » : le tunnel ne sert qu'à la maintenance.
+
 ## Sécurité en production
 
 - `DEBUG=False` est imposé ; l'application refuse de démarrer sans `SECRET_KEY`.
@@ -135,7 +159,7 @@ client et utilisable pour retrouver une erreur dans les journaux.
 Pour tester en HTTP sur un poste de développement, dans `deploy/.env` :
 `SITE_ADDRESS=:80`, `HTTPS_ENABLED=False`, `ALLOWED_HOSTS=localhost,127.0.0.1`,
 `HTTP_PORT=8080` et `HTTPS_PORT=8443`. L'application est alors servie sur
-`http://localhost:8080`. Supprimez ce `.env` de test après usage.
+`http://localhost:8080`, l'administration sur `http://localhost:8081/admin/`. Supprimez ce `.env` de test après usage.
 
 ## Dépannage
 

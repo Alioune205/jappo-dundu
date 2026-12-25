@@ -5,15 +5,16 @@ Permissions pour l'API SIH d'interopérabilité.
   progiciels authentifiés par clé d'API ; l'établissement est celui de la clé.
 - Une clé ne synchronise que les domaines qui lui ont été accordés
   (``allow_beds``, ``allow_blood``).
-- La gestion des clés (/keys/) est réservée aux administrateurs du domaine
-  concerné, pour leur établissement.
+- La création des clés (/keys/) est réservée aux administrateurs du domaine
+  concerné, pour leur établissement ; l'administrateur général les liste et
+  les révoque, sans en créer (une clé écrit dans les lits et le sang).
 
 Auteur : Pape Alioune Sene
 """
 
 from rest_framework.permissions import BasePermission
 
-from security.roles import Domain, Role, manages, user_has_role
+from security.roles import SUPERVISION_MESSAGE, Domain, Role, is_supervisor, manages, user_has_role
 
 # Rôles autorisés à gérer les clés API (les autres sont refusés en 403).
 KEY_MANAGER_ROLES = (Role.ADMIN, Role.HOSPITAL_STAFF, Role.BED_MANAGER, Role.BLOOD_MANAGER)
@@ -54,17 +55,15 @@ class CanManageSIHKeys(BasePermission):
     message = "Gestion des clés API réservée aux administrateurs des lits ou du sang."
 
     def has_permission(self, request, view):
+        if request.method == 'POST' and is_supervisor(request.user):
+            self.message = SUPERVISION_MESSAGE
+            return False
         return user_has_role(request.user, *KEY_MANAGER_ROLES)
 
 
 def key_domains_for(user):
-    """Domaines (lits, sang) qu'un utilisateur peut déléguer à une clé API.
-
-    L'administrateur général garde ce droit : la clé fait écrire le SIH de
-    l'établissement, pas l'administrateur lui-même (administration de la plateforme).
-    """
-    admin = user_has_role(user, Role.ADMIN)
+    """Domaines (lits, sang) qu'un utilisateur peut déléguer à une clé API."""
     return {
-        'allow_beds': admin or manages(user, Domain.BEDS),
-        'allow_blood': admin or manages(user, Domain.BLOOD),
+        'allow_beds': manages(user, Domain.BEDS),
+        'allow_blood': manages(user, Domain.BLOOD),
     }

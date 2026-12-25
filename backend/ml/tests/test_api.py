@@ -32,7 +32,7 @@ User = get_user_model()
 ENDPOINTS = (
     '/api/ml/predictions/',
     '/api/ml/predictions/summary/',
-    '/api/ml/model-info/',
+    '/api/ml/predictions/outlook/',
     '/api/ml/stocks/',
 )
 
@@ -215,9 +215,9 @@ class PredictionJobTests(MLAPITestCase):
 
 class ListingTests(MLAPITestCase):
 
-    def create_prediction(self, days_from_today, risk_level='NORMAL', region='dakar'):
+    def create_prediction(self, days_from_today, risk_level='NORMAL', region='dakar', center=None):
         return PredictionResult.objects.create(
-            center_name=f'Centre {days_from_today}{risk_level}{region}',
+            center_name=center or f'Centre {days_from_today}{risk_level}{region}',
             region=region,
             blood_group='O+',
             prediction_date=self.today + timedelta(days=days_from_today),
@@ -241,23 +241,15 @@ class ListingTests(MLAPITestCase):
         response = self.client.get('/api/ml/predictions/?risk_level=critical')
         self.assertEqual(response.data['count'], 1)
 
-    def test_summary_orders_most_critical_first(self):
-        self.create_prediction(1, 'CRITICAL')
-        self.create_prediction(2, 'CRITICAL')
-        self.create_prediction(1, 'WARNING')
+    def test_summary_counts_each_reserve_once(self):
+        # Même groupe, même banque : une seule réserve critique, quel que soit le nombre de jours.
+        for day, level in ((1, 'WARNING'), (2, 'CRITICAL'), (3, 'CRITICAL')):
+            self.create_prediction(day, level, center='CNTS')
         data = self.client.get('/api/ml/predictions/summary/').data
         self.assertEqual(data[0]['region'], 'dakar')
-        self.assertEqual(data[0]['critical_count'], 2)
+        self.assertEqual(data[0]['critical_count'], 1)
+        self.assertEqual(data[0]['total_reserves'], 1)
         self.assertEqual(data[0]['region_display'], 'Dakar')
-
-    def test_model_info(self):
-        data = self.client.get('/api/ml/model-info/').data
-        self.assertEqual(data['status'], 'active')
-        self.assertIn('baseline_mae', data['model']['metrics'])
-        # Historique de test entièrement simulé : l'API doit le dire.
-        self.assertEqual(data['training_data']['synthetic_share'], 1.0)
-        MLModelMetadata.objects.update(is_active=False)
-        self.assertEqual(self.client.get('/api/ml/model-info/').status_code, 404)
 
     def test_stock_history(self):
         response = self.client.get('/api/ml/stocks/?days=7&region=dakar')
@@ -418,13 +410,6 @@ class ListingTests(MLAPITestCase):
         # Le relevé simulé du jour peut déjà compter des dons : on compare à l'avant.
         donated_before = response_use.data['record']['units_donated']
         self.assertEqual(response_add.data['record']['units_donated'], donated_before + 8)
-
-    def test_stock_current_summary(self):
-        response = self.client.get('/api/ml/stocks/current/?center=CNTS')
-        self.assertEqual(response.status_code, 200)
-        self.assertIn('total_units_available', response.data)
-        self.assertIn('critical_groups', response.data)
-        self.assertEqual(len(response.data['stocks']), 8)
 
     def test_stock_forbidden_for_donor(self):
         self.client.force_authenticate(user=self.donor)

@@ -23,6 +23,8 @@ sur le compte, ``UserProfile.email_verified``), sinon crée un compte donneur.
 Facebook ne garantit pas que l'adresse est confirmée : jamais de rattachement.
 Un compte professionnel (administrateur, personnel hospitalier) n'est jamais rattaché
 automatiquement : il garde sa connexion par mot de passe.
+Un donneur inscrit par téléphone relie Google à son compte en donnant son mot de
+passe (``link_existing_account``) ; le compte vide créé entre-temps disparaît.
 
 Responsable du domaine : Pape Alioune Sene (application mobile)
 """
@@ -40,6 +42,7 @@ from django.core.mail import send_mail
 from django.db import transaction
 from django.utils import timezone
 
+from sang.models import Donor
 from security.authentication import resolve_login
 from security.roles import Role, get_user_roles
 from users.services import create_account, get_profile, revoke_refresh_tokens
@@ -218,11 +221,12 @@ def social_login(identity: SocialIdentity):
         # Rattachement seulement si les DEUX côtés ont prouvé l'adresse : une adresse
         # saisie à l'inscription sans vérification pourrait appartenir à quelqu'un
         # d'autre (prise de compte anticipée).
+        if holder is not None:
+            _reject_professional(holder)
         user = holder if holder is not None and get_profile(holder).email_verified else None
         if user is not None:
             if not user.is_active:
                 raise SocialAuthError("Ce compte est désactivé.", status=403)
-            _reject_professional(user)
         created = user is None
         if created:
             user = create_account(
@@ -239,6 +243,35 @@ def social_login(identity: SocialIdentity):
         SocialAccount.objects.create(user=user, provider=identity.provider, uid=identity.uid, email=identity.email[:254])
     logger.info("Connexion %s : user=%s créé=%s", identity.provider, user.pk, created)
     return user, created
+
+
+def _is_empty_social_account(user):
+    """Compte tout juste créé par Google ou Apple, qui ne contient encore rien."""
+    return (
+        not user.has_usable_password()
+        and not get_profile(user).phone_number
+        and user.social_accounts.exists()
+        and not Donor.objects.filter(user=user).exists()
+    )
+
+
+@transaction.atomic
+def link_existing_account(current, target):
+    """Rattache la connexion sociale de ``current`` au compte ``target``.
+
+    ``target`` vient de prouver son mot de passe (vue appelante). ``current`` est le
+    compte vide que la première connexion Google a créé : il est supprimé.
+    """
+    current = User.objects.select_for_update().get(pk=current.pk)
+    if current.pk == target.pk or not _is_empty_social_account(current):
+        raise SocialAuthError("Ce compte est déjà utilisé : il ne peut pas être relié à un autre.", status=409)
+    _reject_professional(current)
+    _reject_professional(target)
+    current.social_accounts.update(user=target)
+    revoke_refresh_tokens(current)
+    logger.info("Connexion sociale reliée : user=%s, compte vide supprimé=%s", target.pk, current.pk)
+    current.delete()
+    return target
 
 
 def profile_complete(user):

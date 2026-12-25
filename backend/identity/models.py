@@ -65,9 +65,5 @@ class PasswordResetCode(models.Model):
         verbose_name_plural = "Codes de réinitialisation"
         indexes = [models.Index(fields=['user', '-created_at'], name='idx_reset_user_recent')]
 
-    @property
-    def is_usable(self):
-        return self.used_at is None and self.expires_at > timezone.now()
-
     def __str__(self):
         return f"Code de réinitialisation de {self.user}, expire le {self.expires_at:%d/%m/%Y %H:%M}"

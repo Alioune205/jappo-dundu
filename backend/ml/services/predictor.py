@@ -9,6 +9,7 @@ Auteur : El Hadji Massogui Diop
 """
 
 import logging
+import math
 from collections import Counter
 from dataclasses import dataclass, field
 from datetime import timedelta
@@ -107,6 +108,7 @@ class BloodShortagePredictor:
         # Niveau et jours de stock sur la prévision prudente (voir risk.decision_units).
         decision = risk.decision_units(point, lower, risk.prudence())
         levels = risk.classify(decision, demand, critical_days, warning_days)
+        to_order = risk.units_to_order(decision, demand, warning_days)
         confidence = risk.confidence(
             point, lower, upper, demand, levels, critical_days, warning_days
         )
@@ -120,14 +122,16 @@ class BloodShortagePredictor:
                 'predicted_units': round(float(p), 1),
                 'lower_bound': round(float(lo), 1),
                 'upper_bound': round(float(hi), 1),
-                'days_of_supply': round(float(u / d), 1),
+                # Arrondi vers le bas : 4,96 jours est sous le seuil de 5, il ne doit pas s'afficher « 5 ».
+                'days_of_supply': math.floor(float(u / d) * 10) / 10,
+                'units_to_order': int(missing),
                 'risk_level': str(level),
                 'confidence_score': round(float(c), 3),
                 'model_version': run.model_version,
             }
-            for center, region_code, group, target_date, p, lo, hi, u, d, level, c in zip(
+            for center, region_code, group, target_date, p, lo, hi, u, d, missing, level, c in zip(
                 rows['center_name'], rows['region'], rows['blood_group'],
-                rows['target_date'], point, lower, upper, decision, demand, levels, confidence,
+                rows['target_date'], point, lower, upper, decision, demand, to_order, levels, confidence,
                 strict=True,
             )
         ]

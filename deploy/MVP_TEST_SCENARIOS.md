@@ -12,6 +12,7 @@ scénarios S01 à S15 sont automatisés par `deploy/smoke_test.py` ; la partie
 pip install -r deploy/requirements-smoke.txt
 python deploy/smoke_test.py --base-url https://<domaine> \
     --username <admin> --password '<mot de passe>' \
+    --blood-username <compte du CNTS> --blood-password '<mot de passe>' \
     --cors-origin http://localhost:3000 --check-frontend
 ```
 
@@ -30,9 +31,9 @@ minute : la connexion est limitée à 10 tentatives par minute et par adresse IP
 | S04 | Mauvais mot de passe | `POST /api/auth/token/` | 401 |
 | S05 | Connexion admin | `POST /api/auth/token/` | 200, tokens `access`/`refresh`, rôle `admin` |
 | S06 | Dépendances | `GET /api/status/` (admin) | 200, base et channel layer `up` |
-| S07 | Modèle ML | `GET /api/ml/model-info/` | 200, version et métriques du modèle actif |
+| S07 | Prévisions | `GET /api/ml/predictions/outlook/` | 200, prévisions des 7 prochains jours |
 | S08 | WebSocket anonyme | connexion à `/ws/alerts/` sans token | fermeture avec le code 4401 |
-| S09 | Prédiction diffusée en temps réel | ticket via `POST /api/realtime/ticket/`, connexion à `/ws/dashboard/?ticket=…`, `ping`, puis `POST /api/ml/predict/` (202 + `job_id`) | `pong`, puis message `prediction_update` reçu en moins de 30 s ; `GET /api/ml/predict/<job_id>/` → `succeeded` |
+| S09 | Prédiction diffusée en temps réel | ticket via `POST /api/realtime/ticket/`, connexion à `/ws/dashboard/?ticket=…`, `ping`, `POST /api/ml/predict/` par l'administrateur, puis par le compte du CNTS | `pong`, 403 pour l'administrateur, 202 + `job_id` pour le CNTS, puis message `prediction_update` reçu en moins de 30 s ; `GET /api/ml/predict/<job_id>/` → `succeeded` |
 | S11 | Consultation | `GET /api/ml/predictions/` et `/summary/` | le nombre listé correspond au nombre généré |
 | S12 | Rotation du refresh | rafraîchir, puis rejouer l'ancien refresh | 200, puis 401 |
 | S13 | Déconnexion | `POST /api/auth/logout/`, puis réutiliser le refresh | 200, puis 401 |
@@ -41,6 +42,7 @@ minute : la connexion est limitée à 10 tentatives par minute et par adresse IP
 
 Dernière exécution : 28/09/2026, stack de production locale (Caddy, Daphne,
 PostGIS, Redis) : **14/14 réussis**.
+Le 22/12/2026, serveur de développement (PostgreSQL, Redis) : 13/13 réussis, S15 non demandé.
 
 ## Tests unitaires et d'intégration du backend
 
@@ -67,7 +69,7 @@ Ils passent sur PostgreSQL et sur SQLite.
    Le tableau de bord se met à jour sans rechargement (`prediction_update`), et
    les régions menacées de pénurie reçoivent une alerte `blood_alert` sur
    `/ws/alerts/?region=<région>` (application mobile des donneurs).
-4. **Modèle** : montrer `/api/ml/model-info/`. Le modèle est comparé à la baseline
+4. **Modèle** : lancer `python manage.py evaluate_model`. Le modèle est comparé à la baseline
    « le stock ne change pas » sur une période de test postérieure à
    l'entraînement : erreur plus faible et davantage de pénuries détectées.
 

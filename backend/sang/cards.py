@@ -14,7 +14,6 @@ import secrets
 
 ALPHABET = '23456789ABCDEFGHJKMNPQRSTUVWXYZ'
 CODE_LENGTH = 8
-QR_PREFIX = 'JAPPODUNDU:DONNEUR:'
 
 _CODE = re.compile(r'JD-?([%s]{4})-?([%s]{4})' % (ALPHABET, ALPHABET))
 
@@ -29,7 +28,3 @@ def normalize_card_code(raw):
     text = re.sub(r'\s+', '', raw or '').upper()
     match = _CODE.search(text)
     return f'JD-{match.group(1)}-{match.group(2)}' if match else None
-
-
-def qr_payload(code):
-    return f'{QR_PREFIX}{code}'

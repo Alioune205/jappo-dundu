@@ -53,7 +53,7 @@ def find_matching_donors(blood_request, *, radius_km=None, limit=20, today=None,
     """
     radius_km = min(radius_km or blood_request.search_radius_km, blood_request.search_radius_km)
     if blood_request.rare_phenotype:
-        # Phénotype rare : seuls les donneurs du registre, recherchés dans tout le pays.
+        # Phénotype rare : seuls les donneurs du registre, recherchés sans limite de rayon.
         queryset = (queryset if queryset is not None else Donor.objects.all()).filter(
             rare_phenotype=blood_request.rare_phenotype
         )
@@ -369,7 +369,7 @@ def confirm_donation(blood_request, response_id, *, recorded_by, donated_on=None
     try:
         from . import gamification
         gamification.evaluate_and_award_badges(response.donor)
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001 — un badge manqué ne bloque pas le don
         logger.warning("Échec évaluation gamification donneur %s : %s", response.donor_id, exc)
 
     logger.info(
@@ -422,7 +422,7 @@ def record_donation(*, donor, facility, donated_on=None, recorded_by=None):
     try:
         from . import gamification
         gamification.evaluate_and_award_badges(donor)
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001 — un badge manqué ne bloque pas le don
         logger.warning("Échec évaluation gamification donneur %s : %s", donor.pk, exc)
 
     logger.info("Don enregistré : donneur=%s établissement=%s", donor.pk, facility.pk)

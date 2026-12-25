@@ -43,7 +43,7 @@ from drf_spectacular.utils import OpenApiParameter, extend_schema, inline_serial
 from rest_framework import generics, mixins, serializers, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
-from rest_framework.permissions import IsAuthenticated
+from rest_framework.permissions import SAFE_METHODS, IsAuthenticated
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -51,7 +51,7 @@ from rest_framework.views import APIView
 from geo.distance import GeoPoint
 from ml.constants import BLOOD_GROUP_CODES, REGION_CODES
 from security import audit
-from security.permissions import ManagesBlood
+from security.permissions import ManagesBlood, NotSupervisor
 from security.roles import SUPERVISION_MESSAGE, Domain, Role
 from users.exceptions import Conflict
 from users.filters import choice_param, int_param
@@ -64,9 +64,6 @@ from users.permissions import (
     user_facility,
 )
 
-# Administrateurs du sang, limités à leur périmètre (CNTS : sa région) ;
-# l'administrateur général consulte sans écrire.
-CanManageBlood = facility_permission(Domain.BLOOD)
 from users.services import add_role
 from users.validators import normalize_phone_number
 
@@ -107,6 +104,10 @@ from .serializers import (
     StockSearchSerializer,
 )
 
+# Administrateurs du sang, limités à leur périmètre (CNTS : sa région) ;
+# l'administrateur général consulte sans écrire.
+CanManageBlood = facility_permission(Domain.BLOOD)
+
 NO_DONOR_PROFILE = "Aucun profil donneur : créez-le avec PUT /api/sang/donors/me/."
 MAX_MATCHES = 100
 
@@ -133,10 +134,14 @@ class DonorProfileView(APIView):
            "latitude", "longitude", "last_donation_date"}
     PATCH /api/sang/donors/me/  mise à jour partielle (ex. position, disponibilité)
 
-    Créer son profil donneur attribue le rôle ``donor``.
+    Créer son profil donneur attribue le rôle ``donor`` ; l'administrateur général
+    supervise et ne s'inscrit pas comme donneur (403).
     """
 
-    permission_classes = [IsAuthenticated]
+    def get_permissions(self):
+        if self.request.method in SAFE_METHODS:
+            return [IsAuthenticated()]
+        return [IsAuthenticated(), NotSupervisor()]
 
     @extend_schema(summary="Consulter son profil donneur", responses=DonorSerializer)
     def get(self, request):
@@ -294,7 +299,6 @@ class BadgeListView(generics.ListAPIView):
     serializer_class = BadgeSerializer
 
     def get_queryset(self):
-        gamification.ensure_default_badges()
         return Badge.objects.all().order_by('required_donations', 'points_bonus')
 
 
@@ -328,15 +332,17 @@ class BloodRequestViewSet(
     http_method_names = ['get', 'post', 'patch', 'head', 'options']
     lookup_value_regex = r'\d+'
 
-    DONOR_ACTIONS = ('nearby', 'respond', 'on_my_way')
+    DONOR_ACTIONS = ('respond', 'on_my_way')
 
     def get_permissions(self):
-        if self.action in self.DONOR_ACTIONS:
+        if self.action == 'nearby':
             return [IsAuthenticated()]
+        if self.action in self.DONOR_ACTIONS:
+            return [IsAuthenticated(), NotSupervisor()]
         return super().get_permissions()
 
     def get_queryset(self):
-        if self.action in ('respond', 'on_my_way'):
+        if self.action in self.DONOR_ACTIONS:
             return BloodRequest.objects.select_related('facility')
 
         queryset = scope_to_facility(
@@ -447,7 +453,8 @@ class BloodRequestViewSet(
         if response_status:
             queryset = queryset.filter(status=response_status)
         page = self.paginate_queryset(queryset.order_by('-created_at'))
-        return self.get_paginated_response(DonorResponseSerializer(page, many=True).data)
+        serializer = DonorResponseSerializer(page, many=True, context=self.get_serializer_context())
+        return self.get_paginated_response(serializer.data)
 
     @action(
         detail=True,
@@ -772,12 +779,19 @@ class BloodSupplyOrderViewSet(
         return Response(self.get_serializer(order).data)
 
 
+class CanManageDrive(CanManageBlood):
+    """Administrateur du sang de l'établissement organisateur."""
+
+    def has_object_permission(self, request, view, obj):
+        return in_scope(request.user, Domain.BLOOD, obj.organizer)
+
+
 class BloodDriveViewSet(viewsets.ModelViewSet):
     """Collectes mobiles.
 
     GET    /api/sang/drives/ ?region=dakar   à venir (tout compte connecté : application)
     POST   /api/sang/drives/                 administrateur du sang (son centre)
-    PATCH  /api/sang/drives/<id>/ ; DELETE   l'organisateur
+    PATCH  /api/sang/drives/<id>/ ; DELETE   l'organisateur (qui ne change pas)
     """
 
     serializer_class = BloodDriveSerializer
@@ -786,7 +800,7 @@ class BloodDriveViewSet(viewsets.ModelViewSet):
     def get_permissions(self):
         if self.action in ('list', 'retrieve'):
             return [IsAuthenticated()]
-        return [CanManageBlood()]
+        return [CanManageDrive()]
 
     def get_queryset(self):
         queryset = BloodDrive.objects.select_related('organizer')
@@ -803,6 +817,10 @@ class BloodDriveViewSet(viewsets.ModelViewSet):
             self.request.user, serializer.validated_data.pop('organizer', None), domain=Domain.BLOOD, field='organizer_id'
         )
         serializer.save(organizer=organizer, created_by=self.request.user)
+
+    def perform_update(self, serializer):
+        serializer.validated_data.pop('organizer', None)
+        serializer.save()
 
 
 class CampaignView(APIView):

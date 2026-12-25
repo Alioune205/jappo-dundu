@@ -42,7 +42,6 @@ CAPABILITIES = [
     ('transfusion', "Dépôt de sang"),
 ]
 CAPABILITY_CODES = frozenset(code for code, _ in CAPABILITIES)
-CAPABILITY_LABELS = dict(CAPABILITIES)
 
 
 class HealthFacility(models.Model):

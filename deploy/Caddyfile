@@ -6,6 +6,9 @@
 #     obtenu et renouvelé automatiquement (ports 80 et 443 ouverts) ;
 #   - ":80" : HTTP simple (tests locaux uniquement).
 #
+# L'administration Django (/admin) n'est pas servie sur Internet : elle a sa
+# propre écoute, en bas de ce fichier, joignable par un tunnel SSH (README.md).
+#
 # Auteur : El Hadji Massogui Diop
 # ============================================================
 
@@ -26,10 +29,25 @@
 		file_server
 	}
 
-	# API REST, administration et WebSockets
-	@backend path /api/* /admin /admin/* /ws/*
+	# API REST et WebSockets
+	@backend path /api/* /ws/*
 	handle @backend {
 		reverse_proxy web:8000
+	}
+
+	# Administration Django : introuvable depuis Internet
+	@admin path /admin /admin/*
+	handle @admin {
+		respond 404
+	}
+
+	# Fichiers du build : leur nom change avec leur contenu, le navigateur les garde
+	# un an. Un fichier absent (ancienne version) répond 404, jamais index.html.
+	handle /assets/* {
+		root * /srv/frontend
+		@present file
+		header @present Cache-Control "public, max-age=31536000, immutable"
+		file_server
 	}
 
 	# Frontend React (application monopage)
@@ -44,7 +62,35 @@
 		header Permissions-Policy "geolocation=(self), camera=(), microphone=(self), payment=(), usb=()"
 		header X-Frame-Options "DENY"
 		root * /srv/frontend
-		try_files {path} /index.html
+		# `route` : l'ordre d'écriture compte, l'en-tête se décide sur le fichier servi.
+		route {
+			try_files {path} /index.html
+			# Page d'entrée : revérifiée à chaque visite, une mise à jour est vue tout de suite.
+			@page path / /index.html
+			header @page Cache-Control "no-cache"
+			file_server
+		}
+	}
+}
+
+# Administration Django. Docker ne publie ce port que sur 127.0.0.1 du serveur
+# (docker-compose.prod.yml) : il faut un tunnel SSH pour l'atteindre.
+http://:8081 {
+	handle_path /static/* {
+		root * /srv/static
 		file_server
+	}
+
+	@admin path /admin /admin/*
+	handle @admin {
+		reverse_proxy web:8000 {
+			# Le tunnel SSH chiffre déjà l'échange : sans cet en-tête, Django
+			# renverrait vers une adresse https:// que ce port ne sert pas.
+			header_up X-Forwarded-Proto https
+		}
+	}
+
+	handle {
+		redir * /admin/
 	}
 }

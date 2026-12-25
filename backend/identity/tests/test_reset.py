@@ -7,14 +7,17 @@ Responsable du domaine : Pape Alioune Sene (application mobile)
 import re
 from contextlib import redirect_stdout
 from datetime import timedelta
-from io import StringIO
+from io import BytesIO, StringIO
 from unittest import mock
+from urllib.error import HTTPError
 
 from django.core import mail
 from django.core.cache import cache
 from django.test import TestCase, override_settings
 from django.utils import timezone
 
+from security.models import TwoFactor
+from security.otp import new_secret
 from security.roles import Role
 from users.tests.factories import PASSWORD, api_client, make_user
 
@@ -77,6 +80,20 @@ class PasswordResetTests(TestCase):
         self.assertEqual(self.client.post('/api/auth/token/refresh/', {'refresh': old}, format='json').status_code, 401)
         self.assertEqual(self.confirm(code, 'Encore-Autre-2026').status_code, 400)
 
+    def test_reset_does_not_skip_two_factor(self):
+        TwoFactor.objects.create(user=self.user, secret=new_secret(), confirmed_at=timezone.now())
+        response = self.confirm(self.request_code())
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(set(response.data), {'detail'})
+        login = self.client.post('/api/auth/token/', {'username': 'awa', 'password': NEW_PASSWORD}, format='json')
+        self.assertEqual((login.status_code, login.data['code']), (401, 'otp_required'))
+
+    def test_reset_closes_open_websockets(self):
+        code = self.request_code()
+        with mock.patch('realtime.broadcast.close_user_sessions') as close:
+            self.confirm(code)
+        close.assert_called_once_with(self.user.pk)
+
     def test_wrong_codes_are_counted_then_the_code_is_burnt(self):
         code = self.request_code()
         wrong = '000000' if code != '000000' else '111111'
@@ -123,6 +140,18 @@ class SmsTests(TestCase):
     def test_console_backend_never_logs_codes_in_production(self):
         with self.assertLogs('jappo_dundu.identity', 'ERROR'):
             self.assertFalse(send_sms('+221771234567', 'code 123456'))
+
+    @override_settings(
+        SMS_BACKEND='twilio', TWILIO_ACCOUNT_SID='AC1', TWILIO_AUTH_TOKEN='x', TWILIO_SENDER='+15005550006'
+    )
+    def test_twilio_refusal_is_logged_without_the_number(self):
+        body = BytesIO(b'{"code": 21211, "message": "The \'To\' number +221771234567 is not valid"}')
+        refusal = HTTPError('https://api.twilio.com', 400, 'Bad Request', None, body)
+        with mock.patch('identity.sms.urllib.request.urlopen', side_effect=refusal), \
+                self.assertLogs('jappo_dundu.identity', 'ERROR') as logs:
+            self.assertFalse(send_sms('+221771234567', 'code 123456'))
+        self.assertIn('statut=400 code=21211', logs.output[0])
+        self.assertNotIn('771234567', '\n'.join(logs.output))
 
     @override_settings(DEBUG=True, SMS_BACKEND='console')
     def test_console_backend_in_debug(self):

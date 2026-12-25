@@ -6,6 +6,7 @@ Auteur : Ibrahima Khalilou Diallo
 
 from rest_framework import serializers
 
+from security.permissions import hides_personal_data
 from users.models import HealthFacility
 from users.serializers import HealthFacilitySummarySerializer, NearbyFacilitySerializer
 
@@ -111,7 +112,7 @@ def _person(user):
 
 
 class BedReservationSerializer(serializers.ModelSerializer):
-    """Réservation de lit (lecture)."""
+    """Réservation de lit (lecture) ; sans précision sur le patient pour l'administrateur général."""
 
     capacity = serializers.SerializerMethodField()
     facility = HealthFacilitySummarySerializer(source='capacity.facility', read_only=True)
@@ -137,6 +138,12 @@ class BedReservationSerializer(serializers.ModelSerializer):
             'closing_reason',
         ]
         read_only_fields = fields
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        if hides_personal_data(self.context):
+            data.update(reference='', notes='')
+        return data
 
     def get_capacity(self, obj) -> dict:
         return {

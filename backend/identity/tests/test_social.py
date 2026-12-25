@@ -15,7 +15,9 @@ import jwt
 from cryptography.hazmat.primitives.asymmetric import rsa
 from django.contrib.auth import get_user_model
 from django.test import TestCase, override_settings
+from django.utils import timezone
 
+from security.models import TwoFactor
 from security.roles import Role, get_user_roles
 from users.models import UserProfile
 from users.tests.factories import PASSWORD, api_client, make_user
@@ -65,8 +67,11 @@ class GoogleTokenTests(TestCase):
         with self.assertRaises(SocialAuthError):
             verify_google(google_token(aud='client-of-someone-else'))
 
+    def test_server_clock_slightly_late_is_tolerated(self):
+        self.assertEqual(verify_google(google_token(iat=int(time.time()) + 5)).uid, 'g-123')
+
     def test_wrong_issuer_or_expired_token_is_refused(self):
-        for claims in ({'iss': 'https://evil.example'}, {'exp': int(time.time()) - 10}):
+        for claims in ({'iss': 'https://evil.example'}, {'exp': int(time.time()) - 60}):
             with self.assertRaises(SocialAuthError):
                 verify_google(google_token(**claims))
 
@@ -127,10 +132,20 @@ class SocialLoginTests(TestCase):
         self.assertEqual(linked.email, '')
 
     def test_professional_accounts_are_never_linked(self):
-        self.verified(make_user('dr.fatou', Role.HOSPITAL_STAFF, email='fatou@gmail.com'))
+        # Adresse jamais vérifiée, comme tout compte créé par l'administrateur.
+        make_user('dr.fatou', Role.HOSPITAL_STAFF, email='fatou@gmail.com')
+        for _ in range(2):
+            response = self.login(self.identity())
+            self.assertEqual(response.status_code, 403)
+            self.assertFalse(SocialAccount.objects.exists())
+            UserProfile.objects.update(email_verified=True)
+
+    def test_second_factor_is_not_bypassed(self):
+        donor = self.verified(make_user('fatou', Role.DONOR, phone='+221770000001', email='fatou@gmail.com'))
+        TwoFactor.objects.create(user=donor, secret='JBSWY3DPEHPK3PXP', confirmed_at=timezone.now())
         response = self.login(self.identity())
         self.assertEqual(response.status_code, 403)
-        self.assertFalse(SocialAccount.objects.exists())
+        self.assertNotIn('access', response.data)
 
     def test_unverified_account_email_is_never_linked(self):
         # Prise de compte anticipée : l'attaquant s'inscrit avec l'adresse de la
@@ -138,6 +153,7 @@ class SocialLoginTests(TestCase):
         response = api_client().post('/api/users/register/', {
             'username': 'attaquant', 'password': PASSWORD, 'email': 'fatou@gmail.com',
             'first_name': 'A', 'last_name': 'B', 'phone_number': '+221770009999', 'region': 'dakar',
+            'accept_terms': True,
         }, format='json')
         self.assertEqual(response.status_code, 201)
         attacker = User.objects.get(username='attaquant')
@@ -176,6 +192,70 @@ class SocialLoginTests(TestCase):
     def test_unknown_provider(self):
         response = api_client().post(URL.format('myspace'), {}, format='json')
         self.assertEqual(response.status_code, 404)
+
+
+class LinkExistingAccountTests(TestCase):
+    """Donneuse inscrite par téléphone, qui touche ensuite « Continuer avec Google »."""
+
+    URL = '/api/auth/social/link/'
+
+    def setUp(self):
+        self.fatou = make_user('fatou', Role.DONOR, phone='+221770000001', password=PASSWORD)
+        identity = SocialIdentity(provider='google', uid='g-1', email='fatou@gmail.com', email_verified=True, first_name='Fatou')
+        with mock.patch('identity.views.verify', return_value=identity):
+            response = api_client().post(URL.format('google'), {'id_token': 'x'}, format='json')
+        self.empty = SocialAccount.objects.get().user
+        self.assertNotEqual(self.empty, self.fatou)
+        self.client_ = api_client()
+        self.client_.credentials(HTTP_AUTHORIZATION=f"Bearer {response.data['access']}")
+
+    def link(self, phone='77 000 00 01', password=PASSWORD):
+        return self.client_.post(self.URL, {'phone_number': phone, 'password': password}, format='json')
+
+    def test_password_links_google_and_removes_the_empty_account(self):
+        # Sans rattachement, son propre numéro lui est refusé.
+        blocked = self.client_.patch('/api/users/me/', {'phone_number': '+221770000001', 'region': 'dakar'}, format='json')
+        self.assertIn('phone_number', blocked.data)
+        response = self.link()
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(SocialAccount.objects.get().user, self.fatou)
+        self.assertFalse(User.objects.filter(pk=self.empty.pk).exists())
+        client = api_client()
+        client.credentials(HTTP_AUTHORIZATION=f"Bearer {response.data['access']}")
+        self.assertEqual(client.get('/api/users/me/').data['username'], 'fatou')
+
+    def test_wrong_password_changes_nothing(self):
+        response = self.link(password='faux')
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('password', response.data)
+        self.assertEqual(SocialAccount.objects.get().user, self.empty)
+
+    def test_professional_target_is_refused(self):
+        make_user('dr.awa', Role.HOSPITAL_STAFF, phone='+221770000002', password=PASSWORD)
+        self.assertEqual(self.link(phone='770000002').status_code, 403)
+        self.assertEqual(SocialAccount.objects.get().user, self.empty)
+
+    def test_protected_target_is_refused(self):
+        TwoFactor.objects.create(user=self.fatou, secret='JBSWY3DPEHPK3PXP', confirmed_at=timezone.now())
+        response = self.link()
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('double authentification', response.data['password'][0])
+
+    def test_account_already_in_use_is_never_deleted(self):
+        UserProfile.objects.filter(user=self.empty).update(phone_number='+221770000009')
+        self.assertEqual(self.link().status_code, 409)
+        self.assertTrue(User.objects.filter(pk=self.empty.pk).exists())
+
+    def test_anonymous_is_refused(self):
+        self.assertEqual(api_client().post(self.URL, {}, format='json').status_code, 401)
+
+    def test_terms_are_recorded_only_when_accepted(self):
+        payload = {'phone_number': '+221770000008', 'region': 'dakar'}
+        self.client_.patch('/api/users/me/', payload, format='json')
+        self.assertIsNone(UserProfile.objects.get(user=self.empty).terms_accepted_at)
+        response = self.client_.patch('/api/users/me/', {**payload, 'accept_terms': True}, format='json')
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertIsNotNone(UserProfile.objects.get(user=self.empty).terms_accepted_at)
 
 
 @override_settings(FACEBOOK_APP_ID='42', FACEBOOK_APP_SECRET='secret')

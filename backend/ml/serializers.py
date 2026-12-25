@@ -8,7 +8,7 @@ from django.db import models
 from rest_framework import serializers
 
 from .constants import BLOOD_GROUPS, REGIONS
-from .models import BloodStockRecord, MLModelMetadata, PredictionResult
+from .models import BloodStockRecord, PredictionResult
 from .services.predictor import MAX_DAYS_AHEAD
 
 
@@ -68,6 +68,7 @@ class PredictionResultSerializer(serializers.ModelSerializer):
             'lower_bound',
             'upper_bound',
             'days_of_supply',
+            'units_to_order',
             'risk_level',
             'risk_level_display',
             'confidence_score',
@@ -98,33 +99,12 @@ class PredictionRequestSerializer(serializers.Serializer):
     )
 
 
-class MLModelMetadataSerializer(serializers.ModelSerializer):
-    """Métadonnées et métriques du modèle ML."""
-
-    class Meta:
-        model = MLModelMetadata
-        fields = [
-            'id',
-            'version',
-            'algorithm',
-            'trained_at',
-            'training_samples',
-            'mae',
-            'rmse',
-            'r2_score',
-            'metrics',
-            'is_active',
-            'notes',
-        ]
-        read_only_fields = fields
-
-
 class PredictionSummarySerializer(serializers.Serializer):
-    """Synthèse des risques par région (tableau de bord)."""
+    """Réserves (groupe × banque) par niveau de risque, pour une région."""
 
     region = serializers.CharField()
     region_display = serializers.CharField()
-    total_predictions = serializers.IntegerField()
+    total_reserves = serializers.IntegerField()
     critical_count = serializers.IntegerField()
     warning_count = serializers.IntegerField()
     normal_count = serializers.IntegerField()
@@ -165,7 +145,7 @@ class BloodStockBatchSerializer(serializers.Serializer):
 class BloodStockAdjustmentSerializer(serializers.Serializer):
     """Ajustement rapide de stock (entrées, sorties, péremptions ou inventaire)."""
 
-    class AdjustmentType(models.TextChoices if hasattr(models, 'TextChoices') else object):
+    class AdjustmentType(models.TextChoices):
         ADD_DONATED = 'add_donated', 'Ajout de poches reçues (don)'
         USE = 'use', 'Prélèvement pour transfusion'
         EXPIRE = 'expire', 'Retrait de poches périmées'
@@ -175,14 +155,7 @@ class BloodStockAdjustmentSerializer(serializers.Serializer):
     region = serializers.ChoiceField(choices=REGIONS, required=False)
     blood_group = serializers.ChoiceField(choices=BLOOD_GROUPS)
     date = serializers.DateField(required=False)
-    adjustment_type = serializers.ChoiceField(
-        choices=[
-            ('add_donated', 'Ajout de poches reçues (don)'),
-            ('use', 'Prélèvement pour transfusion'),
-            ('expire', 'Retrait de poches périmées'),
-            ('set', 'Inventaire direct (remplacement du stock)'),
-        ]
-    )
+    adjustment_type = serializers.ChoiceField(choices=AdjustmentType.choices)
     units = serializers.IntegerField(min_value=1)
     notes = serializers.CharField(max_length=255, required=False, allow_blank=True, default='')
 

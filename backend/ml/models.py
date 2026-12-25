@@ -116,9 +116,9 @@ class PredictionResult(models.Model):
     """
 
     RISK_LEVELS = [
-        ('CRITICAL', 'Critique — Pénurie imminente'),
-        ('WARNING', 'Attention — Stock bas'),
-        ('NORMAL', 'Normal — Stock suffisant'),
+        ('CRITICAL', 'Critique'),
+        ('WARNING', 'Vigilance'),
+        ('NORMAL', 'Stable'),
     ]
 
     center_name = models.CharField(
@@ -164,6 +164,11 @@ class PredictionResult(models.Model):
             "Stock retenu pour le niveau de risque (prévision prudente) divisé "
             "par la consommation quotidienne moyenne."
         ),
+    )
+    units_to_order = models.PositiveIntegerField(
+        default=0,
+        verbose_name="Poches à prévoir",
+        help_text="Poches qui manquent ce jour-là pour repasser au-dessus du seuil de vigilance.",
     )
     risk_level = models.CharField(
         max_length=10,

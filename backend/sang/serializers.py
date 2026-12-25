@@ -5,7 +5,7 @@ Confidentialité :
 - la position exacte d'un donneur n'est jamais renvoyée à un tiers ;
 - les donneurs suggérés à un établissement sont anonymes (groupe, distance) ;
 - nom et téléphone d'un donneur ne sont visibles par l'établissement
-  qu'après son engagement (réponse acceptée) ;
+  qu'après son engagement (réponse acceptée), jamais par l'administrateur général ;
 - les donneurs ne voient pas les précisions cliniques d'une demande.
 
 Auteur : Ibrahima Khalilou Diallo
@@ -16,6 +16,7 @@ from rest_framework import serializers
 
 from geo.serializers import MAX_LIMIT, MIN_RADIUS_KM, distance_km, validate_finite
 from ml.constants import BLOOD_GROUPS
+from security.permissions import hides_personal_data
 from users.models import HealthFacility
 from users.serializers import HealthFacilitySummarySerializer
 
@@ -31,7 +32,6 @@ from .models import (
     Component,
     Donation,
     Donor,
-    DonorBadge,
     DonorResponse,
 )
 
@@ -124,6 +124,7 @@ class DonorSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError(
                 {'last_donation_date': ["Antérieure à la date de naissance."]}
             )
+        self._check_recorded_donation(attrs)
         if 'latitude' in attrs or 'longitude' in attrs:
             changed = self.instance is None or (latitude, longitude) != (
                 self.instance.latitude,
@@ -132,6 +133,25 @@ class DonorSerializer(serializers.ModelSerializer):
             if changed:
                 attrs['location_updated_at'] = timezone.now() if latitude is not None else None
         return attrs
+
+    def _check_recorded_donation(self, attrs):
+        """Un don enregistré par un centre fixe le groupe sanguin et la date du dernier don."""
+        donor = self.instance
+        if donor is None or attrs.keys().isdisjoint({'blood_group', 'last_donation_date'}):
+            return
+        recorded = donor.donations.order_by('-donated_on').values_list('donated_on', flat=True).first()
+        if recorded is None:
+            return
+        # Groupe encore inconnu : le donneur peut le renseigner.
+        if donor.blood_group and attrs.get('blood_group', donor.blood_group) != donor.blood_group:
+            raise serializers.ValidationError(
+                {'blood_group': ["Groupe confirmé par le centre : adressez-vous à lui pour le corriger."]}
+            )
+        last = attrs.get('last_donation_date', recorded)
+        if last is None or last < recorded:
+            raise serializers.ValidationError(
+                {'last_donation_date': [f"Un centre a enregistré votre don du {recorded:%d/%m/%Y}."]}
+            )
 
     def get_referrals_count(self, obj) -> int:
         return obj.referrals.count() if obj.pk else 0
@@ -192,9 +212,8 @@ class DonorLookupSerializer(serializers.ModelSerializer):
 
 
 class DonorMatchSerializer(serializers.ModelSerializer):
-    """Donneur compatible suggéré, anonyme (aucune donnée personnelle)."""
+    """Donneur compatible suggéré, anonyme : ni donnée personnelle, ni identifiant."""
 
-    donor_id = serializers.IntegerField(source='pk', read_only=True)
     blood_group_display = serializers.CharField(source='get_blood_group_display', read_only=True)
     is_exact_match = serializers.SerializerMethodField()
     distance_km = serializers.SerializerMethodField()
@@ -202,7 +221,6 @@ class DonorMatchSerializer(serializers.ModelSerializer):
     class Meta:
         model = Donor
         fields = [
-            'donor_id',
             'blood_group',
             'blood_group_display',
             'is_exact_match',
@@ -433,7 +451,7 @@ class DonorResponseSerializer(serializers.ModelSerializer):
 
     def get_donor(self, obj) -> dict:
         data = {'id': obj.donor_id, 'blood_group': obj.donor.blood_group}
-        if obj.status in self.CONTACT_STATUSES:
+        if obj.status in self.CONTACT_STATUSES and not hides_personal_data(self.context):
             user = obj.donor.user
             profile = getattr(user, 'profile', None)
             data.update(
@@ -496,6 +514,8 @@ class DonationSerializer(serializers.ModelSerializer):
         read_only_fields = ['id', 'blood_request', 'created_at']
 
     def get_donor(self, obj) -> dict:
+        if hides_personal_data(self.context):
+            return {'id': obj.donor.user_id, 'blood_group': obj.donor.blood_group}
         return {**_person(obj.donor.user), 'blood_group': obj.donor.blood_group}
 
     def get_recorded_by(self, obj) -> dict | None:
@@ -536,17 +556,6 @@ class BadgeSerializer(serializers.ModelSerializer):
             'category_display',
             'required_donations',
         ]
-        read_only_fields = fields
-
-
-class DonorBadgeSerializer(serializers.ModelSerializer):
-    """Badge obtenu par un donneur."""
-
-    badge = BadgeSerializer(read_only=True)
-
-    class Meta:
-        model = DonorBadge
-        fields = ['id', 'badge', 'awarded_at']
         read_only_fields = fields
 
 

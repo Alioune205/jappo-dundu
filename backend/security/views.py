@@ -20,6 +20,7 @@ from rest_framework import serializers, status
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
+from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
 from core.openapi import json_object
@@ -266,12 +267,16 @@ class TwoFactorView(APIView):
 class TwoFactorStepView(APIView):
     """Double authentification du compte connecté : étapes.
 
-    POST /api/auth/2fa/setup/      nouveau secret + URI otpauth (à scanner)
+    POST /api/auth/2fa/setup/      nouveau secret + URI otpauth (à scanner) ; 400 si déjà active
     POST /api/auth/2fa/confirm/    {"code"} : active
     POST /api/auth/2fa/disable/    {"code", "password"} : désactive
     """
 
     permission_classes = [IsAuthenticated]
+    throttle_scope = 'credential_check'
+
+    def get_throttles(self):
+        return [*super().get_throttles(), ScopedRateThrottle()]
 
     @extend_schema(
         operation_id='auth_2fa_step',
@@ -288,6 +293,8 @@ class TwoFactorStepView(APIView):
     def post(self, request, step):
         user = request.user
         if step == 'setup':
+            if TwoFactor.objects.filter(user=user, confirmed_at__isnull=False).exists():
+                raise ValidationError("Désactivez d'abord la double authentification.")
             secret = otp.new_secret()
             TwoFactor.objects.update_or_create(user=user, defaults={'secret': secret, 'confirmed_at': None, 'last_used_step': 0})
             return Response({'secret': secret, 'otpauth_uri': otp.provisioning_uri(secret, user.get_username())})
@@ -315,7 +322,7 @@ class TwoFactorStepView(APIView):
 class NetworkKpisView(APIView):
     """Indicateurs de pilotage et leurs objectifs : GET /api/supervision/kpis/ ?days=7 &region=dakar
 
-    L'administrateur général choisit la région (tout le pays par défaut) ;
+    L'administrateur général choisit la région (toutes celles du réseau par défaut) ;
     un administrateur de domaine voit la région de son établissement.
     """
 

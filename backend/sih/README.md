@@ -127,7 +127,7 @@ Authorization: Api-Key jd_sih_VOTRE_CLE_SECRETE
 ---
 
 ### E. Gestion des Clés API
-Réservé (JWT) à `admin` (tous établissements, `facility_id` obligatoire), `hospital_staff`, `bed_manager` et `blood_manager` (leur établissement). Les autres rôles reçoivent 403.
+Réservé (JWT) à `hospital_staff`, `bed_manager` et `blood_manager`, pour leur établissement. `admin` voit et révoque toutes les clés, mais n'en crée pas (403). Les autres rôles reçoivent 403.
 
 * **`GET /api/sih/keys/`** : Liste des clés de l'établissement (préfixe `key_prefix` seulement, jamais la clé). Un administrateur des lits ne voit pas les clés qui touchent au sang, et inversement.
 * **`POST /api/sih/keys/`** : Création d'une nouvelle clé (`{"name": "Système Laboratoire", "allow_beds": false, "allow_blood": true}`). Par défaut, la clé reçoit les domaines que son créateur administre ; demander un autre domaine renvoie 403. **La réponse contient la clé en clair (`key`) : c'est la seule fois où elle est lisible.**

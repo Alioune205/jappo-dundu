@@ -320,6 +320,10 @@ OFF_TOPIC = Frequent(
 
 BY_ID = {entry.id: entry for entry in FREQUENT}
 
+# Questions dites en français dont la réponse est prête : elle est donnée en français.
+FRENCH_GREETING = re.compile(r'(?:bonjour|bonsoir|salut|coucou)(?: (?:jappo|a vous|a tous|docteur|ca va))*')
+FRENCH_TATTOO = re.compile(r'(?=.*\btatou)(?=.*\b(?:je|on)\b)(?=.*\b(?:donner|don|attendre)\b).*')
+
 _COMPILED = {
     entry.id: (
         tuple(tuple(re.compile(cue) for cue in combination) for combination in entry.cues),
@@ -356,18 +360,37 @@ def match_frequent(text):
     return BY_ID[winners[0]] if len(winners) == 1 else None
 
 
+def match_french(text):
+    """« Bonjour » dit seul, ou un tatouage : la réponse est toute prête, en français, sans attendre l'IA."""
+    said = normalize(text).strip()
+    if FRENCH_GREETING.fullmatch(said):
+        return BY_ID['salut']
+    # Un autre sujet dans la question (médicament, paludisme…) : l'IA répond à l'ensemble.
+    others = re.search(TOPICS, re.sub(r'\btatou\w*', '', said))
+    return BY_ID['tatouage'] if FRENCH_TATTOO.fullmatch(said) and not others else None
+
+
 def follow_ups(card):
     """Deux questions de base à proposer ensuite, autres que celle de ``card``."""
     return [question for key, question in FOLLOW_UPS.items() if key != card][:2]
 
 
-def frequent_reply(entry):
-    """Réponse prête pour l'API : le texte enregistré, son MP3 dans l'application, des questions de base."""
+def frequent_reply(entry, language=None):
+    """Réponse prête pour l'API : le texte enregistré, son MP3 dans l'application, des questions de base.
+
+    ``language`` 'fr' (le donneur a choisi le français) : le texte français, dit par la voix générée.
+    """
+    french = language == 'fr'
     return {
         'carte': entry.carte,
         'centre': None,
         'enregistree': False,
-        'reponse': {'langue': 'wo', 'wolof': entry.wolof, 'francais': entry.francais, 'clip': entry.clip},
+        'reponse': {
+            'langue': 'fr' if french else 'wo',
+            'wolof': entry.wolof,
+            'francais': entry.francais,
+            'clip': None if french else entry.clip,
+        },
         'suggestions': follow_ups(entry.carte),
         'source': 'frequente',
         'a_retenir': [],

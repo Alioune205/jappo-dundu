@@ -109,6 +109,15 @@ def _send_orange(phone_number, message):
         if response.status >= 300:
             raise urllib.error.HTTPError(request.full_url, response.status, 'SMS refusé', response.headers, None)
 
+
+def _twilio_error_code(error):
+    """Code d'erreur Twilio seul : le reste de la réponse contient le numéro du destinataire."""
+    try:
+        return int(json.loads(error.read())['code'])
+    except (ValueError, KeyError, TypeError):
+        return None
+
+
 def _send_twilio(phone_number, message):
     account_sid = settings.TWILIO_ACCOUNT_SID
     auth_token = settings.TWILIO_AUTH_TOKEN
@@ -137,5 +146,5 @@ def _send_twilio(phone_number, message):
             if response.status >= 300:
                 raise urllib.error.HTTPError(request.full_url, response.status, 'SMS refusé Twilio', response.headers, None)
     except urllib.error.HTTPError as exc:
-        logger.error(f"Erreur Twilio détaillée: {exc.read().decode('utf-8', errors='ignore')}")
+        logger.error("Twilio a refusé le SMS : statut=%s code=%s", exc.code, _twilio_error_code(exc))
         raise

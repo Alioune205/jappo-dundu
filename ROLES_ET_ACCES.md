@@ -37,7 +37,7 @@ La sécurité de Jappo Dundu repose sur un modèle hybride rigoureux :
 
 | Profil | Code Rôle | Interface | Périmètre Géographique | Rattachement Obligatoire |
 | :--- | :--- | :---: | :---: | :---: |
-| **Administrateur Général** | `admin` | Web Dashboard & Admin | National (Sénégal entier) | Aucun |
+| **Administrateur Général** | `admin` | Web Dashboard (lecture seule) | Région de Dakar (tous les établissements) | Aucun |
 | **Gestionnaire des Lits** | `bed_manager` | Web Dashboard | Son établissement | Hôpital / Clinique |
 | **Gestionnaire du Sang** | `blood_manager` | Web Dashboard | Son établissement (CNTS : sa région) | Hôpital / CNTS |
 | **Personnel Hospitalier (Historique)** | `hospital_staff` | Web Dashboard | Son établissement | Tout type d'établissement |
@@ -56,21 +56,19 @@ La sécurité de Jappo Dundu repose sur un modèle hybride rigoureux :
 
 ### 1. Administrateur Général (`admin`)
 * **Profil Métier** : Ministère de la Santé et de l'Action Sociale (MSAS), administrateurs techniques de la plateforme.
-* **Interface** : Web (Tableau de bord de supervision national + Django Admin `/admin/`).
-* **Attribution** : Compte Django avec indicateurs `is_staff=True` ou `is_superuser=True`.
-* **Périmètre** : **National**. Aucun filtrage par établissement ni région.
+* **Interface** : Web (tableau de bord de supervision, en lecture seule).
+* **Attribution** : Compte Django avec `is_staff=True`. Un superutilisateur (`createsuperuser`) est un compte technique, à part : lui seul modifie des données dans `/admin/`.
+* **Périmètre** : tous les établissements de la région de Dakar, sans filtrage.
 
 #### Accès & Responsabilités :
 * **Comptes & Établissements** : Création, modification, désactivation des hôpitaux, centres de transfusion, cliniques et comptes du personnel.
-* **Supervision Nationale** : Vue consolidée en temps réel de tous les lits disponibles et des stocks de sang du Sénégal.
-* **Machine Learning & IA** : Prédictions nationales. Le réentraînement du modèle de pénurie (`HistGradientBoosting`) se lance en ligne de commande (`python manage.py train_model`) : il n'existe pas d'endpoint d'entraînement.
-* **Gestion SIH** : Création et révocation de clés API pour n'importe quel établissement (`facility_id` obligatoire).
+* **Supervision** : consulte les lits, les demandes de sang, les réserves et les prévisions de tous les établissements. Il ne modifie aucune de ces données.
+* **Prévisions** : il les lit. Seul un gestionnaire du sang les met à jour ; l'entraînement du modèle reste une commande serveur (`python manage.py train_model`).
 
 #### Endpoints DRF Clés :
 * `GET/POST/PATCH /api/facilities/` (pas de suppression : `PATCH {"is_active": false}` retire un établissement)
 * `GET/POST/PATCH /api/users/` (pas de suppression : `PATCH {"is_active": false}` désactive le compte et ferme ses sessions)
-* `GET /api/ml/model-info/`, `POST /api/ml/predict/`
-* `GET/POST/DELETE /api/sih/keys/` (Toutes les clés SIH du pays)
+* `GET /api/ml/predictions/outlook/` (prévisions des 7 prochains jours)
 
 ---
 
@@ -110,7 +108,7 @@ La sécurité de Jappo Dundu repose sur un modèle hybride rigoureux :
 * **Recherche de Donneurs** : Scanner/saisir le code de carte donneur (`JD-XXXX-XXXX`) ou le numéro de téléphone pour retrouver un profil donneur (`/donors/lookup/`).
 * **Stocks & Prédictions ML** :
   * Saisir et ajuster manuellement les stocks de poches (`/api/ml/stocks/`, `/adjust/`, `/batch/`).
-  * Consulter les prévisions d'alerte de pénurie générées par l'algorithme d'IA (`/api/ml/predictions/`).
+  * Consulter les prévisions de pénurie et les mettre à jour d'un seul bouton.
 
 #### Endpoints DRF Clés :
 * `GET/POST /api/sang/requests/` (Demandes de sang de son périmètre)
@@ -118,7 +116,7 @@ La sécurité de Jappo Dundu repose sur un modèle hybride rigoureux :
 * `GET /api/sang/donors/lookup/?card_code=...` (Retrouver un donneur)
 * `POST /api/sang/donations/` (Enregistrer un don spontané)
 * `POST /api/ml/stocks/`, `POST /api/ml/stocks/adjust/` (Gestion des stocks)
-* `GET /api/ml/predictions/` (Prévisions de pénuries à 7 jours)
+* `GET /api/ml/predictions/outlook/` (prévisions des 7 prochains jours), `POST /api/ml/predict/` (mise à jour)
 
 ---
 
@@ -195,19 +193,19 @@ La sécurité de Jappo Dundu repose sur un modèle hybride rigoureux :
 
 | Ressource / Module | `admin` | `bed_manager` | `blood_manager` | `hospital_staff` | `donor` | Clé SIH |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| **Lits : Capacités & Services** | L+É (Tous) | L (Tous), É (Étab.) | 403 | L (Tous), É (Étab.) | 403 | L+É (Étab., clé lits) |
-| **Lits : Entrées / Sorties (ADT)** | L+É (Tous) | L+É (Étab.) | 403 | L+É (Étab.) | 403 | É (Étab., clé lits) |
-| **Lits : Réservations** | L+É (Tous) | L+É (Étab.) | 403 | L+É (Étab.) | 403 | 403 |
-| **Sang : Demandes urgentes** | L+É (Tous) | 403 | L+É (Étab. ; CNTS : Région) | L+É (Étab.) | L (Proches) | 403 |
-| **Sang : Confirmation de don** | L+É (Tous) | 403 | L+É (Étab. ; CNTS : Région) | L+É (Étab.) | 403 | 403 |
-| **Sang : Carte & Profil donneur** | L+É (Tous) | 403 | L (Lookup carte/tél) | L (Lookup carte/tél) | L+É (Propre) | 403 |
+| **Lits : Capacités & Services** | L (Tous) | L (Tous), É (Étab.) | 403 | L (Tous), É (Étab.) | 403 | L+É (Étab., clé lits) |
+| **Lits : Entrées / Sorties (ADT)** | L (Tous) | L+É (Étab.) | 403 | L+É (Étab.) | 403 | É (Étab., clé lits) |
+| **Lits : Réservations** | L (Tous) | L+É (Étab.) | 403 | L+É (Étab.) | 403 | 403 |
+| **Sang : Demandes urgentes** | L (Tous) | 403 | L+É (Étab. ; CNTS : Région) | L+É (Étab.) | L (Proches) | 403 |
+| **Sang : Dons enregistrés** | L (Tous, sans identité) | 403 | L+É (Étab. ; CNTS : Région) | L+É (Étab.) | 403 | 403 |
+| **Sang : Carte & Profil donneur** | 403 | 403 | L (Lookup carte/tél) | L (Lookup carte/tél) | L+É (Propre) | 403 |
 | **Gamification : Badges & Points** | L (Tous) | 403 | 403 | 403 | L (Propre) | 403 |
-| **Stocks Sang : Saisie & Ajustement** | L+É (Tous) | 403 | L+É (Étab. ; CNTS : Région) | L+É (Étab.) | 403 | L+É (Étab., clé sang) |
-| **IA : Prédictions de pénuries** | L+É (Tous) | 403 | L (Étab. ; CNTS : Région) | L (Étab.) | 403 | 403 |
+| **Stocks Sang : Saisie & Ajustement** | L (Tous) | 403 | L+É (Étab. ; CNTS : Région) | L+É (Étab.) | 403 | L+É (Étab., clé sang) |
+| **Prévisions de pénurie** | L (Tous) | 403 | L+É (Étab. ; CNTS : Région) | L+É (Étab.) | 403 | 403 |
 | **Jappo IA : Questions & micro (site)** | L (Tous) | L (Lits : Tous) | L (Sang : Étab. ; CNTS : Région) | L (Lits : Tous ; Sang : Étab.) | 403 | 403 |
 | **IA : Réentraînement du modèle** | CLI serveur | 403 | 403 | 403 | 403 | 403 |
 | **Comptes & Établissements** | L+É (Tous) | 403 | 403 | 403 | 403 | 403 |
-| **Clés API SIH (Gestion)** | L+É (Toutes) | L+É (Étab., clés lits) | L+É (Étab., clés sang) | L+É (Étab.) | 403 | 403 |
+| **Clés API SIH (Gestion)** | L + révocation (Toutes) | L+É (Étab., clés lits) | L+É (Étab., clés sang) | L+É (Étab.) | 403 | 403 |
 
 > **Stocks de sang** : le centre et la région envoyés par le client ne sont jamais crus sur parole. Un administrateur du sang saisit pour son établissement, ou pour un établissement de sa région s'il est rattaché à un CNTS ; toute autre cible renvoie 403.
 >
@@ -263,7 +261,7 @@ python seed_demo_data.py      # comptes et établissements seulement
 ```
 > **Mot de passe universel de démonstration** : `Password123!` (réinitialisé à chaque exécution).
 >
-> ⚠️ Les deux commandes refusent de s'exécuter lorsque `DEBUG=False`, car elles créent un superutilisateur au mot de passe public. Sur une instance de démonstration assumée uniquement : ajouter `--allow-production`.
+> ⚠️ Les deux commandes refusent de s'exécuter lorsque `DEBUG=False`, car elles créent des comptes au mot de passe public. Sur une instance de démonstration assumée uniquement : ajouter `--allow-production`.
 
 | Rôle | Identifiant (`username`) | Téléphone | Établissement de rattachement |
 | :--- | :--- | :--- | :--- |
@@ -271,6 +269,10 @@ python seed_demo_data.py      # comptes et établissements seulement
 | **Gestionnaire des Lits** | `dr.diop` | `+221771112233` | Hôpital Principal de Dakar |
 | **Gestionnaire du Sang** | `cnts.dakar` | `+221773334455` | Centre National de Transfusion Sanguine (CNTS) |
 | **Gestionnaire du Sang (hôpital)** | `banque.principal` | `+221775556677` | Hôpital Principal de Dakar (commande des poches au CNTS) |
+| **Gestionnaires des Lits** | `lits.fann`, `lits.dalaljamm`, `lits.idrissapouye`, `lits.pikine` | — | L'hôpital du même nom |
+| **Gestionnaires du Sang (hôpitaux)** | `banque.fann`, `banque.dalaljamm`, `banque.idrissapouye`, `banque.pikine` | — | L'hôpital du même nom |
 | **Donneur Citoyen** | `awa.ndiaye` | `+221778889900` | *Citoyen (Groupe O+, Dakar)* |
 
+> Avant une démonstration, relancer `setup_demo --skip-ml` : les réservations de lits expirent au bout de quelques heures.
+>
 > Le seed ne crée aucun compte `hospital_staff` (rôle historique).

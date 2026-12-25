@@ -4,17 +4,16 @@ API REST de l'application ML de Jappo Dundu.
 Données d'approvisionnement internes, réservées aux administrateurs du sang
 (``blood_manager``, ``hospital_staff``) dans leur périmètre (CNTS/CTS : sa
 région ; sinon son établissement) et à l'administrateur général en lecture
-seule (tout le pays ; ni calcul à la demande ni saisie de stock, 403). Les
+seule (tout le réseau ; ni calcul à la demande ni saisie de stock, 403). Les
 donneurs n'y ont pas accès.
 
 - GET  /api/ml/predictions/            prévisions à venir (filtres)
-- GET  /api/ml/predictions/summary/    risques par région
+- GET  /api/ml/predictions/summary/    réserves à risque, par région
+- GET  /api/ml/predictions/outlook/    7 prochains jours, par banque et par groupe
 - GET  /api/ml/recommendations/        actions proposées (14 prochains jours)
 - POST /api/ml/predict/                calcul à la demande, pour sa région (202)
 - GET  /api/ml/predict/<job_id>/       état du calcul
-- GET  /api/ml/model-info/             modèle actif et métriques
 - GET  /api/ml/stocks/                 historique des stocks (?latest=true)
-- GET  /api/ml/stocks/current/         synthèse par groupe d'un centre
 - POST /api/ml/stocks/ | batch/ | adjust/   saisie directe dans l'historique,
   pour les centres qui ne tiennent pas leur stock dans la plateforme (409
   sinon : le stock réel de la banque de sang fait foi)
@@ -26,10 +25,10 @@ import logging
 from datetime import timedelta
 
 from django.db import transaction
-from django.db.models import Count, OuterRef, Q, Subquery
+from django.db.models import OuterRef, Q, Subquery
 from django.urls import reverse
 from django.utils import timezone
-from drf_spectacular.utils import OpenApiParameter, extend_schema, inline_serializer
+from drf_spectacular.utils import extend_schema, inline_serializer
 from rest_framework import generics, serializers, status
 from rest_framework.exceptions import APIException, NotFound, PermissionDenied, ValidationError
 from rest_framework.response import Response
@@ -43,21 +42,21 @@ from users.exceptions import Conflict
 from users.models import HealthFacility
 from users.permissions import in_scope, is_admin, regional_scope, user_facility
 
-from .constants import BLOOD_GROUPS, BLOOD_GROUP_CODES, REGION_CODES, REGION_LABELS
+from .constants import BLOOD_GROUP_CODES, REGION_CODES, REGION_LABELS
 from .actions import recommendations
-from .models import BloodStockRecord, MLModelMetadata, PredictionResult
+from .models import BloodStockRecord, PredictionResult
 from .serializers import (
     BloodStockAdjustmentSerializer,
     BloodStockBatchSerializer,
     BloodStockRecordSerializer,
     BloodStockRecordWriteSerializer,
-    MLModelMetadataSerializer,
     PredictionRequestSerializer,
     PredictionResultSerializer,
     PredictionSummarySerializer,
 )
 from .services import jobs, registry
 from .services.inventory import TRACKED_COMPONENT
+from .services.outlook import count_reserves, forecast_outlook
 from .services.registry import ModelNotAvailableError
 from .services.risk import RISK_LEVELS
 
@@ -157,33 +156,44 @@ class PredictionListView(generics.ListAPIView):
 
 
 class PredictionByRegionView(APIView):
-    """Synthèse des risques à venir, par région (tri : plus critique d'abord).
+    """Réserves (groupe × banque) par niveau de risque sur les 7 prochains jours.
 
     GET /api/ml/predictions/summary/
     """
 
     permission_classes = [ManagesBlood]
 
-    @extend_schema(summary="Synthèse des risques de pénurie par région", responses=PredictionSummarySerializer(many=True))
+    @extend_schema(summary="Nombre de réserves à risque, par région", responses=PredictionSummarySerializer(many=True))
     def get(self, request):
-        summary = (
-            PredictionResult.objects
-            .filter(stock_scope(request.user), prediction_date__gt=timezone.localdate())
-            .values('region')
-            .annotate(
-                total_predictions=Count('id'),
-                critical_count=Count('id', filter=Q(risk_level='CRITICAL')),
-                warning_count=Count('id', filter=Q(risk_level='WARNING')),
-                normal_count=Count('id', filter=Q(risk_level='NORMAL')),
-            )
-            .order_by('-critical_count', '-warning_count', 'region')
-        )
-        results = [
-            {**item, 'region_display': REGION_LABELS.get(item['region'], item['region'])}
-            for item in summary
+        rows = [
+            {
+                'region': region,
+                'region_display': REGION_LABELS.get(region, region),
+                'total_reserves': counts.total(),
+                'critical_count': counts['CRITICAL'],
+                'warning_count': counts['WARNING'],
+                'normal_count': counts['NORMAL'],
+            }
+            for region, counts in count_reserves(stock_scope(request.user)).items()
         ]
-        serializer = PredictionSummarySerializer(results, many=True)
-        return Response(serializer.data, status=status.HTTP_200_OK)
+        rows.sort(key=lambda row: (-row['critical_count'], -row['warning_count'], row['region']))
+        return Response(PredictionSummarySerializer(rows, many=True).data)
+
+
+class ForecastOutlookView(APIView):
+    """Prévisions des 7 prochains jours, prêtes à afficher (une ligne par banque).
+
+    GET /api/ml/predictions/outlook/
+    """
+
+    permission_classes = [ManagesBlood]
+
+    @extend_schema(
+        summary="Prévisions à 7 jours par banque et par groupe",
+        responses=json_object("Date de mise à jour, seuils, puis pour chaque banque ses réserves jour par jour."),
+    )
+    def get(self, request):
+        return Response(forecast_outlook(stock_scope(request.user)))
 
 
 class ServiceUnavailable(APIException):
@@ -290,51 +300,6 @@ def _job_payload(request, job):
     return payload
 
 
-class ModelInfoView(APIView):
-    """Modèle actif et ses métriques d'évaluation.
-
-    GET /api/ml/model-info/
-    """
-
-    permission_classes = [ManagesBlood]
-
-    @extend_schema(
-        summary="Modèle actif, métriques et part de données simulées",
-        responses={200: json_object("Métadonnées du modèle actif."), 404: json_object("Aucun modèle entraîné.")},
-    )
-    def get(self, request):
-        active_model = MLModelMetadata.objects.filter(is_active=True).first()
-        if active_model is None:
-            return Response(
-                {
-                    'status': 'no_model',
-                    'message': (
-                        "Aucun modèle entraîné. "
-                        "Exécutez 'python manage.py train_model'."
-                    ),
-                },
-                status=status.HTTP_404_NOT_FOUND,
-            )
-        counts = dict(
-            BloodStockRecord.objects.values_list('source').annotate(n=Count('id')).values_list('source', 'n')
-        )
-        total = sum(counts.values())
-        synthetic = counts.get(BloodStockRecord.Source.SYNTHETIC, 0)
-        return Response(
-            {
-                'status': 'active',
-                'model': MLModelMetadataSerializer(active_model).data,
-                # Part de l'historique de stock qui est simulé : tant qu'elle n'est pas
-                # nulle, les métriques ci-dessus ne valent pas pour le terrain.
-                'training_data': {
-                    'records_by_source': counts,
-                    'synthetic_share': round(synthetic / total, 4) if total else None,
-                },
-            },
-            status=status.HTTP_200_OK,
-        )
-
-
 def _resolve_center_and_region(user, center_name=None, region=None):
     """Centre et région au nom desquels l'utilisateur saisit un stock.
 
@@ -429,7 +394,7 @@ def _broadcast_stock_update(record):
                 },
                 region=record.region,
             )
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001 — la diffusion ne bloque pas la saisie
         logger.warning("Échec de diffusion WebSocket du stock : %s", exc)
 
 
@@ -653,99 +618,6 @@ class BloodStockAdjustmentView(APIView):
             {
                 'message': "Ajustement de stock enregistré avec succès.",
                 'record': BloodStockRecordSerializer(record).data,
-            },
-            status=status.HTTP_200_OK,
-        )
-
-
-class BloodStockCurrentSummaryView(APIView):
-    """Synthèse instantanée du stock par groupe pour un centre de transfusion.
-
-    GET /api/ml/stocks/current/ ?center=CNTS
-    """
-
-    permission_classes = [ManagesBlood]
-
-    @extend_schema(
-        summary="Stock actuel par groupe d'un centre de transfusion",
-        parameters=[
-            OpenApiParameter('center', str, description="Nom du centre (administrateur général)."),
-            OpenApiParameter('region', str, description="Code de la région."),
-        ],
-        responses=inline_serializer(
-            'BloodStockCurrentSummary',
-            fields={
-                'center_name': serializers.CharField(),
-                'region': serializers.CharField(),
-                'as_of_date': serializers.DateField(),
-                'total_units_available': serializers.IntegerField(),
-                'critical_groups': serializers.ListField(child=serializers.CharField()),
-                'warning_groups': serializers.ListField(child=serializers.CharField()),
-                'stocks': serializers.ListField(child=serializers.DictField()),
-            },
-        ),
-    )
-    def get(self, request):
-        center_name, region = _resolve_center_and_region(
-            request.user, request.query_params.get('center'), request.query_params.get('region')
-        )
-        # Admin : recherche par nom partiel (« CNTS ») dans tout le pays.
-        # Sinon : centre exact résolu dans le périmètre de l'utilisateur.
-        if is_admin(request.user):
-            center_filter = {'center_name__icontains': center_name}
-        else:
-            center_filter = {'center_name__iexact': center_name, 'region': region}
-        all_groups = [bg[0] for bg in BLOOD_GROUPS]
-        stocks = []
-        total_units = 0
-        critical = []
-        warning = []
-        latest_date = None
-
-        for bg in all_groups:
-            rec = (
-                BloodStockRecord.objects.filter(blood_group=bg, **center_filter)
-                .order_by('-date')
-                .first()
-            )
-
-            avail = rec.units_available if rec else 0
-            rec_date = rec.date if rec else timezone.localdate()
-            if rec and (latest_date is None or rec.date > latest_date):
-                latest_date = rec.date
-
-            status_level = (
-                'CRITICAL'
-                if avail <= 5
-                else ('WARNING' if avail <= 15 else 'NORMAL')
-            )
-            if status_level == 'CRITICAL':
-                critical.append(bg)
-            elif status_level == 'WARNING':
-                warning.append(bg)
-
-            total_units += avail
-            stocks.append(
-                {
-                    'blood_group': bg,
-                    'units_available': avail,
-                    'units_donated': rec.units_donated if rec else 0,
-                    'units_used': rec.units_used if rec else 0,
-                    'units_expired': rec.units_expired if rec else 0,
-                    'status': status_level,
-                    'last_updated': str(rec_date),
-                }
-            )
-
-        return Response(
-            {
-                'center_name': center_name,
-                'region': region,
-                'as_of_date': str(latest_date or timezone.localdate()),
-                'total_units_available': total_units,
-                'critical_groups': critical,
-                'warning_groups': warning,
-                'stocks': stocks,
             },
             status=status.HTTP_200_OK,
         )

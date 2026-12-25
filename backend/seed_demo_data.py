@@ -10,10 +10,10 @@ fait en ajoutant des établissements, sans modifier le code.
 
 Le contenu vit dans users/demo.py ; ``python manage.py setup_demo`` installe
 la démonstration complète (donneurs, historique et modèle ML, stock réel,
-collectes) et appelle ce même code.
+activité, collectes) et appelle ce même code.
 
 Tous les comptes reçoivent le mot de passe public « Password123! » (réinitialisé
-à chaque exécution) et ``admin`` est superutilisateur : le script refuse donc de
+à chaque exécution), administrateur général compris : le script refuse donc de
 tourner hors développement (DEBUG=False), sauf instance de démonstration
 assumée :  python seed_demo_data.py --allow-production
 """
@@ -45,7 +45,7 @@ if __name__ == '__main__':
 
     if not settings.DEBUG and '--allow-production' not in sys.argv[1:]:
         sys.exit(
-            "Refusé : DEBUG=False. Ce script crée un superutilisateur « admin » au mot de passe "
+            "Refusé : DEBUG=False. Ce script crée l'administrateur général « admin » au mot de passe "
             "public et réinitialise les mots de passe des comptes de démonstration.\n"
             "Instance de démonstration uniquement : relancez avec --allow-production."
         )

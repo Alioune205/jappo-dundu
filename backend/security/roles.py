@@ -15,7 +15,7 @@ coordination des ambulances est une perspective du projet ; ses rôles
 (régulateur, ambulancier) seront ajoutés ici le moment venu.
 
 Aucune autre source n'est reconnue. Attention : ``is_staff`` vaut rôle
-``admin`` national sur toute l'API ; il ne s'attribue que par
+``admin`` sur toute l'API ; il ne s'attribue que par
 ``users.services.set_role(user, Role.ADMIN)`` (ou ``createsuperuser``), jamais
 pour un simple accès ponctuel à l'interface ``/admin/``.
 
@@ -28,6 +28,8 @@ Auteur : El Hadji Massogui Diop
 """
 
 from enum import StrEnum
+
+from django.db.models import prefetch_related_objects
 
 
 class Role(StrEnum):
@@ -78,13 +80,13 @@ DOMAIN_ROLES = {
 }
 
 # Rôles qui CONSULTENT chaque domaine : ceux qui l'opèrent, plus
-# l'administrateur général (supervision nationale, lecture seule). Sert aussi
+# l'administrateur général (supervision, lecture seule). Sert aussi
 # à la remise des alertes temps réel.
 DOMAIN_VIEW_ROLES = {domain: roles | {Role.ADMIN} for domain, roles in DOMAIN_ROLES.items()}
 
 # Réponse 403 d'une opération métier tentée par l'administrateur général.
 SUPERVISION_MESSAGE = (
-    "Lecture seule : l'administrateur général supervise au niveau national "
+    "Lecture seule : l'administrateur général supervise le réseau "
     "mais n'effectue pas d'opérations métier (sang, lits)."
 )
 
@@ -110,7 +112,9 @@ def _is_authenticated(user):
 def get_user_roles(user):
     """Retourne l'ensemble des rôles d'un utilisateur (vide si anonyme).
 
-    Coût : une requête SQL indexée sur les groupes de l'utilisateur.
+    Coût : une seule requête SQL par objet utilisateur. Les groupes sont gardés dans
+    le cache de préchargement de Django, vidé par ``groups.add()``/``remove()``
+    (``add_role``, ``set_role``) et par ``refresh_from_db()``.
     """
     if not _is_authenticated(user):
         return frozenset()
@@ -119,10 +123,9 @@ def get_user_roles(user):
     if user.is_staff or user.is_superuser:
         roles.add(Role.ADMIN)
 
-    group_names = user.groups.filter(
-        name__in=[role.value for role in GROUP_ROLES]
-    ).values_list('name', flat=True)
-    roles.update(Role(name) for name in group_names)
+    prefetch_related_objects([user], 'groups')
+    names = {group.name for group in user.groups.all()}
+    roles.update(role for role in GROUP_ROLES if role.value in names)
 
     return frozenset(roles)
 
@@ -143,7 +146,7 @@ def primary_role(roles):
 
 
 def is_supervisor(user):
-    """Administrateur général : supervision nationale, lecture seule sur les domaines métier."""
+    """Administrateur général : supervision, lecture seule sur les domaines métier."""
     return user_has_role(user, Role.ADMIN)
 
 

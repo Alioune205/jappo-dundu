@@ -6,14 +6,16 @@ tracé, journal d'audit consultable, migration du rôle historique.
 from datetime import timedelta
 from io import StringIO
 
+from django.conf import settings
+from django.contrib.auth import get_user_model
 from django.core.management import call_command
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.utils import timezone
 
 from lits.models import BedCapacity, BedReservation
 from sang.models import BloodRequest
 from sang.tests.helpers import make_donor
-from security.models import AuditEvent, EmergencyAccess
+from security.models import AuditEvent, EmergencyAccess, TwoFactor
 from security.otp import code_at, current_step, new_secret, verify
 from security.roles import Role, get_user_roles
 from users.models import UserProfile
@@ -55,6 +57,19 @@ class TwoFactorLoginTests(TestCase):
         self.assertEqual(ok.status_code, 200)
         self.assertIn('access', ok.data)
         self.assertEqual(AuditEvent.objects.filter(action='two_factor.enabled').count(), 1)
+
+    def test_setup_does_not_disable_an_active_2fa(self):
+        TwoFactor.objects.create(user=self.user, secret=new_secret(), confirmed_at=timezone.now())
+        client = api_client(self.user)
+        self.assertEqual(client.post('/api/auth/2fa/setup/').status_code, 400)
+        self.assertTrue(client.get('/api/auth/2fa/').data['enabled'])
+        self.assertEqual(self.login().status_code, 401)
+
+    def test_guessing_the_code_is_limited(self):
+        client = api_client(self.user)
+        client.post('/api/auth/2fa/setup/')
+        statuses = [client.post('/api/auth/2fa/confirm/', {'code': '0'}).status_code for _ in range(10)]
+        self.assertEqual(statuses, [400] * 9 + [429])
 
     def test_login_unchanged_without_2fa(self):
         self.assertEqual(self.login().status_code, 200)
@@ -103,6 +118,57 @@ class AuditLogTests(TestCase):
         self.assertEqual(rows[0]['action'], 'donor.lookup')
         self.assertEqual(rows[0]['facility']['name'], "Hôpital A")
         self.assertEqual(api_client(manager).get('/api/security/audit/').status_code, 403)
+
+
+    def lookup_ip(self, **headers):
+        manager = make_user('sang_a', Role.BLOOD_MANAGER, facility=make_facility("Hôpital A"))
+        api_client(manager).get('/api/sang/donors/lookup/', {'card_code': make_donor('awa').card_code}, **headers)
+        return AuditEvent.objects.get(action='donor.lookup').ip_address
+
+    def test_forged_address_is_not_recorded(self):
+        with override_settings(REST_FRAMEWORK={**settings.REST_FRAMEWORK, 'NUM_PROXIES': 0}):
+            self.assertEqual(self.lookup_ip(HTTP_X_FORWARDED_FOR='203.0.113.99'), '127.0.0.1')
+
+    def test_unreadable_address_does_not_lose_the_event(self):
+        with override_settings(REST_FRAMEWORK={**settings.REST_FRAMEWORK, 'NUM_PROXIES': 1}):
+            self.assertIsNone(self.lookup_ip(HTTP_X_FORWARDED_FOR='inconnu'))
+
+
+class RefreshQuotaTests(TestCase):
+    def test_refreshing_does_not_use_the_anonymous_quota(self):
+        make_user('awa', Role.DONOR, password=PASSWORD)
+        client = api_client()
+        credentials = {'username': 'awa', 'password': PASSWORD}
+        refresh = client.post('/api/auth/token/', credentials, format='json').data['refresh']
+        for _ in range(110):
+            response = client.post('/api/auth/token/refresh/', {'refresh': refresh}, format='json')
+            self.assertEqual(response.status_code, 200)
+            refresh = response.data['refresh']
+        self.assertEqual(client.post('/api/auth/token/', credentials, format='json').status_code, 200)
+
+
+class ReadOnlyAdminSiteTests(TestCase):
+    def test_superuser_only_reads_business_data(self):
+        self.client.force_login(get_user_model().objects.create_superuser('root', 'root@example.sn', PASSWORD))
+        capacity = BedCapacity.objects.create(facility=make_facility(), category='emergency', total_beds=4)
+        donor = make_donor('awa')
+        for model, pk in (
+            ('lits/bedcapacity', capacity.pk),
+            ('lits/bedreservation', None),
+            ('sang/donor', donor.pk),
+            ('sang/bloodrequest', None),
+            ('sang/donorresponse', None),
+            ('sang/donation', None),
+            ('ml/bloodstockrecord', None),
+            ('sih/hospitalapikey', None),
+        ):
+            with self.subTest(model=model):
+                self.assertEqual(self.client.get(f'/admin/{model}/').status_code, 200)
+                self.assertEqual(self.client.get(f'/admin/{model}/add/').status_code, 403)
+                if pk:
+                    self.assertEqual(self.client.get(f'/admin/{model}/{pk}/change/').status_code, 200)
+                    self.assertEqual(self.client.post(f'/admin/{model}/{pk}/change/', {}).status_code, 403)
+                    self.assertEqual(self.client.post(f'/admin/{model}/{pk}/delete/').status_code, 403)
 
 
 class HospitalStaffMigrationTests(TestCase):
@@ -173,6 +239,10 @@ class FacilityApplicationTests(TestCase):
         url = f"/api/facilities/applications/{created.data['id']}/"
         self.assertEqual(api_client().get('/api/facilities/applications/').status_code, 401)
         self.assertEqual(api_client(admin).post(f'{url}approve/', {}, format='json').status_code, 400)  # position requise
+        for latitude in ('abc', 999):
+            refused = api_client(admin).post(f'{url}approve/', {'latitude': latitude, 'longitude': -17.45}, format='json')
+            self.assertEqual(refused.status_code, 400)
+            self.assertIn('latitude', refused.data)
         approved = api_client(admin).post(f'{url}approve/', {'latitude': 14.7, 'longitude': -17.45}, format='json')
         self.assertEqual(approved.data['status'], 'approved')
         self.assertTrue(api_client(admin).get('/api/facilities/', {'search': 'Palmiers'}).data['count'])

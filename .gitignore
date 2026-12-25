@@ -1,0 +1,12 @@
+# Secrets et réglages propres à un poste
+.env
+.env.*
+!.env.example
+
+# Vidéos et enregistrements de travail
+*.mp4
+design-sources/voix/
+frontend/public/voix-guide/
+
+# Outil de déploiement Cloudflare (état local)
+mobile/cloudflare/.wrangler/

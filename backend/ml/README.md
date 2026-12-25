@@ -149,9 +149,8 @@ Les prévisions et les stocks sont des données d'approvisionnement internes :
 | `GET /api/ml/recommendations/` | Actions proposées pour les risques des 14 prochains jours : raison (consommation et dons sur 30 jours), appel préventif aux donneurs (`POST /api/sang/campaigns/`), collecte, transfert depuis la région la mieux pourvue (`ml/actions.py`) |
 | `POST /api/ml/predict/` | Administrateur du sang : `{"region", "blood_group", "days_ahead"}` (tous facultatifs ; la région est toujours la sienne, 403 pour une autre) ; limité à 30 appels par heure ; 503 si aucun modèle n'est actif. Répond **202** avec `job_id` et `status_url` : le calcul (plusieurs secondes) tourne en arrière-plan |
 | `GET /api/ml/predict/<job_id>/` | État de la tâche : `pending`, `running`, `succeeded` (avec `predictions_count`, `risk_summary`, `model_version`) ou `failed` (avec `message`). Visible par son auteur et l'administrateur général ; conservé 1 h |
-| `GET /api/ml/model-info/` | Modèle actif et métriques détaillées |
+| `GET /api/ml/predictions/outlook/` | Prévisions des 7 prochains jours, par banque et par groupe, avec les poches à prévoir (page « Prévisions ») |
 | `GET /api/ml/stocks/` | Historique des stocks du périmètre (`days` de 1 à 365, `region`, `blood_group`, `center`) ; `latest=true` : dernier relevé de chaque centre et groupe sur la période (les centres ne relèvent pas tous le même jour) |
-| `GET /api/ml/stocks/current/` | Synthèse instantanée par groupe pour un centre (`center`) : total, groupes critiques et en vigilance |
 | `POST /api/ml/stocks/` | Saisie directe d'un relevé (source `manual`) : `blood_group`, `units_available`, `units_donated`, `units_used`, `units_expired`, `date`, `center_name` (son établissement, ou un établissement de sa région pour un CNTS) |
 | `POST /api/ml/stocks/batch/` | Même saisie pour plusieurs groupes à une date (`items`) |
 | `POST /api/ml/stocks/adjust/` | Ajustement du relevé du jour : `adjustment_type` (`add_donated`, `use`, `expire`, `set`), `units` |

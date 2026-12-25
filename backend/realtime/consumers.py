@@ -259,7 +259,7 @@ class BaseRealtimeConsumer(AsyncJsonWebsocketConsumer):
         if not self._can_follow_global():
             raise SubscriptionError(
                 'forbidden',
-                "Votre rôle ne permet pas de suivre le flux national.",
+                "Votre rôle ne permet pas de suivre le flux général.",
                 close_code=CLOSE_FORBIDDEN,
             )
         return global_group(self.group_prefix)
@@ -338,7 +338,7 @@ class BaseRealtimeConsumer(AsyncJsonWebsocketConsumer):
 class AlertConsumer(BaseRealtimeConsumer):
     """Flux d'alertes d'urgence, ouvert à tout utilisateur authentifié.
 
-    ws://host/ws/alerts/                 → flux national (alerts_global)
+    ws://host/ws/alerts/                 → flux général (alerts_global)
     ws://host/ws/alerts/?region=dakar    → flux régional uniquement
     ws://host/ws/alerts/?hospital_id=5   → flux d'un hôpital (personnel)
     """
@@ -369,7 +369,7 @@ class AlertConsumer(BaseRealtimeConsumer):
 class DashboardConsumer(BaseRealtimeConsumer):
     """Flux du tableau de bord, réservé aux admins et au personnel hospitalier.
 
-    ws://host/ws/dashboard/                → admin : flux national (dashboard_global) ;
+    ws://host/ws/dashboard/                → admin : flux général (dashboard_global) ;
                                              personnel : son établissement
     ws://host/ws/dashboard/?hospital_id=1  → flux d'un hôpital (le sien, sauf admin)
     """
@@ -389,7 +389,7 @@ class DashboardConsumer(BaseRealtimeConsumer):
     prediction_update = BaseRealtimeConsumer.forward_event
 
     def _can_follow_global(self):
-        # Le flux national agrège tous les établissements : administrateurs seulement.
+        # Le flux général agrège tous les établissements : administrateurs seulement.
         return Role.ADMIN in self.roles
 
     def _default_groups(self):

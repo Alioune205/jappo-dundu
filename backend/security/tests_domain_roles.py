@@ -12,12 +12,14 @@ from asgiref.sync import sync_to_async
 from channels.testing import WebsocketCommunicator
 from django.core.management import call_command
 from django.test import TestCase, TransactionTestCase, override_settings
+from django.utils import timezone
 
 from core.asgi import application
 from lits.models import BedCapacity
 from realtime.broadcast import broadcast_alert
 from realtime.tickets import issue_ticket
-from sang.models import BloodRequest
+from sang.models import BloodRequest, Donation, DonorResponse
+from sang.tests.helpers import make_donor
 from security.roles import Role
 from users.tests.factories import api_client, make_facility, make_user
 
@@ -190,6 +192,10 @@ class SupervisionTests(TestCase):
                                            'requester_id': self.hosp_a.pk}),
             ('post', '/api/sang/campaigns/', {'region': 'dakar', 'blood_group': 'O-'}),
             ('post', '/api/sang/drives/', {'title': 'Collecte'}),
+            ('post', f'{req}respond/', {'status': 'accepted'}),
+            ('post', f'{req}on-my-way/', {'latitude': 14.7, 'longitude': -17.4}),
+            ('put', '/api/sang/donors/me/', {'blood_group': 'O+', 'sex': 'F', 'date_of_birth': '1995-04-12'}),
+            ('patch', '/api/sang/donors/me/', {'is_available': False}),
         ]
         for method, url, payload in cases:
             self.assert_read_only(getattr(self.client, method)(url, payload, format='json'), f'{method} {url}')
@@ -200,6 +206,28 @@ class SupervisionTests(TestCase):
     def test_admin_cannot_look_up_a_donor(self):
         # Minimisation des données personnelles : réservé à qui enregistre le don.
         self.assert_read_only(self.client.get('/api/sang/donors/lookup/?phone_number=771234567'), 'lookup')
+
+    def test_admin_sees_no_donor_identity(self):
+        donor = make_donor('awa')
+        DonorResponse.objects.create(blood_request=self.req_a, donor=donor, status='donated')
+        Donation.objects.create(donor=donor, facility=self.hosp_a, donated_on=timezone.localdate())
+        donations, responses = '/api/sang/donations/', f'{REQUESTS}{self.req_a.pk}/responses/'
+        for url in (donations, responses):
+            row = self.client.get(url).data['results'][0]
+            self.assertEqual(set(row['donor']), {'id', 'blood_group'}, url)
+            # Le centre, lui, en a besoin pour accueillir le donneur.
+            row = api_client(self.blood_a).get(url).data['results'][0]
+            self.assertEqual(row['donor']['full_name'], 'Awa Test', url)
+
+    def test_admin_sees_no_patient_detail(self):
+        url = '/api/lits/reservations/'
+        detail = {'reference': 'Transfert bloc 2', 'notes': 'Polytraumatisé'}
+        created = api_client(self.bed_a).post(url, {'capacity_id': self.cap_a.pk, **detail}, format='json')
+        self.assertEqual(created.status_code, 201)
+        row = self.client.get(url).data['results'][0]
+        self.assertEqual((row['reference'], row['notes']), ('', ''))
+        row = api_client(self.bed_a).get(url).data['results'][0]
+        self.assertEqual((row['reference'], row['notes']), ('Transfert bloc 2', 'Polytraumatisé'))
 
     def test_admin_cannot_operate_beds(self):
         cap = f'{BEDS}{self.cap_a.pk}/'

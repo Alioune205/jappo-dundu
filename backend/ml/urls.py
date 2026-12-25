@@ -9,9 +9,8 @@ from django.urls import path
 from .views import (
     BloodStockAdjustmentView,
     BloodStockBatchView,
-    BloodStockCurrentSummaryView,
     BloodStockListCreateView,
-    ModelInfoView,
+    ForecastOutlookView,
     PredictionByRegionView,
     RecommendationsView,
     PredictionListView,
@@ -34,6 +33,11 @@ urlpatterns = [
         name='prediction-summary',
     ),
     path(
+        'predictions/outlook/',
+        ForecastOutlookView.as_view(),
+        name='prediction-outlook',
+    ),
+    path(
         'predict/',
         PredictOnDemandView.as_view(),
         name='predict-on-demand',
@@ -42,11 +46,6 @@ urlpatterns = [
         'predict/<str:job_id>/',
         PredictionJobView.as_view(),
         name='predict-job',
-    ),
-    path(
-        'model-info/',
-        ModelInfoView.as_view(),
-        name='model-info',
     ),
     path(
         'stocks/',
@@ -62,10 +61,5 @@ urlpatterns = [
         'stocks/adjust/',
         BloodStockAdjustmentView.as_view(),
         name='stock-adjust',
-    ),
-    path(
-        'stocks/current/',
-        BloodStockCurrentSummaryView.as_view(),
-        name='stock-current',
     ),
 ]

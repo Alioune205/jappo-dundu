@@ -139,7 +139,7 @@ def _post(batch):
 def _handle_tickets(batch, tickets):
     """Désactive les jetons refusés définitivement ; journalise le reste."""
     dead, failures = [], 0
-    for message, ticket in zip(batch, tickets):
+    for message, ticket in zip(batch, tickets, strict=False):
         if not isinstance(ticket, dict) or ticket.get('status') == 'ok':
             continue
         failures += 1

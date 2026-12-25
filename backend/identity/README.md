@@ -49,11 +49,16 @@ Rattachement des comptes :
    vérifiée : sans cette règle, quelqu'un pourrait s'inscrire avec l'adresse
    d'une autre personne et récupérer sa connexion Google. Facebook ne dit pas
    si l'adresse est confirmée : jamais de rattachement ;
-3. sinon, nouveau compte donneur (sans mot de passe utilisable ; il pourra en créer
+3. donneur déjà inscrit par téléphone : `POST /api/auth/social/link/`
+   `{"phone_number", "password"}` avec la session ouverte par Google. Le mot de passe
+   du compte existant est exigé (400 `password` sinon, mêmes limites que la connexion) ;
+   la connexion Google passe sur ce compte et le compte vide est supprimé ;
+4. sinon, nouveau compte donneur (sans mot de passe utilisable ; il pourra en créer
    un avec « mot de passe oublié » une fois son numéro renseigné). Si l'adresse
    est déjà portée par un autre compte, le nouveau compte ne la reprend pas.
 
 Un compte professionnel (administrateur, personnel hospitalier) n'est jamais rattaché
-automatiquement (403) : il garde sa connexion par mot de passe.
+automatiquement (403) : il garde sa connexion par mot de passe. Un compte protégé par
+la double authentification non plus (403) : Google ne remplace pas le second facteur.
 
 Tests : `python manage.py test identity` (aucun appel réel aux fournisseurs).

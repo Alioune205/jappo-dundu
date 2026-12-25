@@ -14,6 +14,7 @@ from django.test import TestCase
 from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken
 from rest_framework_simplejwt.tokens import AccessToken
 
+from security.models import AuditEvent
 from security.roles import Role, get_user_roles
 from users import services
 from users.models import UserProfile
@@ -38,6 +39,7 @@ def registration(**overrides):
         'phone_number': "77 123 45 67",
         'region': 'dakar',
         'email': 'awa@example.sn',
+        'accept_terms': True,
     }
     payload.update(overrides)
     return payload
@@ -83,6 +85,15 @@ class RegistrationTests(TestCase):
             '/api/auth/logout/', {'refresh': tokens['refresh']}, format='json'
         )
         self.assertEqual(logout.status_code, 200)
+
+    def test_terms_must_be_accepted(self):
+        without = registration()
+        del without['accept_terms']
+        for payload in (without, registration(accept_terms=False)):
+            response = self.client.post(REGISTER_URL, payload, format='json')
+            self.assertEqual(response.status_code, 400)
+            self.assertIn('accept_terms', response.data)
+        self.assertFalse(User.objects.filter(username='awa').exists())
 
     def test_invalid_token_does_not_block_registration(self):
         self.client.credentials(HTTP_AUTHORIZATION="Bearer invalide")
@@ -243,6 +254,19 @@ class PasswordChangeTests(TestCase):
         )
         self.assertEqual(new_refresh.status_code, 200)
 
+    def test_change_closes_open_websockets(self):
+        with mock.patch('realtime.broadcast.close_user_sessions') as close:
+            self.assertEqual(self.change().status_code, 200)
+        close.assert_called_once_with(self.user.pk)
+
+    def test_guessing_the_current_password_is_limited(self):
+        statuses = [self.change(current=f'essai{n}').status_code for n in range(11)]
+        self.assertEqual(statuses, [400] * 10 + [429])
+        # Même compteur pour le changement de téléphone, qui demande aussi ce mot de passe.
+        guess = {'email': 'autre@example.sn', 'current_password': 'essai'}
+        self.assertEqual(self.client.patch(ME_URL, guess, format='json').status_code, 429)
+        self.assertEqual(self.client.patch(ME_URL, {'first_name': 'Ibra'}, format='json').status_code, 200)
+
     def test_wrong_current_password(self):
         response = self.change(current='mauvais')
         self.assertEqual(response.status_code, 400)
@@ -280,18 +304,21 @@ class RoleServiceTests(TestCase):
         call_command('setup_roles', stdout=StringIO())
         self.assertEqual(get_user_roles(user), {Role.DONOR})
 
-    def test_roles_of_matches_security_rules(self):
-        facility = make_facility()
-        users = [
-            make_user('a', Role.ADMIN),
-            make_user('b', Role.HOSPITAL_STAFF, facility=facility),
-            make_user('c', Role.BED_MANAGER, facility=facility),
-            make_user('d', Role.DONOR),
-            make_user('e'),
-        ]
-        for user in User.objects.filter(pk__in=[u.pk for u in users]).prefetch_related('groups'):
-            with self.subTest(user=user.username), self.assertNumQueries(1):
-                self.assertEqual(services.roles_of(user), get_user_roles(user))
+    def test_roles_are_read_once_then_follow_every_change(self):
+        user = User.objects.get(pk=make_user('awa', Role.DONOR).pk)
+        with self.assertNumQueries(1):
+            for _ in range(3):
+                self.assertEqual(get_user_roles(user), {Role.DONOR})
+        services.add_role(user, Role.BLOOD_MANAGER)
+        self.assertEqual(get_user_roles(user), {Role.DONOR, Role.BLOOD_MANAGER})
+        services.set_role(user, Role.BED_MANAGER)
+        self.assertEqual(get_user_roles(user), {Role.BED_MANAGER})
+
+    def test_prefetched_groups_cost_no_query(self):
+        make_user('awa', Role.DONOR)
+        user = User.objects.prefetch_related('groups').get(username='awa')
+        with self.assertNumQueries(0):
+            self.assertEqual(get_user_roles(user), {Role.DONOR})
 
 
 class UserAdminTests(TestCase):
@@ -370,6 +397,9 @@ class UserAdminTests(TestCase):
             self.client.get(USERS_URL, {'facility': self.facility.pk}).data['count'], 1
         )
         self.assertEqual(self.client.get(USERS_URL, {'search': '770000020'}).data['count'], 1)
+        staff = self.client.get(USERS_URL, {'role': 'staff'}).data['results']
+        self.assertTrue(staff)
+        self.assertNotIn('donor', {row['role'] for row in staff})
         self.assertEqual(self.client.get(USERS_URL, {'role': 'x'}).status_code, 400)
 
     def test_change_role_clears_facility(self):
@@ -404,7 +434,50 @@ class UserAdminTests(TestCase):
     def test_superuser_role_is_immutable(self):
         root = User.objects.create_superuser('root', 'root@example.sn', PASSWORD)
         response = self.client.patch(f'{USERS_URL}{root.pk}/', {'role': 'donor'}, format='json')
+        self.assertEqual(response.status_code, 403)
+        other = User.objects.create_superuser('root2', 'root2@example.sn', PASSWORD)
+        response = api_client(other).patch(f'{USERS_URL}{root.pk}/', {'role': 'donor'}, format='json')
         self.assertEqual(response.status_code, 400)
+
+    def test_plain_admin_cannot_touch_a_superuser(self):
+        root = User.objects.create_superuser('root', 'root@example.sn', PASSWORD)
+        for change in ({'password': 'Dund0u-Secure!'}, {'email': 'pirate@example.sn'}, {'is_active': False}):
+            with self.subTest(change=change):
+                response = self.client.patch(f'{USERS_URL}{root.pk}/', change, format='json')
+                self.assertEqual(response.status_code, 403)
+        root.refresh_from_db()
+        self.assertTrue(root.check_password(PASSWORD))
+        self.assertEqual(root.email, 'root@example.sn')
+        response = api_client(root).patch(f'{USERS_URL}{root.pk}/', {'first_name': 'Racine'}, format='json')
+        self.assertEqual(response.status_code, 200)
+
+    def test_account_changes_are_audited(self):
+        def last():
+            event = AuditEvent.objects.latest('pk')
+            return event.action, event.user, event.target_id
+
+        created = self.create()
+        pk = str(created.data['id'])
+        self.assertEqual(last(), ('user.created', self.admin, pk))
+        self.assertEqual(AuditEvent.objects.latest('pk').detail, {'role': 'hospital_staff'})
+        url = f'{USERS_URL}{pk}/'
+        for change, action in (
+            ({'role': 'bed_manager'}, 'user.role_changed'),
+            ({'password': 'Autre-Passe-2026'}, 'user.password_reset'),
+            ({'is_active': False}, 'user.deactivated'),
+            ({'is_active': True}, 'user.reactivated'),
+        ):
+            with self.subTest(action=action):
+                self.assertEqual(self.client.patch(url, change, format='json').status_code, 200)
+                self.assertEqual(last(), (action, self.admin, pk))
+        count = AuditEvent.objects.count()
+        self.client.patch(url, {'first_name': 'Ali'}, format='json')
+        self.assertEqual(AuditEvent.objects.count(), count)
+
+    def test_password_reset_closes_websockets(self):
+        with mock.patch('realtime.broadcast.close_user_sessions') as close:
+            self.client.patch(f'{USERS_URL}{self.donor.pk}/', {'password': 'Autre-Passe-2026'}, format='json')
+        close.assert_called_once_with(self.donor.pk)
 
     def test_no_delete(self):
         self.assertEqual(self.client.delete(f'{USERS_URL}{self.donor.pk}/').status_code, 405)

@@ -70,7 +70,7 @@ class AlertWaveTests(SangFixturesMixin, TestCase):
         self.assertEqual(far.search_radius_km, 8)
 
     def test_weekly_cap_except_critical(self):
-        for i in range(2):
+        for _ in range(2):
             self.wave(make_request(self.hospital, urgency='normal'))
             self.wave(make_request(self.hospital, urgency='normal'))
         # donneur0 et donneur1 ont chacun reçu 2 alertes cette semaine.

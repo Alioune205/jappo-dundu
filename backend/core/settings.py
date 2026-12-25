@@ -297,6 +297,10 @@ REST_FRAMEWORK = {
         'user_burst': config('THROTTLE_USER_BURST_RATE', default='30/second'),
         'user_sustained': config('THROTTLE_USER_SUSTAINED_RATE', default='10000/hour'),
         'login': config('THROTTLE_LOGIN_RATE', default='10/minute'),
+        # Renouvellement du jeton : par adresse IP, à part des requêtes anonymes.
+        'refresh': config('THROTTLE_REFRESH_RATE', default='600/hour'),
+        # Mot de passe actuel et code à 6 chiffres d'un compte connecté : essais limités.
+        'credential_check': config('THROTTLE_CREDENTIAL_CHECK_RATE', default='10/minute'),
         'ml_predict': config('THROTTLE_ML_PREDICT_RATE', default='30/hour'),
         # Recherche d'un donneur (carte ou téléphone) par un centre de don.
         'donor_lookup': config('THROTTLE_DONOR_LOOKUP_RATE', default='120/hour'),

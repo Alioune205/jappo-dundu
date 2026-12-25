@@ -15,7 +15,9 @@ Usage :
 
 Les identifiants peuvent aussi être fournis par les variables
 SMOKE_BASE_URL, SMOKE_USERNAME et SMOKE_PASSWORD. Le compte doit être
-administrateur (is_staff).
+administrateur (is_staff). Il ne lance pas de calcul : pour vérifier aussi la mise
+à jour des prévisions, ajouter le compte du CNTS (--blood-username et
+--blood-password, ou SMOKE_BLOOD_USERNAME et SMOKE_BLOOD_PASSWORD).
 
 Auteur : El Hadji Massogui Diop
 """
@@ -49,6 +51,8 @@ class Context:
     password: str
     cors_origin: str | None
     check_frontend: bool
+    blood_username: str | None = None
+    blood_password: str | None = None
     state: dict = field(default_factory=dict)
 
     @property
@@ -91,9 +95,9 @@ def expect_status(response, expected, what):
     )
 
 
-def login(ctx):
+def login(ctx, username=None, password=None):
     response = http(ctx, 'POST', '/api/auth/token/', payload={
-        'username': ctx.username, 'password': ctx.password,
+        'username': username or ctx.username, 'password': password or ctx.password,
     })
     expect_status(response, 200, "connexion")
     return response.body
@@ -155,19 +159,12 @@ def s06_system_status(ctx):
     )
 
 
-def s07_ml_model(ctx):
-    response = http(ctx, 'GET', '/api/ml/model-info/', token=ctx.state['access'])
-    expect(
-        response.status == 200,
-        "aucun modèle actif : exécuter 'python manage.py train_model' sur le serveur",
-    )
-    model = response.body['model']
-    metrics = model['metrics']
-    return (
-        f"v{model['version']} — MAE {metrics.get('mae')} "
-        f"(baseline {metrics.get('baseline_mae')}), "
-        f"rappel pénuries {metrics.get('critical_recall')}"
-    )
+def s07_forecast(ctx):
+    response = http(ctx, 'GET', '/api/ml/predictions/outlook/', token=ctx.state['access'])
+    expect(response.status == 200, f"HTTP {response.status}")
+    banks = response.body['banks']
+    expect(banks, "aucune prévision : exécuter 'python manage.py predict_shortages' sur le serveur")
+    return f"{len(banks)} banque(s), mise à jour {response.body['updated_at']}"
 
 
 def s08_ws_rejects_anonymous(ctx):
@@ -193,8 +190,14 @@ def s09_s10_realtime_prediction(ctx):
         ws.send(json.dumps({'type': 'ping'}))
         expect(json.loads(ws.recv(timeout=10)) == {'type': 'pong'}, "pas de pong")
 
-        response = http(ctx, 'POST', '/api/ml/predict/', token=ctx.state['access'],
-                        payload={'days_ahead': 7})
+        # L'administrateur général consulte les prévisions, il ne les calcule pas.
+        refused = http(ctx, 'POST', '/api/ml/predict/', token=ctx.state['access'], payload={})
+        expect_status(refused, 403, "calcul demandé par l'administrateur général")
+        if not ctx.blood_username:
+            return "ping et pong, calcul refusé à l'administrateur (compte du CNTS non fourni : mise à jour non testée)"
+
+        blood_token = login(ctx, ctx.blood_username, ctx.blood_password)['access']
+        response = http(ctx, 'POST', '/api/ml/predict/', token=blood_token, payload={'days_ahead': 7})
         # Le calcul tourne en arrière-plan : réponse immédiate 202 + identifiant de tâche.
         expect_status(response, 202, "prédiction à la demande")
         job_id = response.body['job_id']
@@ -204,7 +207,7 @@ def s09_s10_realtime_prediction(ctx):
             message = json.loads(ws.recv(timeout=max(0.1, deadline - time.monotonic())))
             if message['type'] == 'prediction_update':
                 data = message['data']
-                job = http(ctx, 'GET', f'/api/ml/predict/{job_id}/', token=ctx.state['access'])
+                job = http(ctx, 'GET', f'/api/ml/predict/{job_id}/', token=blood_token)
                 expect_status(job, 200, "état de la tâche de prédiction")
                 expect(job.body['status'] == 'succeeded', f"tâche : {job.body}")
                 ctx.state['predictions_count'] = job.body['predictions_count']
@@ -223,7 +226,7 @@ def s11_predictions_listing(ctx):
     response = http(ctx, 'GET', '/api/ml/predictions/', token=ctx.state['access'])
     expect_status(response, 200, "liste des prédictions")
     expect(
-        response.body['count'] == ctx.state.get('predictions_count'),
+        response.body['count'] == ctx.state.get('predictions_count', response.body['count']) > 0,
         f"{response.body['count']} prédictions listées, "
         f"{ctx.state.get('predictions_count')} générées",
     )
@@ -287,7 +290,7 @@ SCENARIOS = [
     ('S04', "Connexion refusée (mauvais mot de passe)", s04_bad_credentials, None),
     ('S05', "Connexion administrateur (JWT)", s05_login, None),
     ('S06', "État des dépendances", s06_system_status, 'S05'),
-    ('S07', "Modèle ML actif", s07_ml_model, 'S05'),
+    ('S07', "Prévisions de la semaine", s07_forecast, 'S05'),
     ('S08', "WebSocket anonyme refusé", s08_ws_rejects_anonymous, None),
     ('S09', "WebSocket + prédiction diffusée en temps réel", s09_s10_realtime_prediction, 'S07'),
     ('S11', "Prédictions consultables", s11_predictions_listing, 'S09'),
@@ -303,6 +306,8 @@ def main():
     parser.add_argument('--base-url', default=os.environ.get('SMOKE_BASE_URL', 'http://localhost'))
     parser.add_argument('--username', default=os.environ.get('SMOKE_USERNAME'))
     parser.add_argument('--password', default=os.environ.get('SMOKE_PASSWORD'))
+    parser.add_argument('--blood-username', default=os.environ.get('SMOKE_BLOOD_USERNAME'), help="Compte du CNTS (facultatif).")
+    parser.add_argument('--blood-password', default=os.environ.get('SMOKE_BLOOD_PASSWORD'))
     parser.add_argument('--cors-origin', help="Origine autorisée à vérifier (ex. http://localhost:3000).")
     parser.add_argument('--check-frontend', action='store_true', help="Vérifier le frontend servi.")
     args = parser.parse_args()
@@ -315,6 +320,8 @@ def main():
         password=args.password,
         cors_origin=args.cors_origin,
         check_frontend=args.check_frontend,
+        blood_username=args.blood_username,
+        blood_password=args.blood_password,
     )
     print(f"Scénarios MVP Jappo Dundu — {ctx.base_url}\n")
 

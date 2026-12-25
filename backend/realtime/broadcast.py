@@ -13,7 +13,7 @@ Exemple (module sang, après enregistrement d'une demande urgente) :
     ))
 
 Routage :
-- une alerte part toujours sur le flux national (``alerts_global``) et, si
+- une alerte part toujours sur le flux général (``alerts_global``) et, si
   précisé, sur le flux de sa région et/ou de son hôpital ;
 - une mise à jour de tableau de bord part sur ``dashboard_global`` et, si
   précisé, sur ``dashboard_hospital_<id>``.
@@ -74,7 +74,7 @@ def broadcast_dashboard(kind, data, *, hospital_id=None):
 
 
 def close_user_sessions(user_id):
-    """Ferme les WebSockets ouverts d'un compte (rôle, établissement ou activation modifiés)."""
+    """Ferme les WebSockets ouverts d'un compte (droits, activation ou mot de passe modifiés)."""
     channel_layer = get_channel_layer()
     if channel_layer is None:
         return False

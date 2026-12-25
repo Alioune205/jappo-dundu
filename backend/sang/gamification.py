@@ -85,13 +85,16 @@ LEVELS = [
     {'level': 1, 'title': 'Citoyen Solidaire', 'min_points': 0, 'max_points': 99},
     {'level': 2, 'title': 'Donneur Engagé', 'min_points': 100, 'max_points': 299},
     {'level': 3, 'title': 'Gardien de Vie', 'min_points': 300, 'max_points': 599},
-    {'level': 4, 'title': 'Héros National', 'min_points': 600, 'max_points': 999},
+    {'level': 4, 'title': 'Héros de Dakar', 'min_points': 600, 'max_points': 999},
     {'level': 5, 'title': 'Légende Jappo Dundu', 'min_points': 1000, 'max_points': None},
 ]
 
 
 def ensure_default_badges():
-    """Garantit l'existence des badges officiels en base de données."""
+    """Crée ou met à jour les badges officiels (à l'enregistrement d'un don).
+
+    La migration sang.0015 les installe : les lire n'écrit rien.
+    """
     badges = []
     for spec in DEFAULT_BADGES:
         b, _ = Badge.objects.update_or_create(
@@ -111,7 +114,7 @@ def ensure_default_badges():
 
 def get_level_info(points):
     """Calcule le niveau et la progression vers le niveau suivant."""
-    for i, lvl in enumerate(LEVELS):
+    for lvl in LEVELS:
         if lvl['max_points'] is None or points <= lvl['max_points']:
             is_max = lvl['max_points'] is None
             if is_max:
@@ -139,7 +142,7 @@ def get_level_info(points):
 
 def calculate_donor_points(donor):
     """Calcule le capital de points d'un donneur."""
-    donations = donor.donations.all()
+    donations = list(donor.donations.select_related('blood_request'))
     # 100 points par don standard + 50 points bonus si don pour urgence critique
     points_donations = 0
     for d in donations:
@@ -155,7 +158,7 @@ def calculate_donor_points(donor):
         'total_points': points_donations + points_badges,
         'donation_points': points_donations,
         'badge_points': points_badges,
-        'donations_count': donations.count(),
+        'donations_count': len(donations),
     }
 
 
@@ -210,8 +213,7 @@ def evaluate_and_award_badges(donor):
 
 
 def get_donor_gamification_profile(donor):
-    """Génère le profil de gamification complet d'un donneur."""
-    ensure_default_badges()
+    """Génère le profil de gamification complet d'un donneur (lecture seule)."""
     points_info = calculate_donor_points(donor)
     level_info = get_level_info(points_info['total_points'])
 

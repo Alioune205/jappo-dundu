@@ -18,6 +18,8 @@ Les tournures viennent des textes de l'équipe
 import re
 import unicodedata
 
+from .politesses import plain
+
 # clé : (wolof, français). {h} : « hôpital Fann » ; {n} : un nombre ; {g} : groupe(s) ; {s} : service.
 PHRASES = {
     # Lits
@@ -123,11 +125,6 @@ BED_QUESTIONS = ('Ban hôpital moo gëna fees ?', 'Ban hôpital moo ëpp lit yu 
 BLOOD_QUESTIONS = ('Ndax am na ku soxla deret ?', 'Ban groupe moo manke ?', 'Ñaata poche ñoo des ?')
 
 
-def _plain(text):
-    text = ''.join(c for c in unicodedata.normalize('NFD', text.lower()) if not unicodedata.combining(c))
-    return ' '.join(re.sub(r'[^\w]+', ' ', text).split())
-
-
 def _capital(text):
     return text[:1].upper() + text[1:]
 
@@ -217,11 +214,11 @@ class _Composer:
         self.sees_beds = 'lits' in snapshot['totaux']
         self.sees_blood = 'demandes_de_sang_ouvertes' in snapshot['totaux']
         asked = [a for a in _strings(demand.get('etablissements'))]
-        self.everywhere = any(_plain(a) == ALL for a in asked)
+        self.everywhere = any(plain(a) == ALL for a in asked)
         self.cited, self.unknown = [], False
         for name in asked:
             entry = self._entry(name)
-            if entry is None and _plain(name) != ALL:
+            if entry is None and plain(name) != ALL:
                 self.unknown = True
             elif entry is not None and entry not in self.cited:
                 self.cited.append(entry)
@@ -234,16 +231,16 @@ class _Composer:
         self.product = self._product(demand.get('produit'))
 
     def _entry(self, name):
-        wanted = _plain(name)
+        wanted = plain(name)
         for entry in self.entries:
-            if wanted and (wanted == _plain(entry['nom']) or _names(entry['nom'])[0] == _names(name)[0]):
+            if wanted and (wanted == plain(entry['nom']) or _names(entry['nom'])[0] == _names(name)[0]):
                 return entry
         return None
 
     def _service(self, name):
-        wanted = _plain(name)
+        wanted = plain(name)
         for service in self.snapshot['totaux'].get('lits_par_service', {}):
-            if wanted and (wanted in _plain(service) or _plain(service).startswith(wanted[:6])):
+            if wanted and (wanted in plain(service) or plain(service).startswith(wanted[:6])):
                 return service
         return None
 
@@ -251,7 +248,7 @@ class _Composer:
         """Produit demandé, sinon les globules rouges ; None s'il n'est suivi nulle part."""
         products = list(self.snapshot['totaux'].get('stock_de_sang_par_produit', {}))
         if isinstance(name, str) and name.strip():
-            return next((p for p in products if _plain(name)[:6] in _plain(p)), None)
+            return next((p for p in products if plain(name)[:6] in plain(p)), None)
         return next((p for p in products if 'rouges' in p), products[0] if products else None)
 
     def _scope(self):
@@ -488,7 +485,7 @@ class _Composer:
             if several:
                 texts = self.said.phrase('besoin_ligne', **words)
                 if urgency:
-                    texts = [' '.join(pair) for pair in zip(texts, PHRASES[URGENCIES[urgency]])]
+                    texts = [' '.join(pair) for pair in zip(texts, PHRASES[URGENCIES[urgency]], strict=True)]
                 self.said.item(*texts)
             else:
                 self.said.add('besoin', **words)
@@ -575,20 +572,20 @@ WOLOF_WORDS = re.compile(
 
 def named_product(question):
     """Produit sanguin que la question nomme. (Laissé au modèle, « sang total » apparaissait sans avoir été dit.)"""
-    found = re.search(r'\b(plaquette|plasma|sang total|globules)', _plain(question))
+    found = re.search(r'\b(plaquette|plasma|sang total|globules)', plain(question))
     return found[1] if found else None
 
 
 def is_wolof(question):
     """Question sûrement en wolof ; « … ci français » demande du français : au modèle d'en juger."""
-    text = _plain(question)
+    text = plain(question)
     return bool(WOLOF_WORDS.search(text)) and not re.search(r'\bfrancais\b', text)
 
 
 def ready_demand(question):
     """Demande d'une question proposée (bouton touché, ou dite mot pour mot) ; None sinon."""
-    asked = _plain(question)
-    return next((demand for text, demand in QUESTIONS.items() if _plain(text) == asked), None)
+    asked = plain(question)
+    return next((demand for text, demand in QUESTIONS.items() if plain(text) == asked), None)
 
 
 # --- Question claire, comprise sans l'IA : réponse immédiate, même quand Gemini est lent ou épuisé ---
@@ -636,7 +633,7 @@ def clear_demand(question, follows=False):
     """
     text = ''.join(c for c in unicodedata.normalize('NFD', question.lower()) if not unicodedata.combining(c))
     groups = [f"{m[1].upper()}{'+' if m[2][0] in '+p' else '-'}" for m in GROUP_WORDS.finditer(text)]
-    text = _plain(GROUP_WORDS.sub(' ', text))
+    text = plain(GROUP_WORDS.sub(' ', text))
     if not is_wolof(text):
         return None
     found = {}

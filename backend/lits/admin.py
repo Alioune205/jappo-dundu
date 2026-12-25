@@ -6,11 +6,13 @@ Auteur : Ibrahima Khalilou Diallo
 
 from django.contrib import admin
 
+from core.admin import ReadOnlyAdmin
+
 from .models import BedCapacity, BedReservation
 
 
 @admin.register(BedCapacity)
-class BedCapacityAdmin(admin.ModelAdmin):
+class BedCapacityAdmin(ReadOnlyAdmin):
     list_display = [
         'facility',
         'category',
@@ -22,7 +24,6 @@ class BedCapacityAdmin(admin.ModelAdmin):
     ]
     list_filter = ['category', 'facility__region']
     search_fields = ['facility__name']
-    autocomplete_fields = ['facility', 'updated_by']
     readonly_fields = ['reserved_beds', 'updated_at']
     list_select_related = ['facility']
     list_per_page = 50
@@ -33,16 +34,8 @@ class BedCapacityAdmin(admin.ModelAdmin):
 
 
 @admin.register(BedReservation)
-class BedReservationAdmin(admin.ModelAdmin):
-    """Consultation seule : les réservations passent par l'API (compteurs tenus à jour)."""
-
+class BedReservationAdmin(ReadOnlyAdmin):
     list_display = ['capacity', 'status', 'reference', 'expires_at', 'created_by', 'created_at']
     list_filter = ['status', 'capacity__category', 'capacity__facility__region']
     search_fields = ['capacity__facility__name', 'reference']
     list_select_related = ['capacity__facility', 'created_by']
-
-    def has_add_permission(self, request):
-        return False
-
-    def has_change_permission(self, request, obj=None):
-        return False

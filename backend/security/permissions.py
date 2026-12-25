@@ -28,6 +28,15 @@ from rest_framework.permissions import SAFE_METHODS, BasePermission
 from .roles import DOMAIN_VIEW_ROLES, SUPERVISION_MESSAGE, Domain, Role, is_supervisor, user_has_role
 
 
+def hides_personal_data(context):
+    """Réponse destinée à l'administrateur général : ni nom, ni téléphone, ni précision patient.
+
+    ``context`` : contexte d'un sérialiseur (minimisation des données personnelles).
+    """
+    request = context.get('request')
+    return request is not None and is_supervisor(request.user)
+
+
 def supervision_blocks(request):
     """Opération métier (écriture) tentée par l'administrateur général ?"""
     return request.method not in SAFE_METHODS and is_supervisor(request.user)

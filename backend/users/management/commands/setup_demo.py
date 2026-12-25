@@ -5,9 +5,10 @@ Installation complète de la démonstration, en une commande.
     python manage.py setup_demo --skip-ml  # sans régénérer l'historique ni réentraîner
 
 Étapes : migrations, rôles, données de référence (users/demo.py), donneurs,
-historique simulé et modèle ML, stock réel aligné sur l'historique,
-collectes à venir, prévisions. Idempotent : relancer remet la démonstration
-d'aplomb (dates des collectes, stock, prévisions du jour).
+historique simulé et modèle ML, stock réel aligné sur l'historique, activité
+des 90 derniers jours (users/demo_activity.py), collectes, prévisions.
+Idempotent : relancer remet la démonstration d'aplomb (dates de l'activité et
+des collectes, stock, prévisions du jour) sans toucher aux saisies réelles.
 
 Pour repartir d'une base vide en SQLite : supprimer le fichier de la base
 (DB_NAME, par défaut backend/jappo_db) puis relancer cette commande.
@@ -19,10 +20,11 @@ from django.core.management.base import BaseCommand, CommandError
 
 from ml.models import BloodStockRecord, MLModelMetadata
 from users.demo import DEMO_ACCOUNTS, seed_blood_drives, seed_operational_stock, seed_reference_data
+from users.demo_activity import seed_activity
 
 
 class Command(BaseCommand):
-    help = "Installe la démonstration complète : comptes, donneurs, historique et modèle ML, stock, collectes."
+    help = "Installe la démonstration complète : comptes, donneurs, historique et modèle ML, stock, activité."
 
     def add_arguments(self, parser):
         parser.add_argument(
@@ -43,8 +45,8 @@ class Command(BaseCommand):
     def handle(self, *args, skip_ml, donors, allow_production, **options):
         if not settings.DEBUG and not allow_production:
             raise CommandError(
-                "Refusé : DEBUG=False. La démonstration crée un superutilisateur « admin » au mot de passe "
-                "public. Instance de démonstration uniquement : relancez avec --allow-production."
+                "Refusé : DEBUG=False. La démonstration crée des comptes au mot de passe public, dont "
+                "l'administrateur général « admin ». Instance de démonstration uniquement : relancez avec --allow-production."
             )
         quiet = {'stdout': self.stdout, 'verbosity': 0}
 
@@ -74,7 +76,10 @@ class Command(BaseCommand):
         self.step("Stock réel des banques de sang")
         seed_operational_stock(log=self.stdout.write)
 
-        self.step("Collectes à venir")
+        self.step("Activité des 90 derniers jours")
+        seed_activity(log=self.stdout.write)
+
+        self.step("Collectes")
         seed_blood_drives(log=self.stdout.write)
 
         if MLModelMetadata.objects.filter(is_active=True).exists():
@@ -85,4 +90,4 @@ class Command(BaseCommand):
 
         self.step("Démonstration prête — mot de passe commun : Password123!")
         for username, role in DEMO_ACCOUNTS:
-            self.stdout.write(f"   {username:<18} {role}")
+            self.stdout.write(f"   {username:<20} {role}")

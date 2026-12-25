@@ -43,7 +43,7 @@ def log_sync(facility, sync_type, status, items_count, details=None, error_messa
             ip_address=ip_address,
             duration_ms=round(duration_ms, 2),
         )
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001 — le journal ne bloque pas la synchronisation
         logger.error("Échec d'enregistrement du log SIH : %s", exc)
 
 

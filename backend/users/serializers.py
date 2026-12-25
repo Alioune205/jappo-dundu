@@ -15,10 +15,12 @@ from django.contrib.auth.validators import UnicodeUsernameValidator
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import IntegrityError, transaction
 from rest_framework import serializers
+from rest_framework.exceptions import PermissionDenied
 
 from geo.serializers import distance_km
 from ml.constants import REGIONS
-from security.roles import FACILITY_ROLES, Role, primary_role
+from security import audit
+from security.roles import FACILITY_ROLES, Role, get_user_roles, primary_role
 
 from . import services
 from .models import CAPABILITIES, FacilityApplication, HealthFacility, UserProfile
@@ -73,7 +75,7 @@ class RoleField(serializers.ChoiceField):
         super().__init__(choices=ROLE_CHOICES, **kwargs)
 
     def get_attribute(self, instance):
-        return primary_role(services.roles_of(instance))
+        return primary_role(get_user_roles(instance))
 
     def to_internal_value(self, data):
         return Role(super().to_internal_value(data))
@@ -139,7 +141,7 @@ class NearbyFacilitySerializer(HealthFacilitySummarySerializer):
     distance_km = serializers.SerializerMethodField()
 
     class Meta(HealthFacilitySummarySerializer.Meta):
-        fields = [*HealthFacilitySummarySerializer.Meta.fields, 'distance_km']
+        fields = [*HealthFacilitySummarySerializer.Meta.fields, 'address', 'distance_km']
         read_only_fields = fields
 
     def get_distance_km(self, obj) -> float | None:
@@ -218,6 +220,8 @@ class AccountSerializer(serializers.ModelSerializer):
     current_password = serializers.CharField(
         write_only=True, required=False, trim_whitespace=False, style={'input_type': 'password'}
     )
+    # Compte créé par Google ou Apple : les conditions sont acceptées en complétant le profil.
+    accept_terms = serializers.BooleanField(write_only=True, required=False)
 
     class Meta:
         model = User
@@ -237,6 +241,7 @@ class AccountSerializer(serializers.ModelSerializer):
             'date_joined',
             'last_login',
             'current_password',
+            'accept_terms',
         ]
         read_only_fields = ['id', 'username', 'date_joined', 'last_login']
 
@@ -250,7 +255,7 @@ class AccountSerializer(serializers.ModelSerializer):
         return obj.get_full_name() or obj.get_username()
 
     def get_roles(self, obj) -> list[str]:
-        return sorted(services.roles_of(obj))
+        return sorted(get_user_roles(obj))
 
     def validate_email(self, value):
         duplicates = User.objects.filter(email__iexact=value)
@@ -306,6 +311,7 @@ class AccountSerializer(serializers.ModelSerializer):
         return False
 
     def update(self, instance, validated_data):
+        accepts_terms = validated_data.pop('accept_terms', False)
         profile_data = validated_data.pop('profile', {})
         new_email = validated_data.get('email')
         if new_email is not None and new_email.lower() != (instance.email or '').lower():
@@ -320,6 +326,8 @@ class AccountSerializer(serializers.ModelSerializer):
                 for attr, value in profile_data.items():
                     setattr(profile, attr, value)
                 profile.save()
+                if accepts_terms and profile.terms_accepted_at is None:
+                    services.record_terms_acceptance(instance)
         except IntegrityError as exc:
             # Course entre deux requêtes : la contrainte d'unicité a tranché.
             raise serializers.ValidationError({'phone_number': [DUPLICATE_PHONE]}) from exc
@@ -338,6 +346,8 @@ class UserAdminSerializer(AccountSerializer):
     role = RoleField(required=False)
     # L'administrateur modifie le compte d'un tiers : pas de mot de passe actuel.
     current_password = None
+    # Le consentement ne se donne pas à la place d'un autre.
+    accept_terms = None
     facility_id = serializers.PrimaryKeyRelatedField(
         source='profile.facility',
         queryset=HealthFacility.objects.all(),
@@ -348,7 +358,7 @@ class UserAdminSerializer(AccountSerializer):
 
     class Meta(AccountSerializer.Meta):
         fields = [
-            *(f for f in AccountSerializer.Meta.fields if f != 'current_password'),
+            *(f for f in AccountSerializer.Meta.fields if f not in ('current_password', 'accept_terms')),
             'password',
             'facility_id',
             'is_active',
@@ -379,7 +389,7 @@ class UserAdminSerializer(AccountSerializer):
             role = attrs['role']
             facility = profile_data.get('facility')
         else:
-            role = attrs.get('role') or primary_role(services.roles_of(instance))
+            role = attrs.get('role') or primary_role(get_user_roles(instance))
             facility = profile_data.get('facility', services.get_profile(instance).facility)
 
         if role not in FACILITY_ROLES:
@@ -416,6 +426,8 @@ class UserAdminSerializer(AccountSerializer):
 
     def _check_admin_safeguards(self, instance, attrs, role):
         request = self.context.get('request')
+        if instance.is_superuser and not (request is not None and request.user.is_superuser):
+            raise PermissionDenied("Seul un superutilisateur modifie ce compte.")
         if request is not None and instance.pk == request.user.pk:
             if role != Role.ADMIN:
                 raise serializers.ValidationError(
@@ -449,7 +461,7 @@ class UserAdminSerializer(AccountSerializer):
         profile_data = validated_data.pop('profile', {})
         profile_data['phone_number'] = profile_data.get('phone_number') or None
         try:
-            return services.create_account(
+            user = services.create_account(
                 username=validated_data.pop('username'),
                 password=validated_data.pop('password'),
                 role=validated_data.pop('role'),
@@ -460,12 +472,20 @@ class UserAdminSerializer(AccountSerializer):
             raise serializers.ValidationError(
                 "Nom d'utilisateur ou téléphone déjà utilisé."
             ) from exc
+        self._audit('user.created', user, role=primary_role(get_user_roles(user)))
+        return user
+
+    def _audit(self, action, user, **detail):
+        facility = services.get_profile(user).facility
+        audit.record(self.context.get('request'), action, user, facility=facility, **detail)
 
     def update(self, instance, validated_data):
         role = validated_data.pop('role', None)
         password = validated_data.pop('password', None)
+        was_active = instance.is_active
+        old_role = primary_role(get_user_roles(instance))
         old_facility_id = services.get_profile(instance).facility_id
-        role_changed = role is not None and role != primary_role(services.roles_of(instance))
+        role_changed = role is not None and role != old_role
         with transaction.atomic():
             if password:
                 instance.set_password(password)
@@ -477,12 +497,12 @@ class UserAdminSerializer(AccountSerializer):
         # le périmètre du moment : un changement de droits ferme les sessions.
         if password or not instance.is_active or role_changed or facility_changed:
             services.revoke_refresh_tokens(instance)
-        if not instance.is_active or role_changed or facility_changed:
-            from realtime.broadcast import close_user_sessions
-
-            close_user_sessions(instance.pk)
-        # Les groupes préchargés sont périmés après un changement de rôle.
-        getattr(instance, '_prefetched_objects_cache', {}).pop('groups', None)
+        if role_changed or facility_changed:
+            self._audit('user.role_changed', instance, old_role=old_role, role=role or old_role)
+        if password:
+            self._audit('user.password_reset', instance)
+        if was_active != instance.is_active:
+            self._audit('user.reactivated' if instance.is_active else 'user.deactivated', instance)
         return instance
 
 
@@ -499,10 +519,8 @@ class RegisterSerializer(serializers.Serializer):
     phone_number = PhoneNumberField()
     region = serializers.ChoiceField(choices=REGIONS)
     accept_terms = serializers.BooleanField(
-        required=False,
-        default=False,
         write_only=True,
-        help_text="Conditions d'utilisation et politique de confidentialité acceptées (horodaté).",
+        help_text="Conditions d'utilisation et politique de confidentialité acceptées (obligatoire, horodaté).",
     )
     # Profil donneur saisi pendant l'inscription (groupe, sexe, naissance, poids) :
     # créé avec le compte, il n'est plus redemandé à l'ouverture de l'application.
@@ -511,6 +529,11 @@ class RegisterSerializer(serializers.Serializer):
         write_only=True,
         help_text="Champs de PUT /api/sang/donors/me/ (facultatif).",
     )
+
+    def validate_accept_terms(self, value):
+        if not value:
+            raise serializers.ValidationError("Acceptez les conditions pour créer votre compte.")
+        return value
 
     def validate_donor(self, value):
         from sang.serializers import DonorSerializer
@@ -551,19 +574,18 @@ class RegisterSerializer(serializers.Serializer):
     def create(self, validated_data):
         from sang.serializers import DonorSerializer
 
-        accepted = validated_data.pop('accept_terms', False)
+        validated_data.pop('accept_terms')
         donor = validated_data.pop('donor', None)
         try:
             with transaction.atomic():
                 user = services.register_citizen(**validated_data)
+                services.record_terms_acceptance(user)
                 if donor is not None:
                     DonorSerializer().create({**donor, 'user': user})
         except IntegrityError as exc:
             raise serializers.ValidationError(
                 "Nom d'utilisateur ou téléphone déjà utilisé."
             ) from exc
-        if accepted:
-            services.record_terms_acceptance(user)
         return user
 
 

@@ -6,11 +6,13 @@ Auteur : Ibrahima Khalilou Diallo
 
 from django.contrib import admin
 
+from core.admin import ReadOnlyAdmin, ReadOnlyMixin
+
 from .models import BloodRequest, Donation, Donor, DonorResponse
 
 
 @admin.register(Donor)
-class DonorAdmin(admin.ModelAdmin):
+class DonorAdmin(ReadOnlyAdmin):
     list_display = [
         'user',
         'blood_group',
@@ -27,21 +29,18 @@ class DonorAdmin(admin.ModelAdmin):
         'user__last_name',
         'user__profile__phone_number',
     ]
-    autocomplete_fields = ['user']
     readonly_fields = ['location_updated_at', 'created_at', 'updated_at']
     list_select_related = ['user']
     list_per_page = 50
 
 
-class DonorResponseInline(admin.TabularInline):
+class DonorResponseInline(ReadOnlyMixin, admin.TabularInline):
     model = DonorResponse
-    extra = 0
-    autocomplete_fields = ['donor']
     readonly_fields = ['created_at', 'updated_at']
 
 
 @admin.register(BloodRequest)
-class BloodRequestAdmin(admin.ModelAdmin):
+class BloodRequestAdmin(ReadOnlyAdmin):
     list_display = [
         'id',
         'facility',
@@ -54,7 +53,6 @@ class BloodRequestAdmin(admin.ModelAdmin):
     ]
     list_filter = ['status', 'urgency', 'blood_group', 'facility__region']
     search_fields = ['facility__name', 'notes']
-    autocomplete_fields = ['facility', 'created_by']
     readonly_fields = ['created_at', 'updated_at', 'closed_at']
     list_select_related = ['facility']
     date_hierarchy = 'created_at'
@@ -63,20 +61,18 @@ class BloodRequestAdmin(admin.ModelAdmin):
 
 
 @admin.register(DonorResponse)
-class DonorResponseAdmin(admin.ModelAdmin):
+class DonorResponseAdmin(ReadOnlyAdmin):
     list_display = ['blood_request', 'donor', 'status', 'created_at']
     list_filter = ['status']
     search_fields = ['donor__user__username', 'blood_request__facility__name']
-    autocomplete_fields = ['blood_request', 'donor']
     list_select_related = ['blood_request__facility', 'donor__user']
 
 
 @admin.register(Donation)
-class DonationAdmin(admin.ModelAdmin):
+class DonationAdmin(ReadOnlyAdmin):
     list_display = ['donor', 'facility', 'donated_on', 'blood_request', 'recorded_by']
     list_filter = ['facility__region']
     search_fields = ['donor__user__username', 'donor__user__last_name', 'facility__name']
-    autocomplete_fields = ['donor', 'facility', 'blood_request', 'response', 'recorded_by']
     date_hierarchy = 'donated_on'
     list_select_related = ['donor__user', 'facility', 'recorded_by']
     list_per_page = 50

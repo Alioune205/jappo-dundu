@@ -41,14 +41,13 @@ class HospitalApiKeyCreateSerializer(serializers.ModelSerializer):
     est lisible, seule son empreinte est conservée.
     """
 
-    facility_id = serializers.IntegerField(required=False, write_only=True)
     allow_beds = serializers.BooleanField(required=False, default=None, allow_null=True)
     allow_blood = serializers.BooleanField(required=False, default=None, allow_null=True)
     key = serializers.CharField(read_only=True)
 
     class Meta:
         model = HospitalApiKey
-        fields = ['id', 'name', 'facility_id', 'allow_beds', 'allow_blood', 'key', 'key_prefix']
+        fields = ['id', 'name', 'allow_beds', 'allow_blood', 'key', 'key_prefix']
         read_only_fields = ['id', 'key', 'key_prefix']
 
 

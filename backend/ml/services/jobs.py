@@ -161,11 +161,15 @@ def _run_in_thread(job_id):
 
 
 def _run(job):
+    from .inventory import snapshot_inventory
     from .predictor import BloodShortagePredictor
 
     filters = job['filters']
     _update(job, status=RUNNING, started_at=timezone.now().isoformat())
     try:
+        # Relevé du jour tiré du stock réel, comme le calcul planifié : sans lui, les
+        # prévisions partiraient du dernier mouvement de stock, parfois vieux de plusieurs jours.
+        snapshot_inventory()
         run = BloodShortagePredictor().predict_and_save(**filters)
     except Exception as exc:  # noqa: BLE001 — l'échec est restitué au client
         logger.exception("Échec de la prédiction %s", job['id'])
