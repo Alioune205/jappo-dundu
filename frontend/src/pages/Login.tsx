@@ -2,7 +2,6 @@ import React, { useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { ArrowUpRight, Check, Eye, EyeOff, TriangleAlert } from 'lucide-react'
 import { useAuth } from '@/context/AuthContext'
-import { Alert } from '@/components/ui/Alert'
 import { DEMO_ACCOUNTS } from '@/lib/demoAccounts'
 import { markEntrance, prefersReducedMotion } from '@/lib/entrance'
 
@@ -119,10 +118,26 @@ export const Login: React.FC = () => {
             Connexion
           </h1>
 
+          {/* Bandeau crème sur le panneau bordeaux : le composant Alert, prévu pour
+              un fond clair, gardait un texte sombre illisible ici. */}
           {errorMsg && (
-            <Alert tone="danger" className="mt-6" onClose={() => setErrorMsg(null)}>
-              {errorMsg}
-            </Alert>
+            <div
+              role="alert"
+              className="mt-6 flex items-start gap-3 rounded-xl bg-[#f6ecdc] py-3.5 pl-4 pr-3 text-sm leading-relaxed text-[#3d0010]"
+            >
+              <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0 text-[#b3001b]" aria-hidden="true" />
+              <p className="min-w-0 flex-1 font-medium">{errorMsg}</p>
+              <button
+                type="button"
+                onClick={() => setErrorMsg(null)}
+                className="-m-1 cursor-pointer rounded-full p-1.5 text-[#3d0010]/70 transition-colors hover:bg-[#3d0010]/10 hover:text-[#3d0010]"
+                aria-label="Fermer le message"
+              >
+                <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" />
+                </svg>
+              </button>
+            </div>
           )}
 
           <form onSubmit={handleSubmit} className="mt-7 space-y-5" noValidate>
