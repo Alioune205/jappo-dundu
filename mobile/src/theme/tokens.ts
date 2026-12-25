@@ -60,12 +60,26 @@ export const palettes: Record<'light' | 'dark', Palette> = {
   },
 }
 
+/**
+ * Papier crème et encre bleu nuit des écrans « éditoriaux » (Accueil, Alertes) ;
+ * en thème sombre, les couleurs de l'application.
+ */
+export function editorial(scheme: 'light' | 'dark', colors: Palette) {
+  return scheme === 'light' ? { paper: '#FBF8F3', ink: '#0F1E3D' } : { paper: colors.canvas, ink: colors.fg }
+}
+
 /** Familles chargées par expo-font (voir src/app/_layout.tsx). */
 export const fonts = {
   regular: 'IBMPlexSans_400Regular',
   medium: 'IBMPlexSans_500Medium',
   semibold: 'IBMPlexSans_600SemiBold',
   mono: 'IBMPlexMono_500Medium',
+  /** Titres de l'accueil (maquette éditoriale) : romain et italique. */
+  serif: 'DMSerifDisplay_400Regular',
+  serifItalic: 'DMSerifDisplay_400Regular_Italic',
+  /** Historique (maquette) : sans-serif géométrique, déjà chargée pour l'onboarding. */
+  geo: 'Lexend_400Regular',
+  geoSemibold: 'Lexend_600SemiBold',
 } as const
 
 /** Échelle typographique (tailles en dp, interlignage explicite pour un rythme vertical régulier). */

@@ -42,9 +42,14 @@ export interface DonationDrive {
   id: string
   title: string
   date: string
+  /** « 22 déc. » : ligne « Prochaine collecte » de l'accueil. */
+  shortDate: string
   time: string
   location: string
   city: string
+  /** Position de la collecte (carte de l'écran Centres), si le centre l'a donnée. */
+  latitude: number | null
+  longitude: number | null
   target: string
   organizer: string
   tag: string
@@ -56,6 +61,8 @@ export interface ApiBloodDrive {
   title: string
   location: string
   city: string
+  latitude: number | null
+  longitude: number | null
   starts_at: string
   ends_at: string
   target_units: number | null
@@ -64,6 +71,7 @@ export interface ApiBloodDrive {
 }
 
 const dayFormat = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Africa/Dakar' })
+const shortDayFormat = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short', timeZone: 'Africa/Dakar' })
 const hourFormat = new Intl.DateTimeFormat('fr-FR', { hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Dakar' })
 
 /** Collecte de l'API mise en forme pour la carte de l'accueil. */
@@ -73,9 +81,12 @@ export function toDonationDrive(drive: ApiBloodDrive): DonationDrive {
     id: String(drive.id),
     title: drive.title,
     date: day.charAt(0).toUpperCase() + day.slice(1),
+    shortDate: shortDayFormat.format(new Date(drive.starts_at)),
     time: `De ${hourFormat.format(new Date(drive.starts_at))} à ${hourFormat.format(new Date(drive.ends_at))}`,
     location: drive.location,
     city: drive.city,
+    latitude: drive.latitude ?? null,
+    longitude: drive.longitude ?? null,
     target: drive.target_units ? `Objectif : ${drive.target_units} poches` : drive.notes,
     organizer: `Organisé par ${drive.organizer.name}`,
     tag: 'Collecte',

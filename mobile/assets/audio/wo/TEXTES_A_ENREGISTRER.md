@@ -149,7 +149,7 @@ dossier. Le micro n'apparaît que si `ELEVENLABS_API_KEY` est renseignée dans
 | Fichier | Texte wolof | Sens en français | Quand il est lu |
 |---|---|---|---|
 | `assistant_accueil_micro` | Salaam aleekum ! Lan nga bëgg xam ? Téyeel micro bu xonq bi, wax sa laaj, te bu nga noppee, bàyyi ko. Walla nga bësal benn ci image yi. | Bonjour ! Que voulez-vous savoir ? Maintenez le micro rouge, posez votre question, et quand vous avez fini, relâchez-le. Ou touchez une des images. | Ouverture de l'assistant quand le micro est là (à la place de `assistant_accueil`) |
-| `assistant_consentement` | Ngir ma dégg sa laaj, dinañu yónne sa baat ElevenLabs. Ngir ma tontu la, sa laaj dina dem ci Google Gemini, ab IA, ak sa tur ak centre yi la jege. Jappo Dundu du téye sa baat. Mën naa fàttaliku centre bi nga bëgg walla bis yi nga am jot, waaye duma fàttaliku dara ci sa wérgu yaram. Bu la neexee, bësal bouton bu xonq bi. | Pour comprendre votre question, votre voix sera envoyée à ElevenLabs. Pour vous répondre, votre question ira chez Google Gemini, une IA, avec votre prénom et les centres proches. Jappo Dundu ne garde pas votre voix. Je peux retenir le centre que vous préférez ou les jours où vous êtes libre, mais rien sur votre santé. Si vous êtes d'accord, appuyez sur le bouton rouge. | Premier appui sur le micro (bouton 🔊 de la demande d'accord) |
+| `assistant_consentement` | Mën nga ma laaj ci sa baat. Ngir ma dégg sa laaj, dinañu yónne sa baat, soppi ko mbind. Ngir ma tontu la, dinaa xool sa tur ak centre yi la jege. Jappo Dundu du téye sa baat. Mën naa fàttaliku centre bi nga bëgg walla bis yi nga am jot, waaye duma fàttaliku dara ci sa wérgu yaram. Bu la neexee, bësal bouton bu xonq bi. | Vous pouvez me poser votre question à voix haute. Pour comprendre votre question, votre voix sera envoyée et transformée en texte. Pour vous répondre, je regarderai votre prénom et les centres proches. Jappo Dundu ne garde pas votre voix. Je peux retenir le centre que vous préférez ou les jours où vous êtes libre, mais rien sur votre santé. Si vous êtes d'accord, appuyez sur le bouton rouge. | Premier appui sur le micro (bouton 🔊 de la demande d'accord) |
 | `assistant_pas_compris` | Baal ma, dégguma la bu baax. Téyeel micro bi te waxaat, walla bësal benn ci image yi. | Pardon, je ne vous ai pas bien compris. Maintenez le micro et répétez, ou touchez une des images. | Question non reconnue |
 | `assistant_indisponible` | Léegi, mënuma dégg sa baat. Bësal benn ci image yi. | Je ne peux pas entendre votre voix pour l'instant. Touchez une des images. | Pas de connexion, micro ou service en panne |
 
@@ -178,7 +178,16 @@ Fichiers : `assistant_duree`, `assistant_douleur`, `assistant_manger_avant`,
 `assistant_palu`, `assistant_medicaments`, `assistant_enceinte`,
 `assistant_regles`, `assistant_tatouage`, `assistant_tension`,
 `assistant_malaise`, `assistant_docteur`, `assistant_alerte`,
-`assistant_appeler`, `assistant_merci`, `assistant_salut`.
+`assistant_appeler`, `assistant_merci`, `assistant_salut`,
+`assistant_allaitement`, `assistant_jeune`, `assistant_peur_aiguille`.
+
+Les trois derniers (25/12/2026) ont été générés par l'API ElevenLabs avec la
+clé du backend : voix `ELEVENLABS_VOICE_ID`, mêmes réglages que ci-dessous.
+
+Nouvelle réponse dont le MP3 n'est pas encore prêt : l'ajouter à
+`A_ENREGISTRER` (`backend/assistant/test_faq.py`) ; la voix générée par le
+serveur la dit en attendant. Une fois le MP3 ajouté, lancer
+`npm run audio:wolof` et retirer son nom de `A_ENREGISTRER`.
 
 Hors sujet : quand l'IA juge que la question ne parle pas du don de sang,
 l'assistant dit cette phrase enregistrée (texte dans `faq.py`, `OFF_TOPIC`)

@@ -1,5 +1,5 @@
 import React, { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
-import { ActivityIndicator, Pressable, ScrollView, type ScrollViewInstance, StyleSheet, View } from 'react-native'
+import { ActivityIndicator, KeyboardAvoidingView, Pressable, ScrollView, type ScrollViewInstance, StyleSheet, View } from 'react-native'
 import type { AudioSource } from 'expo-audio'
 import { useQueryClient } from '@tanstack/react-query'
 import { useRouter } from 'expo-router'
@@ -15,6 +15,7 @@ import {
   ASSISTANT_LINES,
   availableQuestions,
   featuredQuestion,
+  FRENCH_LINES,
   mostUrgent,
   notUnderstoodVoice,
   QUESTIONS,
@@ -24,22 +25,35 @@ import {
 } from '@/features/assistant/answers'
 import {
   answeredTurn,
+  type Asked,
+  canRetry,
   conversationLanguage,
   exchanges,
   failedTurn,
   pendingTurn,
+  pendingVoiceTurn,
+  type Recording,
   replyVoice,
   spoken,
   tappedTurn,
   type Turn,
+  TYPED_CAPTION,
   voiceAsked,
 } from '@/features/assistant/conversation'
 import { VOICE_MESSAGES, VoiceAsk } from '@/features/assistant/VoiceAsk'
-import { askByText, type AskContext, type Suggestion, type VoiceAnswer } from '@/features/assistant/voiceQuestion'
+import { VoiceNote } from '@/features/assistant/VoiceNote'
+import {
+  askByText,
+  askByVoice,
+  type AskContext,
+  getAssistantLanguage,
+  type Language,
+  setAssistantLanguage,
+  type Suggestion,
+  type VoiceAnswer,
+} from '@/features/assistant/voiceQuestion'
 import { LIVES_PER_DONATION } from '@/features/donor/content'
-import { playVoice, stopVoice, useVoicePlaying } from '@/features/voice/player'
-import { SoundBars } from '@/features/voice/SoundBars'
-import { VoiceButton } from '@/features/voice/VoiceButton'
+import { playVoice, stopVoice } from '@/features/voice/player'
 import { ApiError } from '@/lib/api'
 import { formatDate } from '@/lib/dates'
 import { formatDistance, openSettings, useDeviceLocation, type LocationStatus } from '@/lib/location'
@@ -48,8 +62,10 @@ import { motion, radius, space, useTheme } from '@/theme'
 import type { DonorProfile, NearbyFacility, NearbyRequest } from '@/types/api'
 
 const WELCOME_ID = 'assistant-accueil'
-/** Bouton 🔊 de chaque réponse de la conversation. */
+/** Note vocale de chaque réponse de la conversation. */
 const voiceId = (turn: Pick<Turn, 'id'>) => `assistant-reponse-${turn.id}`
+/** Note vocale de la question parlée du donneur. */
+const questionId = (turn: Pick<Turn, 'id'>) => `assistant-question-${turn.id}`
 
 const PREPARE: { icon: IconName; text: string }[] = [
   { icon: 'check', text: 'Mangez bien avant de venir.' },
@@ -58,23 +74,34 @@ const PREPARE: { icon: IconName; text: string }[] = [
   { icon: 'heart', text: 'Au centre, un médecin vous examine avant le don.' },
 ]
 
+const LANGUAGES: { id: Language; label: string }[] = [
+  { id: 'wo', label: 'Wolof' },
+  { id: 'fr', label: 'Français' },
+]
+
 /**
- * Assistant vocal : une conversation. Le donneur pose sa question de vive
- * voix (micro, wolof ou français), touche une image ou une suggestion.
+ * Assistant « Jappo IA » : une conversation en notes vocales, comme dans une
+ * messagerie. Le donneur pose sa question de vive voix (micro), l'écrit,
+ * touche une image ou une question proposée.
  *
+ * - Langue : wolof par défaut, ou français (choix gardé sur le téléphone). En
+ *   français, la voix est transcrite en français et l'assistant répond en
+ *   français, écrit et dit par la voix du serveur ; aucun enregistrement wolof
+ *   n'est lu.
  * - Avec l'IA du serveur (Gemini), la réponse est rédigée d'après ses données
- *   (aptitude, centres et alertes proches), dite dans sa langue avec la voix
- *   « woof », suivie de deux ou trois questions à poser ensuite. Les quatre
- *   questions de base posées en wolof gardent leurs enregistrements.
- * - Sans IA, la question parlée est reconnue parmi les quatre questions de
- *   base ; les images restent toujours disponibles.
+ *   (aptitude, centres et alertes proches), suivie de deux ou trois questions
+ *   à poser ensuite. Les quatre questions de base posées en wolof gardent
+ *   leurs enregistrements.
+ * - Sans IA, la question est reconnue parmi les quatre questions de base ;
+ *   les images restent toujours disponibles.
  *
- * Le micro n'apparaît que si le serveur peut transcrire (clé ElevenLabs). La
- * conversation reste sur le téléphone et s'efface en quittant l'écran ; seules
- * les préférences dites par le donneur (centre, jours libres…) sont gardées par
- * le serveur, visibles et effaçables dans « Ce que l'assistant retient ».
- * À l'ouverture, une image est marquée « Pour vous » selon sa situation.
- * Mêmes données que les écrans Centres et Alertes (mêmes requêtes, même cache).
+ * Le micro n'apparaît que si le serveur peut transcrire (clé ElevenLabs) ;
+ * écrire reste toujours possible. La conversation reste sur le téléphone et
+ * s'efface en quittant l'écran ; seules les préférences dites par le donneur
+ * (centre, jours libres…) sont gardées par le serveur, visibles et effaçables
+ * dans « Ce que l'assistant retient ». À l'ouverture, une image est marquée
+ * « Pour vous » selon sa situation. Mêmes données que les écrans Centres et
+ * Alertes (mêmes requêtes, même cache).
  *
  * Responsable du domaine : Pape Alioune Sene (application mobile)
  */
@@ -88,15 +115,27 @@ function Assistant({ donor }: { donor: DonorProfile }) {
   const insets = useSafeAreaInsets()
   const { colors } = useTheme()
   const [turns, setTurns] = useState<Turn[]>([])
+  const [chosen, setChosen] = useState<Language | null>(null)
+  const [imagesOpen, setImagesOpen] = useState(false)
+  /** Langue de l'accueil : celle du moment tant que la conversation est vide, puis figée. */
+  const [greetingLanguage, setGreetingLanguage] = useState<Language | null>(null)
+  /** Le micro prépare, écoute ou envoie : aucune autre question ne part pendant ce temps. */
+  const [micBusy, setMicBusy] = useState(false)
   const nextId = useRef(1)
   // Change à chaque nouvelle conversation : une réponse arrivée après coup est ignorée.
   const generation = useRef(0)
   const alive = useRef(true)
+  /** Échange dont la réponse est attendue (garde-fou contre deux envois rapprochés). */
+  const asking = useRef<number | null>(null)
+  /** Note vocale envoyée par la barre du bas : l'échange qui attend sa réponse. */
+  const voicePending = useRef<{ id: number; round: number; language: Language } | null>(null)
   const questions = availableQuestions()
   const available = questions.map((q) => q.id)
   const status = useVoiceAssistant()
   const micOn = status.data?.enabled === true && questions.length > 0
   const queryClient = useQueryClient()
+  const language: Language = chosen ?? 'wo'
+  const french = language === 'fr'
 
   // Origine des distances : position du téléphone, sinon celle du profil (comme Centres et Alertes).
   const location = useDeviceLocation()
@@ -119,24 +158,35 @@ function Assistant({ donor }: { donor: DonorProfile }) {
     donor,
   }
   const last = turns.at(-1) ?? null
-  const language = conversationLanguage(turns)
+  /** Une question attend sa réponse : rien d'autre ne part au serveur avant elle. */
+  const waiting = turns.some((item) => item.status === 'pending')
+  const welcome = greetingLanguage ?? language
+  // Questions proposées : en français si le donneur l'a choisi, sinon dans la langue de la dernière réponse.
+  const conversation = french ? 'fr' : conversationLanguage(turns)
   // Réponse enregistrée en cours : celle du dernier échange.
   const current = last?.status === 'done' && last.recorded && last.card ? { turn: last, answer: answerFor(last.card, known) } : null
 
-  // Message d'accueil dès que l'on sait si le micro est là (il change l'accueil) ;
-  // tout s'arrête en quittant l'écran.
-  const statusKnown = !status.isPending
-  const greet = useEffectEvent(() => playVoice(WELCOME_ID, welcomeVoice(undefined, micOn)))
-  useEffect(() => {
-    if (statusKnown) greet()
-  }, [statusKnown])
   useEffect(() => {
     alive.current = true
+    getAssistantLanguage().then((value) => {
+      if (alive.current) setChosen(value)
+    })
     return () => {
       alive.current = false
       stopVoice()
     }
   }, [])
+
+  // Message d'accueil en wolof dès que l'on sait si le micro est là (il change
+  // l'accueil) et quelle langue le donneur a choisie ; tout s'arrête en quittant l'écran.
+  const statusKnown = !status.isPending
+  const languageKnown = chosen !== null
+  const greet = useEffectEvent(() => {
+    if (!french) playVoice(WELCOME_ID, welcomeVoice(undefined, micOn))
+  })
+  useEffect(() => {
+    if (statusKnown && languageKnown) greet()
+  }, [statusKnown, languageKnown])
 
   // La réponse enregistrée est lue quand elle est prête, et relue seulement si
   // elle change (autre centre, nouvelle alerte), pas à chaque rafraîchissement.
@@ -161,60 +211,128 @@ function Assistant({ donor }: { donor: DonorProfile }) {
   const newId = () => nextId.current++
   const add = (turn: Turn) => {
     reveal.current = turn.id
+    setImagesOpen(false)
+    // Premier échange : l'accueil reste dans la langue du moment.
+    setGreetingLanguage((value) => value ?? language)
     setTurns((list) => [...list, turn])
+  }
+  /** Remplace l'échange `id` : réponse arrivée, ou question en panne qui repart. */
+  const replace = (id: number, turn: Turn) => {
+    reveal.current = id
+    setTurns((list) => list.map((item) => (item.id === id ? turn : item)))
   }
   /** Lit la réponse qui vient d'arriver (les réponses enregistrées sont lues par l'effet ci-dessus). */
   const say = (turn: Turn) => {
     if (turn.status === 'done' && turn.reply) playVoice(voiceId(turn), replyVoice(turn.reply))
+    // En français, pas d'enregistrement wolof pour « pas compris » ni pour la panne.
+    else if (turn.language === 'fr') return
     else if (turn.status === 'missed') playVoice(voiceId(turn), notUnderstoodVoice())
     else if (turn.status === 'error') playVoice(voiceId(turn), unavailableVoice())
   }
-  const context = (): AskContext => ({ historique: exchanges(turns), position: location.coords })
+  const context = (langue: Language): AskContext => ({ historique: exchanges(turns), position: location.coords, langue })
   /** L'assistant vient de retenir une préférence : l'écran « Ce que l'assistant retient » se met à jour. */
   const recall = (turn: Turn) => {
     if (turn.remembered.length > 0) void queryClient.invalidateQueries({ queryKey: QK.memory })
   }
+  const release = (id: number) => {
+    if (asking.current === id) asking.current = null
+  }
+  /** La réponse du serveur prend la place de l'échange en attente (sauf nouvelle conversation entre-temps). */
+  const settle = (id: number, round: number, turn: Turn) => {
+    release(id)
+    if (!alive.current || round !== generation.current) return
+    replace(id, turn)
+    say(turn)
+    recall(turn)
+  }
+  const failure = (error: unknown) => (error instanceof ApiError && error.status === 0 ? VOICE_MESSAGES.offline : VOICE_MESSAGES.unavailable)
 
   const ask = (question: Question) => {
     stopVoice()
-    add(tappedTurn(newId(), question))
+    add(tappedTurn(newId(), question, language))
   }
 
-  const suggest = async (text: string) => {
+  /** Question écrite (tapée par le donneur) ou suggestion touchée ; `retried` : l'échange en panne qu'elle remplace. */
+  const askText = async (text: string, typed: boolean, retried?: Turn) => {
+    if (asking.current !== null || micBusy) return
     stopVoice()
-    const id = newId()
-    const pending = pendingTurn(id, text)
-    const sent = context()
+    const lang = retried?.language ?? language
+    const id = retried?.id ?? newId()
+    const pending = pendingTurn(id, text, typed, lang)
+    const sent = context(lang)
     const round = generation.current
-    add(pending)
+    asking.current = id
+    if (retried) replace(id, pending)
+    else add(pending)
     let turn: Turn
     try {
-      turn = answeredTurn(id, await askByText(text, sent), available, pending.asked)
+      turn = answeredTurn(id, await askByText(text, sent), available, pending.asked, lang)
     } catch (error) {
-      turn = failedTurn(id, pending.asked, error instanceof ApiError && error.status === 0 ? VOICE_MESSAGES.offline : VOICE_MESSAGES.unavailable)
+      turn = failedTurn(id, pending.asked, failure(error), lang)
     }
-    if (!alive.current || round !== generation.current) return
-    reveal.current = id
-    setTurns((list) => list.map((item) => (item.id === id ? turn : item)))
-    say(turn)
-    recall(turn)
+    settle(id, round, turn)
   }
 
-  const onVoiceAnswer = (answer: VoiceAnswer) => {
-    const turn = answeredTurn(newId(), answer, available, voiceAsked(answer.transcript))
+  /** La barre du bas envoie une note vocale : la bulle du donneur s'affiche aussitôt, en attente. */
+  const onVoiceSending = (recording: Recording) => {
+    stopVoice()
+    const id = newId()
+    voicePending.current = { id, round: generation.current, language }
+    asking.current = id
+    add(pendingVoiceTurn(id, recording, language))
+  }
+  const onVoiceAnswer = (answer: VoiceAnswer, recording: Recording) => {
+    const slot = voicePending.current
+    voicePending.current = null
+    const asked = voiceAsked(answer.transcript, recording)
+    if (slot) return settle(slot.id, slot.round, answeredTurn(slot.id, answer, available, asked, slot.language))
+    const turn = answeredTurn(newId(), answer, available, asked, language)
     add(turn)
     say(turn)
     recall(turn)
   }
-  const onVoiceFailure = (message: string) => {
-    const turn = failedTurn(newId(), null, message)
+  const onVoiceFailure = (message: string, recording?: Recording) => {
+    const slot = recording ? voicePending.current : null
+    voicePending.current = null
+    if (slot) return settle(slot.id, slot.round, failedTurn(slot.id, voiceAsked(null, recording), message, slot.language))
+    // Micro en panne avant l'envoi : rien à réécouter ni à renvoyer.
+    const turn = failedTurn(newId(), null, message, language)
     add(turn)
     say(turn)
+  }
+  /** Réessayer après une panne : la même question repart, à la place de l'échange en panne. */
+  const retry = async (failed: Turn) => {
+    const audio = failed.asked?.audio
+    if (!audio) return askText(failed.asked?.question ?? '', failed.asked?.caption === TYPED_CAPTION, failed)
+    if (asking.current !== null || micBusy) return
+    stopVoice()
+    const { id, language: lang } = failed
+    const round = generation.current
+    asking.current = id
+    replace(id, pendingVoiceTurn(id, audio, lang))
+    let turn: Turn
+    try {
+      const answer = await askByVoice(audio.uri, context(lang))
+      turn = answeredTurn(id, answer, available, voiceAsked(answer.transcript, audio), lang)
+    } catch (error) {
+      turn = failedTurn(id, voiceAsked(null, audio), failure(error), lang)
+    }
+    settle(id, round, turn)
   }
   const restart = () => {
     generation.current += 1
+    // La réponse en route sera ignorée : la nouvelle conversation peut poser sa question.
+    asking.current = null
     stopVoice()
+    setImagesOpen(false)
+    setGreetingLanguage(null)
     setTurns([])
+  }
+  const choose = (next: Language) => {
+    if (next === language) return
+    stopVoice()
+    setChosen(next)
+    void setAssistantLanguage(next)
   }
   const goBack = () => (router.canGoBack() ? router.back() : router.replace('/home'))
   const openMemory = () => router.navigate('/assistant-memoire')
@@ -249,24 +367,48 @@ function Assistant({ donor }: { donor: DonorProfile }) {
       />
     )
 
+  // Chaque échange s'affiche dans la langue choisie au moment de sa question.
   const answerOf = (turn: Turn) => {
-    if (turn.status === 'pending') return <Thinking />
-    if (turn.status === 'missed')
+    const inFrench = turn.language === 'fr'
+    if (turn.status === 'pending') return <Thinking french={inFrench} />
+    if (turn.status === 'missed') {
+      if (inFrench) return <Said text={turn.note ? FRENCH_LINES.notUnderstood : FRENCH_LINES.nothingHeard} />
+      // Le micro écoute du wolof : une question dite en français est mal entendue.
+      const hint = !french && (!turn.asked || turn.asked.voice)
       return (
-        <Spoken
-          id={voiceId(turn)}
-          sources={notUnderstoodVoice()}
-          text={ASSISTANT_LINES.notUnderstood.wolof}
-          translation={turn.note ? ASSISTANT_LINES.notUnderstood.french : NOTHING_HEARD}
-        />
+        <>
+          <Said
+            id={voiceId(turn)}
+            sources={notUnderstoodVoice()}
+            text={ASSISTANT_LINES.notUnderstood.wolof}
+            translation={turn.note ? ASSISTANT_LINES.notUnderstood.french : NOTHING_HEARD}
+          />
+          {hint ? <FrenchHint onPress={() => choose('fr')} /> : null}
+        </>
       )
-    if (turn.status === 'error')
-      return <Spoken id={voiceId(turn)} sources={unavailableVoice()} text={ASSISTANT_LINES.unavailable.wolof} translation={turn.note} />
+    }
+    if (turn.status === 'error') {
+      // Seule la dernière question repart : la conversation garde son ordre.
+      const again =
+        turn.id === last?.id && canRetry(turn) ? (
+          <Button label="Réessayer" variant="secondary" disabled={waiting || micBusy} onPress={() => void retry(turn)} />
+        ) : null
+      return (
+        <>
+          {inFrench ? (
+            <Said text={turn.note} />
+          ) : (
+            <Said id={voiceId(turn)} sources={unavailableVoice()} text={ASSISTANT_LINES.unavailable.wolof} translation={turn.note} />
+          )}
+          {again}
+        </>
+      )
+    }
     if (turn.reply) {
       const { text, translation } = spoken(turn.reply)
       return (
         <>
-          <Spoken id={voiceId(turn)} sources={replyVoice(turn.reply)} text={text} translation={translation} />
+          <Said id={voiceId(turn)} sources={replyVoice(turn.reply)} text={text} translation={translation} />
           {turn.card ? card(turn.card, turn.center) : null}
           {turn.remembered.length > 0 ? <Remembered notes={turn.remembered} onOpen={openMemory} /> : null}
         </>
@@ -276,86 +418,75 @@ function Assistant({ donor }: { donor: DonorProfile }) {
     const meta = QUESTIONS.find((q) => q.id === turn.card)!
     return (
       <>
-        <View style={styles.answerHead}>
-          <View style={[styles.icon, { backgroundColor: colors.brandSoft }]}>
-            <Icon name={meta.icon} size={22} color="brand" />
-          </View>
-          <View style={styles.flex}>
-            <Text variant="bodyStrong">{meta.label}</Text>
-            <Text variant="caption" tone="muted">
-              {meta.wolof}
-            </Text>
-          </View>
-          <Speaker id={voiceId(turn)} sources={answerFor(turn.card, known).sources} />
-        </View>
+        <Said id={voiceId(turn)} sources={answerFor(turn.card, known).sources} text={meta.wolof} translation={meta.label} />
         {card(turn.card)}
       </>
     )
   }
 
+  const online = status.data != null
+
   return (
-    <View style={[styles.screen, { backgroundColor: colors.canvas }]}>
-      <View style={[styles.topBar, { paddingTop: insets.top + space.md, borderColor: colors.line }]}>
-        <Pressable
-          onPress={goBack}
-          accessibilityRole="button"
-          accessibilityLabel="Retour"
-          hitSlop={8}
-          style={[styles.round, { backgroundColor: colors.surface, borderColor: colors.line }]}
-        >
-          <Icon name="back" size={20} />
-        </Pressable>
-        {/* Pendant la conversation, la goutte laisse la place à « Nouvelle » : le titre reste sur une ligne. */}
-        {turns.length === 0 ? (
-          <View style={[styles.avatar, { backgroundColor: colors.brand }]}>
-            <Icon name="drop" size={20} color="onBrand" strokeWidth={2} />
-          </View>
-        ) : null}
-        <View style={styles.flex}>
-          <Text variant="heading" accessibilityRole="header" numberOfLines={1}>
-            Assistant vocal
-          </Text>
-          <Text variant="caption" tone="muted" numberOfLines={1}>
-            Laaj ma ci wolof
-          </Text>
-        </View>
-        {turns.length > 0 ? (
-          <Pressable
-            onPress={restart}
-            accessibilityRole="button"
-            accessibilityLabel="Nouvelle conversation"
-            hitSlop={8}
-            style={({ pressed }) => [styles.restart, { backgroundColor: colors.surface, borderColor: colors.line, opacity: pressed ? 0.8 : 1 }]}
-          >
-            <Icon name="edit" size={16} />
-            <Text variant="label">Nouvelle</Text>
+    <KeyboardAvoidingView style={[styles.screen, { backgroundColor: colors.canvas }]} behavior="padding">
+      <View style={[styles.header, { paddingTop: insets.top + space.sm, backgroundColor: colors.surface, borderColor: colors.line }]}>
+        <View style={styles.topBar}>
+          <Pressable onPress={goBack} accessibilityRole="button" accessibilityLabel="Retour" hitSlop={8} style={styles.back}>
+            <Icon name="back" size={22} />
           </Pressable>
-        ) : null}
-        <Pressable
-          onPress={openMemory}
-          accessibilityRole="button"
-          accessibilityLabel="Ce que l’assistant retient"
-          hitSlop={8}
-          style={({ pressed }) => [styles.round, { backgroundColor: colors.surface, borderColor: colors.line, opacity: pressed ? 0.8 : 1 }]}
-        >
-          <Icon name="sparkle" size={18} />
-        </Pressable>
+          <View style={[styles.avatar, { backgroundColor: colors.brand }]}>
+            <Icon name="drop" size={22} color="onBrand" strokeWidth={2} />
+          </View>
+          <View style={styles.flex}>
+            <Text variant="heading" accessibilityRole="header" numberOfLines={1}>
+              Jappo IA
+            </Text>
+            <Text variant="caption" tone={online ? 'ok' : 'muted'} numberOfLines={1}>
+              {online ? 'en ligne' : status.isError ? 'hors ligne' : ' '}
+            </Text>
+          </View>
+          {turns.length > 0 ? (
+            <Pressable
+              onPress={restart}
+              accessibilityRole="button"
+              accessibilityLabel="Nouvelle conversation"
+              hitSlop={6}
+              style={({ pressed }) => [styles.round, { backgroundColor: colors.surface, borderColor: colors.line, opacity: pressed ? 0.8 : 1 }]}
+            >
+              <Icon name="edit" size={18} />
+            </Pressable>
+          ) : null}
+          <Pressable
+            onPress={openMemory}
+            accessibilityRole="button"
+            accessibilityLabel="Ce que l’assistant retient"
+            hitSlop={6}
+            style={({ pressed }) => [styles.round, { backgroundColor: colors.surface, borderColor: colors.line, opacity: pressed ? 0.8 : 1 }]}
+          >
+            <Icon name="sparkle" size={18} />
+          </Pressable>
+        </View>
+        <LanguageSwitch language={language} onChange={choose} />
       </View>
 
       <ScrollView
         ref={scroll}
         style={styles.flex}
-        contentContainerStyle={[styles.content, { paddingBottom: micOn ? space.xl : insets.bottom + space.xxl }]}
+        contentContainerStyle={styles.content}
+        keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
         <Animated.View entering={enter}>
           <Bubble>
-            <Spoken
-              id={WELCOME_ID}
-              sources={welcomeVoice(undefined, micOn)}
-              text={ASSISTANT_LINES.greeting.wolof}
-              translation={ASSISTANT_LINES.greeting.french}
-            />
+            {welcome === 'fr' ? (
+              <Said text={FRENCH_LINES.greeting.text} translation={FRENCH_LINES.greeting.hint} />
+            ) : (
+              <Said
+                id={WELCOME_ID}
+                sources={welcomeVoice(undefined, micOn)}
+                text={ASSISTANT_LINES.greeting.wolof}
+                translation={ASSISTANT_LINES.greeting.french}
+              />
+            )}
           </Bubble>
         </Animated.View>
 
@@ -366,16 +497,22 @@ function Assistant({ donor }: { donor: DonorProfile }) {
             style={styles.thread}
             onLayout={(event) => onTurnLayout(turn.id, event.nativeEvent.layout.y)}
           >
-            {turn.asked ? <UserBubble text={turn.asked.text} caption={turn.asked.caption} voice={turn.asked.voice} /> : null}
+            {turn.asked ? <UserBubble id={questionId(turn)} asked={turn.asked} /> : null}
             <Bubble>{answerOf(turn)}</Bubble>
           </Animated.View>
         ))}
 
         {last && last.status !== 'pending' ? (
-          <>
-            <Suggestions suggestions={last.suggestions} language={language} onSuggest={(text) => void suggest(text)} />
-            <OtherQuestions questions={questions.filter((q) => q.id !== last.card)} onAsk={ask} />
-          </>
+          <FollowUps
+            suggestions={last.suggestions}
+            // Les questions de l'IA reprennent souvent les images : celles-ci restent sous le bouton des images.
+            questions={last.suggestions.length > 0 ? [] : questions.filter((q) => q.id !== last.card)}
+            language={conversation}
+            // Le micro écoute ou envoie : la suggestion attendra (une question à la fois).
+            busy={micBusy}
+            onSuggest={(text) => void askText(text, false)}
+            onAsk={ask}
+          />
         ) : null}
 
         {turns.length === 0 ? (
@@ -384,7 +521,7 @@ function Assistant({ donor }: { donor: DonorProfile }) {
               <View style={styles.divider}>
                 <View style={[styles.rule, { backgroundColor: colors.line }]} />
                 <Text variant="caption" tone="muted">
-                  {micOn ? 'ou touchez une image' : 'Touchez une image'}
+                  ou touchez une image
                 </Text>
                 <View style={[styles.rule, { backgroundColor: colors.line }]} />
               </View>
@@ -417,9 +554,9 @@ function Assistant({ donor }: { donor: DonorProfile }) {
                         </View>
                       ) : null}
                     </View>
-                    <Text variant="bodyStrong">{q.label}</Text>
+                    <Text variant="bodyStrong">{french ? q.label : q.wolof}</Text>
                     <Text variant="caption" tone="muted">
-                      {q.wolof}
+                      {french ? q.wolof : q.label}
                     </Text>
                   </Pressable>
                 </Animated.View>
@@ -436,115 +573,69 @@ function Assistant({ donor }: { donor: DonorProfile }) {
         ) : null}
       </ScrollView>
 
-      {micOn ? (
-        <View style={[styles.dock, { backgroundColor: colors.surface, borderColor: colors.line, paddingBottom: insets.bottom + space.lg }]}>
-          <VoiceAsk onStart={() => stopVoice()} onAnswer={onVoiceAnswer} onFailure={onVoiceFailure} context={context} />
-        </View>
-      ) : null}
-    </View>
+      <View style={[styles.dock, { backgroundColor: colors.surface, borderColor: colors.line, paddingBottom: insets.bottom + space.md }]}>
+        {imagesOpen ? <ImagesPanel questions={questions} french={french} onAsk={ask} /> : null}
+        <VoiceAsk
+          onStart={() => stopVoice()}
+          onSending={onVoiceSending}
+          onAnswer={onVoiceAnswer}
+          onFailure={onVoiceFailure}
+          onText={(text) => void askText(text, true)}
+          context={() => context(language)}
+          micOn={micOn}
+          language={language}
+          onImages={questions.length > 0 ? () => setImagesOpen((open) => !open) : undefined}
+          imagesOpen={imagesOpen}
+          blocked={waiting}
+          onBusyChange={setMicBusy}
+        />
+      </View>
+    </KeyboardAvoidingView>
   )
 }
 
 const NOTHING_HEARD = 'Je n’ai rien entendu. Maintenez le micro et parlez, ou touchez une des images.'
 
-/** Message de l'assistant : bulle blanche à gauche. */
-function Bubble({ children }: { children: React.ReactNode }) {
-  const { colors } = useTheme()
-  return <View style={[styles.bubble, { backgroundColor: colors.surface, borderColor: colors.line }]}>{children}</View>
-}
-
-/** Ce que le donneur a demandé (image touchée ou phrase entendue) : bulle sombre à droite. */
-function UserBubble({ text, caption, voice = false }: { text: string; caption: string; voice?: boolean }) {
-  const { colors, scheme } = useTheme()
-  const background = scheme === 'dark' ? colors.lineStrong : colors.fg
-  const ink = scheme === 'dark' ? colors.fg : colors.surface
-  return (
-    <View style={[styles.userBubble, { backgroundColor: background }]} accessibilityLiveRegion="polite">
-      <Text variant="body" style={{ color: ink }}>
-        {text}
-      </Text>
-      <View style={styles.userCaption}>
-        {voice ? <Icon name="mic" size={14} color="subtle" strokeWidth={2} /> : null}
-        <Text variant="caption" style={{ color: ink, opacity: 0.7 }}>
-          {caption}
-        </Text>
-      </View>
-    </View>
-  )
-}
-
-/** Phrase dite par l'assistant (dans la langue du donneur), sa traduction, et le bouton pour la réécouter. */
-function Spoken({ id, sources, text, translation }: { id: string; sources: readonly AudioSource[]; text: string; translation: string }) {
-  return (
-    <View style={styles.spoken} accessibilityLiveRegion="polite">
-      <View style={styles.flex}>
-        <Text variant="bodyStrong">{text}</Text>
-        {translation ? (
-          <Text variant="caption" tone="muted">
-            {translation}
-          </Text>
-        ) : null}
-      </View>
-      <Speaker id={id} sources={sources} />
-    </View>
-  )
-}
-
-/** L'assistant cherche la réponse (question envoyée à l'IA). */
-function Thinking() {
+/** Question dite en mode wolof et pas comprise : proposer de passer en français. */
+function FrenchHint({ onPress }: { onPress: () => void }) {
   const { colors } = useTheme()
   return (
-    <View style={styles.spoken} accessibilityLiveRegion="polite">
-      <ActivityIndicator color={colors.brand} />
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel="Vous parlez français ? Passer l’assistant en français"
+      style={({ pressed }) => [styles.hint, { backgroundColor: colors.raised, opacity: pressed ? 0.8 : 1 }]}
+    >
+      <Icon name="chat" size={18} color="brand" />
       <View style={styles.flex}>
-        <Text variant="bodyStrong">Xaaral tuuti…</Text>
+        <Text variant="label">Vous parlez français ?</Text>
         <Text variant="caption" tone="muted">
-          Je cherche la réponse…
+          Touchez ici : l’assistant vous écoutera et vous répondra en français.
         </Text>
       </View>
-    </View>
+      <Icon name="chevron" size={16} color="subtle" />
+    </Pressable>
   )
 }
 
-/** Questions proposées par l'IA après sa réponse, dans la langue de la conversation (traduction dessous). */
-function Suggestions({
-  suggestions,
-  language,
-  onSuggest,
-}: {
-  suggestions: readonly Suggestion[]
-  language: 'wo' | 'fr'
-  onSuggest: (text: string) => void
-}) {
+/** Choix de la langue de l'assistant, sous l'en-tête. */
+function LanguageSwitch({ language, onChange }: { language: Language; onChange: (language: Language) => void }) {
   const { colors } = useTheme()
-  if (suggestions.length === 0) return null
   return (
-    <View style={styles.others}>
-      <Text variant="caption" tone="muted">
-        Vous pouvez demander · Mën nga laaj
-      </Text>
-      {suggestions.map((suggestion) => {
-        const text = language === 'wo' ? suggestion.wo : suggestion.fr
-        const other = language === 'wo' ? suggestion.fr : suggestion.wo
+    <View style={[styles.switch, { backgroundColor: colors.raised }]} accessibilityRole="radiogroup" accessibilityLabel="Langue de l’assistant">
+      {LANGUAGES.map((item) => {
+        const selected = item.id === language
         return (
           <Pressable
-            key={`${suggestion.fr}|${suggestion.wo}`}
-            onPress={() => onSuggest(text)}
-            accessibilityRole="button"
-            accessibilityLabel={text}
-            accessibilityHint={other}
-            style={({ pressed }) => [styles.suggestion, { backgroundColor: colors.surface, borderColor: colors.line, opacity: pressed ? 0.8 : 1 }]}
+            key={item.id}
+            onPress={() => onChange(item.id)}
+            accessibilityRole="radio"
+            accessibilityState={{ checked: selected }}
+            style={[styles.switchItem, selected ? { backgroundColor: colors.surface, borderColor: colors.line } : null]}
           >
-            <View style={[styles.chipIcon, { backgroundColor: colors.brandSoft }]}>
-              <Icon name="sparkle" size={16} color="brand" strokeWidth={2} />
-            </View>
-            <View style={styles.flex}>
-              <Text variant="label">{text}</Text>
-              <Text variant="caption" tone="muted">
-                {other}
-              </Text>
-            </View>
-            <Icon name="chevron" size={16} color="subtle" />
+            <Text variant="label" tone={selected ? 'fg' : 'muted'}>
+              {item.label}
+            </Text>
           </Pressable>
         )
       })}
@@ -552,7 +643,183 @@ function Suggestions({
   )
 }
 
-/** Bouton 🔊, avec des barres de son pendant que l'assistant parle. */
+/** Message de l'assistant : bulle blanche à gauche. */
+function Bubble({ children }: { children: React.ReactNode }) {
+  const { colors } = useTheme()
+  return <View style={[styles.bubble, { backgroundColor: colors.surface, borderColor: colors.line }]}>{children}</View>
+}
+
+/** Ce que le donneur a demandé (note vocale, message écrit, image touchée) : bulle sombre à droite. */
+function UserBubble({ id, asked }: { id: string; asked: Asked }) {
+  const { colors, scheme } = useTheme()
+  const background = scheme === 'dark' ? colors.lineStrong : colors.fg
+  const ink = scheme === 'dark' ? colors.fg : colors.surface
+  const typed = asked.caption === TYPED_CAPTION
+  // Note vocale : l'onde suffit, la légende « Message vocal » serait de trop.
+  const caption = asked.audio && asked.caption === 'Message vocal' ? null : asked.caption
+  return (
+    <View style={[styles.userBubble, { backgroundColor: background }, asked.audio ? styles.userNote : null]} accessibilityLiveRegion="polite">
+      {asked.audio ? (
+        <VoiceNote
+          id={id}
+          sources={[{ uri: asked.audio.uri }]}
+          tone="user"
+          durationMs={asked.audio.durationMs}
+          label="Réécouter ma question"
+        />
+      ) : null}
+      {asked.text ? (
+        <View style={[styles.userLine, styles.userText]}>
+          {asked.audio ? (
+            <View style={styles.userMic}>
+              <Icon name="mic" size={16} color="subtle" strokeWidth={2} />
+            </View>
+          ) : null}
+          <Text variant="body" style={[styles.shrink, { color: ink }]}>
+            {asked.text}
+          </Text>
+        </View>
+      ) : null}
+      {caption ? (
+        <View style={styles.userLine}>
+          {asked.voice && !asked.audio ? <Icon name="mic" size={14} color="subtle" strokeWidth={2} /> : null}
+          {typed ? <Icon name="edit" size={14} color="subtle" strokeWidth={2} /> : null}
+          <Text variant="caption" style={{ color: ink, opacity: 0.7 }}>
+            {caption}
+          </Text>
+        </View>
+      ) : null}
+    </View>
+  )
+}
+
+/**
+ * Ce que dit l'assistant : sa note vocale (s'il a une voix), la phrase dans
+ * la langue du donneur et sa traduction.
+ */
+function Said({ id, sources = [], text, translation }: { id?: string; sources?: readonly AudioSource[]; text: string; translation?: string }) {
+  return (
+    <View style={styles.said} accessibilityLiveRegion="polite">
+      {id ? <VoiceNote id={id} sources={sources} label="Écouter la réponse" /> : null}
+      <View>
+        <Text variant="bodyStrong">{text}</Text>
+        {translation ? (
+          <Text variant="caption" tone="muted">
+            {translation}
+          </Text>
+        ) : null}
+      </View>
+    </View>
+  )
+}
+
+/** L'assistant cherche la réponse (question envoyée à l'IA). */
+function Thinking({ french }: { french: boolean }) {
+  const { colors } = useTheme()
+  return (
+    <View style={styles.thinking} accessibilityLiveRegion="polite">
+      <ActivityIndicator color={colors.brand} />
+      <View style={styles.flex}>
+        <Text variant="bodyStrong">{french ? 'Je cherche la réponse…' : 'Xaaral tuuti…'}</Text>
+        {french ? null : (
+          <Text variant="caption" tone="muted">
+            Je cherche la réponse…
+          </Text>
+        )}
+      </View>
+    </View>
+  )
+}
+
+/**
+ * Après une réponse, en bulles à toucher : les questions proposées par l'IA
+ * (dans la langue de la conversation, traduction lue par le lecteur d'écran)
+ * puis les autres questions de base.
+ */
+function FollowUps({
+  suggestions,
+  questions,
+  language,
+  busy,
+  onSuggest,
+  onAsk,
+}: {
+  suggestions: readonly Suggestion[]
+  questions: readonly (typeof QUESTIONS)[number][]
+  language: Language
+  /** Une question part déjà : les suggestions (envoyées au serveur) attendent. */
+  busy: boolean
+  onSuggest: (text: string) => void
+  onAsk: (q: Question) => void
+}) {
+  const { colors } = useTheme()
+  if (suggestions.length === 0 && questions.length === 0) return null
+  const chip = ({ pressed }: { pressed: boolean }) => [styles.chip, { backgroundColor: colors.surface, borderColor: tint(colors.brand), opacity: pressed ? 0.8 : 1 }]
+  return (
+    <View style={styles.followUps}>
+      <Text variant="caption" tone="muted">
+        {language === 'fr' ? 'Vous pouvez demander' : 'Mën nga laaj · Vous pouvez demander'}
+      </Text>
+      <View style={styles.chips}>
+        {suggestions.map((suggestion) => {
+          const text = language === 'wo' ? suggestion.wo : suggestion.fr
+          const other = language === 'wo' ? suggestion.fr : suggestion.wo
+          return (
+            <Pressable
+              key={`${suggestion.fr}|${suggestion.wo}`}
+              onPress={() => onSuggest(text)}
+              disabled={busy}
+              accessibilityRole="button"
+              accessibilityLabel={text}
+              accessibilityHint={other}
+              accessibilityState={{ disabled: busy }}
+              style={(state) => [chip(state), busy ? styles.dimmed : null]}
+            >
+              <Icon name="sparkle" size={16} color="brand" strokeWidth={2} />
+              <Text variant="label" tone="brand" style={styles.shrink}>
+                {text}
+              </Text>
+            </Pressable>
+          )
+        })}
+        {questions.map((q) => (
+          <Pressable key={q.id} onPress={() => onAsk(q.id)} accessibilityRole="button" accessibilityLabel={q.label} style={chip}>
+            <Icon name={q.icon} size={16} color="brand" strokeWidth={2} />
+            <Text variant="label" tone="brand" style={styles.shrink}>
+              {language === 'fr' ? q.label : q.wolof}
+            </Text>
+          </Pressable>
+        ))}
+      </View>
+    </View>
+  )
+}
+
+/** Les quatre questions en images, ouvertes par le bouton à gauche du champ. */
+function ImagesPanel({ questions, french, onAsk }: { questions: readonly (typeof QUESTIONS)[number][]; french: boolean; onAsk: (q: Question) => void }) {
+  const { colors } = useTheme()
+  return (
+    <View style={styles.panel}>
+      {questions.map((q) => (
+        <Pressable
+          key={q.id}
+          onPress={() => onAsk(q.id)}
+          accessibilityRole="button"
+          accessibilityLabel={q.label}
+          style={({ pressed }) => [styles.panelItem, { backgroundColor: colors.raised, opacity: pressed ? 0.8 : 1 }]}
+        >
+          <View style={[styles.tileIcon, { backgroundColor: colors.brandSoft }]}>
+            <Icon name={q.icon} size={24} color="brand" strokeWidth={2} />
+          </View>
+          <Text variant="caption" style={styles.panelLabel} numberOfLines={2}>
+            {french ? q.label : q.wolof}
+          </Text>
+        </Pressable>
+      ))}
+    </View>
+  )
+}
+
 /** Préférence que l'assistant vient de retenir ; mène à l'écran où on l'efface. */
 function Remembered({ notes, onOpen }: { notes: readonly string[]; onOpen: () => void }) {
   const { colors } = useTheme()
@@ -569,47 +836,6 @@ function Remembered({ notes, onOpen }: { notes: readonly string[]; onOpen: () =>
       </Text>
       <Icon name="chevron" size={14} color="subtle" />
     </Pressable>
-  )
-}
-
-function Speaker({ id, sources }: { id: string; sources: readonly AudioSource[] }) {
-  const { colors } = useTheme()
-  const playing = useVoicePlaying(id)
-  if (sources.length === 0) return null
-  return (
-    <View style={styles.speaker}>
-      <SoundBars active={playing} color={colors.brand} height={16} bars={4} width={3} mirrored />
-      <VoiceButton id={id} sources={sources} size={38} />
-    </View>
-  )
-}
-
-/** Après une réponse : les autres questions, en petites images. */
-function OtherQuestions({ questions, onAsk }: { questions: readonly (typeof QUESTIONS)[number][]; onAsk: (q: Question) => void }) {
-  const { colors } = useTheme()
-  if (questions.length === 0) return null
-  return (
-    <View style={styles.others}>
-      <Text variant="caption" tone="muted">
-        Autre question · Beneen laaj
-      </Text>
-      <View style={styles.chips}>
-        {questions.map((q) => (
-          <Pressable
-            key={q.id}
-            onPress={() => onAsk(q.id)}
-            accessibilityRole="button"
-            accessibilityLabel={q.label}
-            style={({ pressed }) => [styles.chip, { backgroundColor: colors.surface, borderColor: colors.line, opacity: pressed ? 0.8 : 1 }]}
-          >
-            <View style={[styles.chipIcon, { backgroundColor: colors.brandSoft }]}>
-              <Icon name={q.icon} size={16} color="brand" strokeWidth={2} />
-            </View>
-            <Text variant="label">{q.label}</Text>
-          </Pressable>
-        ))}
-      </View>
-    </View>
   )
 }
 
@@ -748,21 +974,35 @@ function Muted({ children }: { children: string }) {
   )
 }
 
+/** Bordure des bulles de questions : la couleur de marque, adoucie. */
+function tint(hex: string) {
+  const n = parseInt(hex.slice(1), 16)
+  return `rgba(${n >> 16}, ${(n >> 8) & 255}, ${n & 255}, 0.35)`
+}
+
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  topBar: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.xl, paddingBottom: space.md, borderBottomWidth: StyleSheet.hairlineWidth },
+  header: { paddingHorizontal: space.lg, paddingBottom: space.md, gap: space.md, borderBottomWidth: StyleSheet.hairlineWidth },
+  topBar: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  back: { width: 36, height: 40, alignItems: 'center', justifyContent: 'center' },
   round: { width: 40, height: 40, borderRadius: 20, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
-  avatar: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
-  restart: { flexDirection: 'row', alignItems: 'center', gap: space.xs, paddingVertical: 8, paddingHorizontal: space.md, borderRadius: radius.pill, borderWidth: 1 },
+  avatar: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', marginRight: space.xs },
+  switch: { flexDirection: 'row', padding: 3, borderRadius: radius.pill },
+  switchItem: { flex: 1, minHeight: 36, alignItems: 'center', justifyContent: 'center', borderRadius: radius.pill, borderWidth: 1, borderColor: 'transparent' },
   flex: { flex: 1 },
-  content: { paddingHorizontal: space.xl, paddingTop: space.lg, gap: space.lg },
+  shrink: { flexShrink: 1 },
+  content: { paddingHorizontal: space.lg, paddingTop: space.lg, paddingBottom: space.xl, gap: space.md },
   thread: { gap: space.md },
-  bubble: { gap: space.md, padding: space.lg, borderWidth: 1, borderRadius: 20, borderBottomLeftRadius: 6, alignSelf: 'stretch' },
-  userBubble: { alignSelf: 'flex-end', maxWidth: '85%', gap: 2, paddingVertical: space.md, paddingHorizontal: space.lg, borderRadius: 20, borderBottomRightRadius: 6 },
-  userCaption: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
-  spoken: { flexDirection: 'row', alignItems: 'center', gap: space.md },
-  speaker: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
-  divider: { flexDirection: 'row', alignItems: 'center', gap: space.md },
+  bubble: { gap: space.md, padding: space.md, borderWidth: 1, borderRadius: 18, borderBottomLeftRadius: 4, alignSelf: 'stretch' },
+  userBubble: { alignSelf: 'flex-end', maxWidth: '85%', gap: space.xs, paddingVertical: space.sm + 2, paddingHorizontal: space.md, borderRadius: 18, borderBottomRightRadius: 4 },
+  userNote: { width: '80%' },
+  userLine: { flexDirection: 'row', alignItems: 'center', gap: space.xs + 2 },
+  userText: { alignItems: 'flex-start' },
+  // Le micro suit la première ligne du texte (interlignage de 24).
+  userMic: { height: 24, justifyContent: 'center' },
+  said: { gap: space.sm },
+  thinking: { flexDirection: 'row', alignItems: 'center', gap: space.md },
+  divider: { flexDirection: 'row', alignItems: 'center', gap: space.md, marginTop: space.sm },
   rule: { flex: 1, height: StyleSheet.hairlineWidth },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: space.md },
   cell: { flexBasis: '45%', flexGrow: 1 },
@@ -771,27 +1011,28 @@ const styles = StyleSheet.create({
   tileIcon: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
   featured: { paddingVertical: 2, paddingHorizontal: space.sm, borderRadius: radius.pill },
   remembered: { flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingVertical: space.sm, paddingHorizontal: space.md, borderRadius: radius.md },
-  answerHead: { flexDirection: 'row', alignItems: 'center', gap: space.md },
+  dimmed: { opacity: 0.45 },
+  hint: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: space.sm + 2, paddingHorizontal: space.md, borderRadius: radius.md },
   icon: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center' },
   place: { gap: 2, padding: space.md, borderRadius: radius.md },
   status: { flexDirection: 'row', alignItems: 'center', gap: space.md },
   list: { gap: space.md },
   listRow: { flexDirection: 'row', alignItems: 'flex-start', gap: space.md },
-  others: { gap: space.sm, marginTop: space.xs },
+  followUps: { gap: space.sm, marginTop: space.xs },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
-  chip: { flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingVertical: 6, paddingLeft: 6, paddingRight: space.lg, borderRadius: radius.pill, borderWidth: 1 },
-  chipIcon: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
-  suggestion: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: space.sm, paddingLeft: space.sm, paddingRight: space.md, borderRadius: radius.lg, borderWidth: 1 },
-  dock: {
-    paddingTop: space.lg,
-    paddingHorizontal: space.xl,
-    borderTopWidth: 1,
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
-    shadowColor: '#0D1117',
-    shadowOpacity: 0.08,
-    shadowRadius: 16,
-    shadowOffset: { width: 0, height: -4 },
-    elevation: 12,
+  chip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm,
+    maxWidth: '100%',
+    minHeight: 44,
+    paddingVertical: space.sm,
+    paddingHorizontal: space.md + 2,
+    borderRadius: 22,
+    borderWidth: 1.5,
   },
+  dock: { gap: space.md, paddingTop: space.md, paddingHorizontal: space.md, borderTopWidth: 1 },
+  panel: { flexDirection: 'row', gap: space.sm },
+  panelItem: { flex: 1, alignItems: 'center', gap: space.xs, paddingVertical: space.sm, paddingHorizontal: space.xs, borderRadius: radius.md },
+  panelLabel: { textAlign: 'center' },
 })

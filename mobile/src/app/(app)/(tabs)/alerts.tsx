@@ -1,14 +1,15 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { FlatList, Pressable, RefreshControl, StyleSheet, View } from 'react-native'
+import { FlatList, Platform, RefreshControl, StyleSheet, Switch, View } from 'react-native'
 import { useLocalSearchParams, useNavigation, useRouter } from 'expo-router'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import * as Haptics from 'expo-haptics'
 import Animated, { FadeInDown, LinearTransition } from 'react-native-reanimated'
 import { useQueryClient } from '@tanstack/react-query'
-import { ScreenHeader } from '@/components/ScreenHeader'
 import { StatusDot } from '@/components/ui/StatusDot'
 import { Text } from '@/components/ui/Text'
 import { EmptyState, Notice, SkeletonList } from '@/features/alerts/AlertStates'
-import { pendingCount, sortRequests } from '@/features/alerts/format'
+import { FeaturedAlert } from '@/features/alerts/FeaturedAlert'
+import { pendingCount, sortRequests, splitFeatured } from '@/features/alerts/format'
 import { RequestCard } from '@/features/alerts/RequestCard'
 import { RequestSheet } from '@/features/alerts/RequestSheet'
 import { formatDate, timeAgo } from '@/lib/dates'
@@ -16,14 +17,22 @@ import { distanceKm, openSettings, useDeviceLocation } from '@/lib/location'
 import { QK, useDonor, useNearby, useUpdateDonor } from '@/lib/queries'
 import { useAlertStream } from '@/lib/realtime'
 import { useNow } from '@/lib/useNow'
-import { motion, radius, space, useTheme } from '@/theme'
+import { editorial, fonts, motion, space, useTheme } from '@/theme'
 import type { DonorProfile } from '@/types/api'
 
 /** Écart au-delà duquel la position enregistrée dans le profil est mise à jour (alertes push). */
 const PROFILE_MOVE_KM = 2
+/** Marge latérale, la même que l'accueil. */
+const PAD = 28
+/** Le navigateur colore le rond de l'interrupteur à part (propriété propre à react-native-web). */
+const WEB_THUMB = Platform.OS === 'web' ? ({ activeThumbColor: '#FFFFFF' } as object) : {}
 
 /**
  * Alertes : demandes compatibles autour du donneur, en temps réel.
+ *
+ * Mise en page de la maquette : la demande la plus pressante en tête (photo,
+ * « Besoin de sang », groupe et échéance, réponse en un geste), les autres
+ * dessous ; l'interrupteur en haut à droite rend le donneur (in)disponible.
  *
  * Données : position du téléphone (sinon celle du profil) → GET nearby ; le
  * flux /ws/alerts/ déclenche un rafraîchissement, un sondage d'une minute
@@ -39,7 +48,9 @@ export default function AlertsScreen() {
 }
 
 function Alerts({ donor }: { donor: DonorProfile }) {
-  const { colors } = useTheme()
+  const { colors, scheme } = useTheme()
+  const { paper, ink } = editorial(scheme, colors)
+  const insets = useSafeAreaInsets()
   const router = useRouter()
   const navigation = useNavigation()
   const queryClient = useQueryClient()
@@ -68,6 +79,7 @@ function Alerts({ donor }: { donor: DonorProfile }) {
   const live = stream === 'live'
   const nearby = useNearby(location.coords, { enabled: canQuery, live })
   const requests = useMemo(() => sortRequests(nearby.data ?? []), [nearby.data])
+  const { featured, others } = useMemo(() => splitFeatured(requests), [requests])
 
   // Règles CNTS : pas de badge ni de vibration si le donneur ne peut pas donner
   // (délai médical non écoulé, indisponible ou déjà engagé ailleurs).
@@ -127,31 +139,34 @@ function Alerts({ donor }: { donor: DonorProfile }) {
         ? `Actualisé ${timeAgo(nearby.dataUpdatedAt, now)}`
         : 'Connexion…'
 
+  // Titre éditorial et interrupteur de disponibilité ; l'état de la connexion
+  // ne s'affiche que s'il n'est pas « en direct » (hors ligne, sondage).
   const header = (
-    <ScreenHeader
-      title="Alertes"
-      meta={
-        <>
-          <StatusDot color={live ? 'ok' : nearby.isError ? 'warning' : 'subtle'} pulse={live} />
+    <View style={[styles.header, { paddingTop: insets.top + space.lg }]}>
+      <View style={styles.headerRow}>
+        <Text style={[styles.title, { color: ink }]} accessibilityRole="header">
+          Alertes
+        </Text>
+        <Switch
+          value={donor.is_available}
+          onValueChange={(value) => patchDonor({ is_available: value })}
+          disabled={updateDonor.isPending}
+          trackColor={{ false: colors.lineStrong, true: colors.brand }}
+          thumbColor="#FFFFFF"
+          ios_backgroundColor={colors.lineStrong}
+          {...WEB_THUMB}
+          accessibilityLabel={donor.is_available ? 'Disponible pour donner' : 'Indisponible pour donner'}
+        />
+      </View>
+      {live ? null : (
+        <View style={styles.meta}>
+          <StatusDot color={nearby.isError ? 'warning' : 'subtle'} />
           <Text variant="caption" tone="muted">
             {freshness}
           </Text>
-        </>
-      }
-      right={
-        <Pressable
-          onPress={() => router.navigate('/profile')}
-          accessibilityRole="button"
-          accessibilityLabel={donor.is_available ? 'Disponible. Modifier dans le profil' : 'Indisponible. Modifier dans le profil'}
-          style={[styles.chip, { borderColor: colors.line, backgroundColor: colors.surface }]}
-        >
-          <StatusDot color={donor.is_available ? 'ok' : 'subtle'} />
-          <Text variant="label" tone={donor.is_available ? 'fg' : 'muted'}>
-            {donor.is_available ? 'Disponible' : 'Indisponible'}
-          </Text>
-        </Pressable>
-      }
-    />
+        </View>
+      )}
+    </View>
   )
 
   const notices = (
@@ -215,14 +230,33 @@ function Alerts({ donor }: { donor: DonorProfile }) {
   }
 
   return (
-    <View style={[styles.screen, { backgroundColor: colors.canvas }]}>
+    <View style={[styles.screen, { backgroundColor: paper }]}>
       <FlatList
-        data={requests}
+        data={others}
         keyExtractor={(request) => String(request.id)}
         ListHeaderComponent={
           <>
             {header}
             <View style={styles.notices}>{notices}</View>
+            {featured ? (
+              <Animated.View entering={FadeInDown.duration(motion.slow).easing(motion.easeOut)}>
+                <FeaturedAlert
+                  key={featured.id}
+                  request={featured}
+                  donor={donor}
+                  now={now}
+                  pad={PAD}
+                  ink={ink}
+                  paper={paper}
+                  onOpen={openRequest}
+                />
+              </Animated.View>
+            ) : null}
+            {featured && others.length > 0 ? (
+              <Text variant="eyebrow" tone="subtle" style={styles.othersTitle}>
+                Autres appels
+              </Text>
+            ) : null}
           </>
         }
         renderItem={({ item, index }) => (
@@ -234,7 +268,7 @@ function Alerts({ donor }: { donor: DonorProfile }) {
             <RequestCard request={item} now={now} onPress={openRequest} />
           </Animated.View>
         )}
-        ListEmptyComponent={<View style={styles.item}>{empty}</View>}
+        ListEmptyComponent={requests.length === 0 ? <View style={styles.item}>{empty}</View> : undefined}
         contentContainerStyle={styles.content}
         refreshControl={
           <RefreshControl
@@ -257,16 +291,13 @@ function Alerts({ donor }: { donor: DonorProfile }) {
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  content: { paddingBottom: space.xxl },
-  notices: { paddingHorizontal: space.xl, gap: space.md, marginBottom: space.md },
-  item: { paddingHorizontal: space.xl, marginBottom: space.md },
-  chip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.sm,
-    height: 34,
-    paddingHorizontal: space.md,
-    borderRadius: radius.pill,
-    borderWidth: 1,
-  },
+  // Marge du bas : le dernier élément passe au-dessus du bouton « Jappo IA » de la barre.
+  content: { paddingBottom: space.xxxl },
+  header: { paddingHorizontal: PAD, paddingBottom: space.xl, gap: space.xs },
+  headerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.md },
+  title: { fontFamily: fonts.serif, fontSize: 40, lineHeight: 46, letterSpacing: -0.4, flexShrink: 1 },
+  meta: { flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: 20 },
+  notices: { paddingHorizontal: PAD, gap: space.md, marginBottom: space.md },
+  othersTitle: { paddingHorizontal: PAD, marginTop: space.xxl, marginBottom: space.md },
+  item: { paddingHorizontal: PAD, marginBottom: space.md },
 })

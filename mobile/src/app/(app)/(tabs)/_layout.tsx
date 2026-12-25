@@ -15,8 +15,10 @@ import { space, useTheme } from '@/theme'
 import type { DonorProfile, NearbyRequest } from '@/types/api'
 
 /**
- * Espace donneur : Accueil, Ma carte, Alertes, Historique, Centres (et Profil,
- * ouvert depuis le menu de l'accueil).
+ * Espace donneur : Accueil, Ma carte, Alertes, Centres et, au centre de la
+ * barre, le bouton de l'assistant « Jappo IA ». Profil (avatar de l'accueil),
+ * Badges (ouverts depuis le profil) et Historique (ligne « Mes dons » de
+ * l'accueil) n'ont pas d'onglet.
  *
  * - sans profil donneur, passage obligé par sa création ;
  * - le téléphone se réenregistre pour les push à chaque ouverture (jeton
@@ -58,14 +60,19 @@ function DonorTabs() {
     <>
       <PushBridge />
       <AlertBridge donor={donor.data} />
-      <Tabs tabBar={(props) => <TabBar {...props} />} screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: colors.canvas } }}>
+      {/* backBehavior « history » : le retour d'Historique ou des Badges ramène à l'écran d'où on vient (Accueil, Profil). */}
+      <Tabs
+        backBehavior="history"
+        tabBar={(props) => <TabBar {...props} />}
+        screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: colors.canvas } }}
+      >
         <Tabs.Screen name="home" options={{ title: 'Accueil' }} />
         <Tabs.Screen name="card" options={{ title: 'Ma carte' }} />
         <Tabs.Screen name="alerts" options={{ title: 'Alertes' }} />
-        <Tabs.Screen name="history" options={{ title: 'Historique' }} />
         <Tabs.Screen name="centers" options={{ title: 'Centres' }} />
         {/* Ouverts depuis l'accueil et le profil : pas de bouton dans la barre (voir TabBar). */}
         <Tabs.Screen name="profile" options={{ title: 'Profil' }} />
+        <Tabs.Screen name="history" options={{ title: 'Historique' }} />
         <Tabs.Screen name="badges" options={{ title: 'Mes badges' }} />
       </Tabs>
     </>

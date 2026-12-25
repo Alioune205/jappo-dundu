@@ -139,7 +139,7 @@ class NearbyFacilitySerializer(HealthFacilitySummarySerializer):
     distance_km = serializers.SerializerMethodField()
 
     class Meta(HealthFacilitySummarySerializer.Meta):
-        fields = [*HealthFacilitySummarySerializer.Meta.fields, 'distance_km']
+        fields = [*HealthFacilitySummarySerializer.Meta.fields, 'address', 'distance_km']
         read_only_fields = fields
 
     def get_distance_km(self, obj) -> float | None:

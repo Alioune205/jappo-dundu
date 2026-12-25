@@ -18,7 +18,11 @@ part vers l'IA : une réponse enregistrée hors sujet serait pire qu'une
 réponse un peu plus lente.
 
 Le texte wolof doit rester celui de l'enregistrement : il s'affiche pendant
-que la voix le dit. Pour changer une réponse, refaire aussi son MP3.
+que la voix le dit. Pour changer une réponse, refaire aussi son MP3. Une
+réponse nouvelle dont le MP3 n'est pas encore dans l'application est dite par
+la voix générée (ElevenLabs) en attendant : il suffit ensuite d'ajouter le
+MP3, sans changer ce fichier (liste A_ENREGISTRER dans test_faq.py, à vider
+une fois le MP3 ajouté).
 
 Questions de base (où donner, puis-je donner, me préparer, alertes) :
 l'application a déjà leur réponse enregistrée. ``match_base`` les reconnaît
@@ -49,12 +53,22 @@ ASK = rf'(?:{JOXE}|{DERET}|{CAN}|\bndax\b)'  # une question sur le don
 WHAT = r'\b(?:def|naka|n?daka|lan)\b'  # faire, comment, quoi
 GINNAAW = r'\bg[ia]n+a{1,2}w\b'  # ginnaaw (après) ; Scribe : « ginaw »
 SICK = r'\b(?:fe{1,2}bar|fiebar|fi+ ?bar)\b'  # feebar (malade)
+# Jeûner : « damay woor », « maa ngi woor », « koor » (le Ramadan). Pas « woor » seul :
+# « wóor » (sûr) s'écrit pareil sans accent (« Ndax joxe deret dafa wóor ? »).
+FAST = (
+    r'\b(?:damay|dama|maa ?ngi|ma ?ngi|may|ngay|yaa ?ngi|dinaa) woo?r\b'
+    r'|\b(?:koor|ramadan\w*|jeun\w*|ndogu\w*)\b'
+)
+# Un âge : un nombre juste avant « at » (« fukk ak juróom ñaari at », « 17 at »), pas « benn at ».
+AGE = r'\b(?:\d{1,3}|fukki?|nyaari?|nyetti?|nyeenti?|juroomi?|ak (?:juroom )?benn) at\b'
+# Après le don : « ba noppi », « ba pare », « ginnaaw », « su ma joxee ».
+AFTER = rf'\bba (?:noppi|pare)\b|{GINNAAW}|\b[sb]u ma{{1,2}} [jxg]o[xs]e{{1,2}}\b'
 
 # Sujets précis : une question qui en parle n'est pas une question générale
 # (« Bu ma defee tatouage, ñaata weer laa wara xaar ? » parle du tatouage).
 TOPICS = (
     r'\b(?:tatou\w*|palu\w*|tang|embe*|em|enceinte|garab|medicament\w*|regles?|tension|wasin\w*|'
-    r'operation|xarit|groupe?)\b'
+    r'nam+pa\w*|allait\w*|koor|ramadan\w*|jeun\w*|operation|xarit|groupe?)\b'
 )
 
 # Salutation ou remerciement : seulement quand le donneur ne dit rien d'autre
@@ -115,6 +129,7 @@ FREQUENT = (
         "Oui. Mangez bien avant de venir et buvez beaucoup d'eau. Ne venez pas sans avoir mangé.",
         cues=((r'\blekk', r'\blaata\b'), (r'\blekk(?:uma|ul|uloo)\b', GIVE)),
         carte='prepare',
+        exclude=FAST,  # pendant le jeûne : voir « jeune »
     ),
     Frequent(
         'apres_don',
@@ -122,7 +137,12 @@ FREQUENT = (
         "te bul def liggéey bu metti ci bés boobu.",
         "Après le don, restez assis quelques minutes et mangez un peu. Buvez beaucoup, "
         "et pas de gros efforts ce jour-là.",
-        cues=((r'\bba noppi\b', WHAT), (GINNAAW, WHAT)),
+        cues=(
+            (r'\bba (?:noppi|pare)\b', WHAT),
+            (GINNAAW, WHAT),
+            # « Su ma joxee deret ba pare, ndax mën naa liggéey ? »
+            (AFTER, r'\b(?:li+g+e{1,2}y\w*|sport)\b'),
+        ),
         exclude=rf'{HOW_MANY}|\bweer|{TOPICS}',
     ),
     Frequent(
@@ -194,6 +214,8 @@ FREQUENT = (
             (r'\blan\b', r'\bwar+a? (?:a )?am\b', JOXE),
             (HOW_MANY, r'\b(?:at|kilo)\b', r'\bam\b'),
             (r'\bkilo\b', JOXE),
+            # Le donneur dit son âge : « Fukk ak juróom ñaari at laa am, ndax mën naa joxe ? »
+            (AGE, r'\bam\b', ASK),
         ),
         carte='eligibility',
         exclude=rf'\byoon\b|{TOPICS}',
@@ -238,6 +260,29 @@ FREQUENT = (
         "Non, enceinte, vous ne pouvez pas donner. Après l'accouchement, le docteur vous dira "
         "quand revenir donner.",
         cues=((r'\b(?:embe*|em|enceinte|am biir|wasin\w*)\b', rf'{ASK}|\bjigeen\b'),),
+    ),
+    Frequent(
+        'allaitement',
+        "Su ngay nàmpal, waxal ko doktoor bi ca centre ba. Moo lay seet, te mooy wax ndax mën nga joxe.",
+        "Si vous allaitez, dites-le au docteur du centre. C'est lui qui vous examine et qui dit "
+        "si vous pouvez donner.",
+        cues=((r'\b(?:nam+pa\w*|allait\w*)', rf'{ASK}|\bjigeen\b'),),
+    ),
+    Frequent(
+        'jeune',
+        "Bul joxe deret bi ngay woor : war nga lekk te naan laata ngay joxe. "
+        "Xaaral ba nga ndogu te lekk bu baax.",
+        "Ne donnez pas votre sang pendant le jeûne : il faut avoir mangé et bu avant le don. "
+        "Attendez d'avoir rompu le jeûne et bien mangé.",
+        cues=((FAST, ASK),),
+    ),
+    Frequent(
+        'peur_aiguille',
+        "Bul ragal. Dangay yëg puso bi tuuti rekk, te du yàgg. Waxal ko infirmier bi ne danga ragal, "
+        "dina la dimbali.",
+        "N'ayez pas peur. Vous sentez juste un peu l'aiguille, et ça ne dure pas. Dites à l'infirmier "
+        "que vous avez peur, il vous aidera.",
+        cues=((r'\b(?:ragal\w*|tiit\w*)', rf'\b(?:p(?:ou|o|u)ss?(?:o|eau)|pi[kq]+i+r\w*|aiguille|piqu\w*)\b|{GIVE}'),),
     ),
     Frequent(
         'regles',
@@ -361,13 +406,22 @@ def follow_ups(card):
     return [question for key, question in FOLLOW_UPS.items() if key != card][:2]
 
 
-def frequent_reply(entry):
-    """Réponse prête pour l'API : le texte enregistré, son MP3 dans l'application, des questions de base."""
+def frequent_reply(entry, language=None):
+    """Réponse prête pour l'API : le texte enregistré, son MP3 dans l'application, des questions de base.
+
+    ``language`` 'fr' (le donneur a choisi le français) : le texte français, dit par la voix générée.
+    """
+    french = language == 'fr'
     return {
         'carte': entry.carte,
         'centre': None,
         'enregistree': False,
-        'reponse': {'langue': 'wo', 'wolof': entry.wolof, 'francais': entry.francais, 'clip': entry.clip},
+        'reponse': {
+            'langue': 'fr' if french else 'wo',
+            'wolof': entry.wolof,
+            'francais': entry.francais,
+            'clip': None if french else entry.clip,
+        },
         'suggestions': follow_ups(entry.carte),
         'source': 'frequente',
         'a_retenir': [],

@@ -1,8 +1,8 @@
 import { ageOn, deadline, maskFrDate, parseFrDate, timeAgo, toFrInput } from '@/lib/dates'
 import { formatDistance, roundCoords } from '@/lib/location'
 import { EMPTY_DONOR, validateDonor } from '@/lib/validation'
-import { pendingCount, sortRequests } from '@/features/alerts/format'
-import { buildTimeline, recoveryProgress } from '@/features/history/timeline'
+import { pendingCount, shortFacilityName, sortRequests, splitFeatured, spokenDeadline } from '@/features/alerts/format'
+import { buildTimeline, firstDonationMonth } from '@/features/history/timeline'
 import type { FacilitySummary, MyDonation, MyResponse, NearbyRequest } from '@/types/api'
 
 const TODAY = new Date(2026, 9, 4, 12, 0)
@@ -106,6 +106,26 @@ describe('liste des alertes', () => {
     expect(pendingCount([request(1, null), request(2, 'accepted'), request(3, 'cancelled'), request(4, 'declined')])).toBe(2)
     expect(pendingCount(undefined)).toBe(0)
   })
+
+  it('met en tête la première demande, jamais une demande déclinée', () => {
+    const { featured, others } = splitFeatured(sortRequests([request(1, null), request(2, 'accepted'), request(3, 'declined')]))
+    expect(featured?.id).toBe(2)
+    expect(others.map((r) => r.id)).toEqual([1, 3])
+    const declined = splitFeatured([request(4, 'declined')])
+    expect(declined.featured).toBeNull()
+    expect(declined.others.map((r) => r.id)).toEqual([4])
+    expect(splitFeatured([]).featured).toBeNull()
+  })
+
+  it('dit l’échéance à la française et raccourcit le nom du centre', () => {
+    expect(spokenDeadline(new Date(2026, 9, 4, 15, 0).toISOString(), TODAY)).toBe('avant 15 h')
+    expect(spokenDeadline(new Date(2026, 9, 5, 8, 30).toISOString(), TODAY)).toBe('avant demain 8 h 30')
+    expect(shortFacilityName({ name: 'Centre National de Transfusion Sanguine (CNTS)', city: 'Dakar' })).toBe('CNTS de Dakar')
+    expect(shortFacilityName({ name: 'CHU de Fann', city: 'Dakar' })).toBe('CHU de Fann')
+    expect(shortFacilityName({ name: 'Centre Hospitalier Universitaire de Fann', city: 'Dakar' })).toBe('CHU de Fann')
+    expect(shortFacilityName({ name: 'Centre Hospitalier National de Pikine', city: 'Pikine' }, '\n')).toBe('CHN\nde Pikine')
+    expect(shortFacilityName({ name: 'Hôpital Principal de Dakar', city: 'Dakar' })).toBe('Hôpital Principal de Dakar')
+  })
 })
 
 describe('historique', () => {
@@ -119,22 +139,29 @@ describe('historique', () => {
     updated_at: at,
   })
 
-  it('fusionne dons et réponses par mois, sans doublon pour un même don', () => {
-    const sections = buildTimeline({
-      donations: [donation],
-      responses: [
-        response(1, 'donated', 40, '2026-06-12T09:00:00Z'),
-        response(2, 'declined', 41, '2026-09-20T08:00:00Z'),
-        response(3, 'accepted', 42, '2026-09-28T08:00:00Z'),
-      ],
-    })
-    expect(sections.map((s) => s.title)).toEqual(['Septembre 2026', 'Juin 2026'])
-    expect(sections[0].data.map((i) => i.key)).toEqual(['r3', 'r2'])
-    expect(sections[1].data.map((i) => i.key)).toEqual(['d7'])
+  const older: MyDonation = { id: 3, facility, donated_on: '2025-04-12', blood_request: null, created_at: '2025-04-12T10:00:00Z' }
+  const history = {
+    donations: [donation, older],
+    responses: [
+      response(1, 'donated', 40, '2026-06-12T09:00:00Z'),
+      response(2, 'declined', 41, '2026-09-20T08:00:00Z'),
+      response(3, 'accepted', 42, '2026-09-28T08:00:00Z'),
+    ],
+  }
+
+  it('fusionne dons et réponses par année, sans doublon pour un même don', () => {
+    const sections = buildTimeline(history)
+    expect(sections.map((s) => s.title)).toEqual(['2026', '2025'])
+    expect(sections[0].data.map((i) => i.key)).toEqual(['r3', 'r2', 'd7'])
+    expect(sections[1].data.map((i) => i.key)).toEqual(['d3'])
+    expect(sections[0].data[2].fromRequest).toBe(true)
+    expect(sections[1].data[0].fromRequest).toBe(false)
   })
 
-  it('mesure la récupération entre deux dons', () => {
-    expect(recoveryProgress('2026-06-12', '2026-10-10', new Date(2026, 7, 11))).toBeCloseTo(0.5, 1)
-    expect(recoveryProgress(null, null)).toBe(1)
+  it('filtre les dons ou les réponses et date le premier don', () => {
+    expect(buildTimeline(history, 'donations').flatMap((s) => s.data.map((i) => i.key))).toEqual(['d7', 'd3'])
+    expect(buildTimeline(history, 'responses').flatMap((s) => s.data.map((i) => i.key))).toEqual(['r3', 'r2'])
+    expect(firstDonationMonth(history.donations)).toBe('avril 2025')
+    expect(firstDonationMonth([])).toBeNull()
   })
 })

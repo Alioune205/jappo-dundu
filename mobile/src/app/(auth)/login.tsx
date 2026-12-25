@@ -133,7 +133,7 @@ export default function LoginScreen() {
               <AccountField
                 label="Identifiant"
                 icon="user"
-                placeholder="ex. amb.diallo"
+                placeholder="ex. dr.diop"
                 value={username}
                 onChangeText={(v) => {
                   setUsername(v)
