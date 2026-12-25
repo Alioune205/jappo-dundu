@@ -89,9 +89,9 @@ describe('micro de l’assistant', () => {
     ;(hasVoiceConsent as jest.Mock).mockResolvedValueOnce(false)
     await setup()
     await pressIn()
-    // L'accord dit où partent la voix (ElevenLabs) et la question (IA du serveur).
-    expect(screen.getByText(/envoyée à ElevenLabs/)).toBeTruthy()
-    expect(screen.getByText(/Google Gemini/)).toBeTruthy()
+    // L'accord dit que la voix est envoyée, sans nommer les services utilisés.
+    expect(screen.getByText(/voix est envoyée pour être transformée en texte/)).toBeTruthy()
+    expect(screen.queryByText(/ElevenLabs|Gemini|Grok/)).toBeNull()
     expect(recorder().record).not.toHaveBeenCalled()
 
     await fireEvent.press(screen.getByText('J’accepte'))
@@ -208,7 +208,7 @@ describe('question écrite', () => {
     await type('Ndax mën naa joxe ?')
     await fireEvent.press(screen.getByLabelText('Envoyer le message'))
     await flush()
-    expect(screen.getByText(/votre question \(dite ou écrite\)/)).toBeTruthy()
+    expect(screen.getByText(/à voix haute ou l’écrire/)).toBeTruthy()
     expect(props.onText).not.toHaveBeenCalled()
 
     await fireEvent.press(screen.getByText('J’accepte'))
