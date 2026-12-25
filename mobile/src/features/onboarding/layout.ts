@@ -1,6 +1,6 @@
 /**
  * Géométrie de l'onboarding, calculée à partir de la fenêtre et des marges
- * sûres. Partagée avec la transition du splash (src/components/SplashHandoff)
+ * sûres. Partagée avec l’animation d’entrée (src/features/entrance)
  * pour que le logo du splash atterrisse exactement sur la marque de la barre
  * du haut.
  */

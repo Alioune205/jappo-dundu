@@ -73,12 +73,26 @@ Compte de démonstration (`seed_demo_data.py`) : `awa.ndiaye` / `Password123!`.
 3. **Profil donneur** (`/donor-setup`, étape 2 sur 2) : groupe sanguin, sexe, dates, disponibilité ;
    position et alertes push demandées en contexte. Obligatoire avant l'espace
    donneur, modifiable ensuite depuis Profil.
-4. **Onglets** :
+4. **Onglets** (Accueil, Ma carte, Alertes, Centres, avec au milieu de la
+   barre le bouton surélevé « Jappo IA » de l'assistant) :
+   - **Ma carte** : nom, numéro de carte, groupe sanguin et QR code à présenter au centre ;
+     « Agrandir le code » l'affiche en plein écran sur fond blanc, le « ? » explique la carte ;
    - **Alertes** : demandes compatibles autour du donneur (`GET /api/sang/requests/nearby/`),
-     en temps réel ; « Je viens donner » / « Pas cette fois » / désistement
-     (`POST /api/sang/requests/<id>/respond/`), itinéraire et appel une fois engagé ;
-   - **Historique** : dons et réponses par mois, délai avant le prochain don ;
-   - **Profil** : disponibilité, position, alertes push, déconnexion.
+     en temps réel. La plus pressante est en tête (photo, « Besoin de sang », groupe et
+     échéance, distance) avec « Je peux venir » / « Pas cette fois »
+     (`POST /api/sang/requests/<id>/respond/`) ; les autres suivent dans « Autres appels ».
+     Une fois engagé : itinéraire, appel et désistement dans le détail. L'interrupteur
+     en haut à droite rend le donneur disponible ou non ;
+   - **Centres** : carte plein écran (MapLibre GL JS et tuiles OpenFreeMap, sans clé,
+     dans une WebView sur le téléphone et un iframe dans le navigateur) avec les
+     banques de sang en rouge, les hôpitaux en bleu nuit, les collectes (filtre
+     « Tous ») et le point bleu de la position du téléphone. La fiche du bas montre le
+     centre choisi : appel et itinéraire. La recherche cherche par nom ou quartier ;
+     l'icône liste ouvre la liste avec les filtres, qui remplace aussi la carte hors ligne ;
+   - **Historique** (ligne « Mes dons » de l'accueil) : nombre de dons depuis le premier,
+     puis dons et réponses aux appels par année, filtrables. Toucher une ligne montre le
+     centre, l'itinéraire et l'appel ;
+   - **Profil** (avatar de l'accueil) : disponibilité, position, alertes push, déconnexion.
 
 ## Temps réel, push et hors ligne
 
@@ -101,7 +115,8 @@ Pour les donneurs qui ne lisent pas, un bouton 🔊 (« Écouter en wolof ») li
 - **une alerte** (bandeau rouge de l'alerte plein écran et chaque demande de
   l'écran Alertes) : gravité, hôpital, groupe demandé, puis « appuyez sur le
   bouton rouge » ;
-- **l'aptitude** (encadré « Vous pouvez donner » de l'accueil) : une phrase
+- **l'aptitude** (ligne « Votre corps récupère » de l'accueil, affichée quand le
+  donneur ne peut pas encore donner) : une phrase
   selon la situation (apte, délai en cours, indisponible, âge, poids, plafond
   annuel), la raison principale dans l'ordre du serveur, puis l'explication de
   l'encadré (règles du don, préparation, carte, centres) si elle est enregistrée.
@@ -122,7 +137,7 @@ arrière-plan).
 
 ### Assistant vocal
 
-Un bouton rond en bas de l'accueil ouvre `/assistant` (« Laaj ma ci wolof ») :
+Le bouton « Jappo IA », au centre de la barre d'onglets, ouvre `/assistant` :
 une conversation avec l'assistant. Le donneur pose sa question au micro (wolof
 ou français), touche une des quatre images ou une suggestion ; la réponse est
 dite dans sa langue et l'action utile s'affiche (itinéraire, alerte…).
@@ -138,7 +153,7 @@ Quatre questions de base répondent sans IA, avec les enregistrements wolof :
 
 Ces réponses ne sont jamais inventées : données de l'application et phrases
 enregistrées seulement (`src/features/assistant/answers.ts`). Une question
-n'apparaît que si sa voix est enregistrée, et le bouton de l'accueil dès
+n'apparaît que si sa voix est enregistrée, et le bouton de la barre dès
 qu'une question est disponible. La réponse est relue seulement quand elle
 change (autre centre, nouvelle alerte), pas à chaque rafraîchissement.
 
@@ -274,8 +289,14 @@ téléphone (`expo-dev-client` et `eas.json` sont en place) :
 adresse de l'API, identifiants OAuth clients). Pour qu'un téléphone du même Wi-Fi
 joigne l'API de développement : `WEB_BIND=0.0.0.0` et l'IP du PC dans
 `ALLOWED_HOSTS` (`backend/.env`), cette même IP dans `EXPO_PUBLIC_API_URL`,
-et les ports 8000 et 8081 autorisés par le pare-feu (réseau privé). Sans identifiants, les boutons restent visibles en développement
-(un message explique quoi configurer) et disparaissent des versions publiées.
+et les ports 8000 et 8081 autorisés par le pare-feu (réseau privé). Sans identifiants, les boutons
+ne s'affichent pas : un bouton visible est un bouton qui fonctionne.
+
+Pour la version web, le client OAuth **Web** suffit. Dans la console, l'adresse exacte
+de l'application, **sans barre finale**, va à la fois dans « Origines JavaScript
+autorisées » et dans « URI de redirection autorisés » : `https://jappo-dundu.….workers.dev`
+et `http://localhost:8081` pour le développement (sinon Google répond
+`redirect_uri_mismatch`).
 
 ## Notifications push (FCM) : mise en place
 

@@ -28,6 +28,9 @@ const PATHS = {
   eyeOff: 'M2.5 12s3.5-6.5 9.5-6.5S21.5 12 21.5 12s-3.5 6.5-9.5 6.5S2.5 12 2.5 12zM4.5 4.5l15 15',
   lock: 'M6.5 10.5h11a1.5 1.5 0 0 1 1.5 1.5v7a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 5 19v-7a1.5 1.5 0 0 1 1.5-1.5zM8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5',
   arrowLeft: 'M19 12H5M11 6l-6 6 6 6',
+  arrowUpRight: 'M7 17L17 7M9 7h8v8',
+  card: 'M4.5 6h15a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1zM3.5 10h17M7 14.5h4',
+  history: 'M4.5 12a7.5 7.5 0 1 0 2.2-5.3M4.5 4.5V8H8M12 8v4l2.5 1.5',
   calendar: 'M5.5 6.5h13a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1h-13a1 1 0 0 1-1-1v-11a1 1 0 0 1 1-1zM4.5 10.5h15M9 4.5v4M15 4.5v4',
   shield: 'M12 3.5l7 3v5c0 4.5-3 7.8-7 9-4-1.2-7-4.5-7-9v-5z',
   home: 'M4 10.5L12 4l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5.5h-5V20H5a1 1 0 0 1-1-1z',
@@ -44,10 +47,22 @@ const PATHS = {
   mic: 'M9 6.5a3 3 0 0 1 6 0v5a3 3 0 0 1-6 0zM5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3M9 21h6',
   chat: 'M5 5h14a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-8l-5 3.5V16H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zM8.5 9.5h7M8.5 12.5h4.5',
   glass: 'M7 4h10l-1.4 15.1a1 1 0 0 1-1 .9H9.4a1 1 0 0 1-1-.9zM7.6 10h8.8',
+  play: 'M8 5.5v13l10-6.5z',
+  grid: 'M4.5 4.5h6v6h-6zM13.5 4.5h6v6h-6zM4.5 13.5h6v6h-6zM13.5 13.5h6v6h-6z',
+  send: 'M20.5 3.5l-10 10M20.5 3.5l-6.5 17-3.5-7-7-3.5z',
+  search: 'M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13zM15.3 15.3L20 20',
+  list: 'M9 6.5h11M9 12h11M9 17.5h11M4.5 6.5h.01M4.5 12h.01M4.5 17.5h.01',
+  map: 'M9 4.5L3.5 6.5v13L9 17.5l6 2 5.5-2v-13L15 4.5l-6 2zM9 4.5v13M15 6.5v13',
+  help: 'M9.6 9.4a2.5 2.5 0 1 1 3.4 2.4c-.6.3-1 .8-1 1.5v.5M12 16.8v.1',
+  expand: 'M4.5 9V4.5H9M15 4.5h4.5V9M19.5 15v4.5H15M9 19.5H4.5V15',
+  sliders: 'M4 6.5h8.5M16.5 6.5H20M4 12h3M11 12h9M4 17.5h10.5M18.5 17.5H20M14.5 4.5v4M9 10v4M16.5 15.5v4',
   settings: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z',
 } as const
 
 export type IconName = keyof typeof PATHS
+
+/** Pictogrammes pleins (le triangle de lecture, comme dans les messageries). */
+const FILLED: ReadonlySet<IconName> = new Set(['play'])
 
 interface IconProps {
   name: IconName
@@ -62,8 +77,8 @@ export function Icon({ name, size = 22, color = 'fg', strokeWidth = 1.8 }: IconP
   const common = { stroke, strokeWidth, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const, fill: 'none' }
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24">
-      <Path d={PATHS[name]} {...common} />
-      {name === 'clock' && <Circle cx={12} cy={12} r={8.5} {...common} />}
+      <Path d={PATHS[name]} {...common} fill={FILLED.has(name) ? stroke : 'none'} />
+      {(name === 'clock' || name === 'help') && <Circle cx={12} cy={12} r={8.5} {...common} />}
       {name === 'user' && <Circle cx={12} cy={8.5} r={3.5} {...common} />}
       {name === 'pin' && <Circle cx={12} cy={10} r={2.3} {...common} />}
       {name === 'location' && <Circle cx={12} cy={12} r={5.5} {...common} />}

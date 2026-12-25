@@ -1,16 +1,14 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { ActivityIndicator, Platform, Pressable, StyleSheet, View } from 'react-native'
 import * as AppleAuthentication from 'expo-apple-authentication'
+import { exchangeCodeAsync } from 'expo-auth-session'
 import * as Google from 'expo-auth-session/providers/google'
-import * as WebBrowser from 'expo-web-browser'
 import Svg, { Path } from 'react-native-svg'
 import { Text } from '@/components/ui/Text'
 import type { SocialProvider } from '@/context/AuthContext'
+import { ApiError } from '@/lib/api'
 import { OAUTH } from '@/lib/config'
 import { radius, space, useTheme } from '@/theme'
-
-// Web : referme la fenêtre du fournisseur et rend la main à l'application.
-WebBrowser.maybeCompleteAuthSession()
 
 type Submit = (provider: SocialProvider, payload: Record<string, string>) => Promise<void>
 
@@ -20,12 +18,12 @@ interface SocialButtonsProps {
   onToken: Submit
 }
 
-const googleClientId = Platform.select({
-  android: OAUTH.google.androidClientId,
-  ios: OAUTH.google.iosClientId,
-  default: OAUTH.google.webClientId,
-})
-const googleReady = !!googleClientId
+const googleClientId = () =>
+  Platform.select({
+    android: OAUTH.google.androidClientId,
+    ios: OAUTH.google.iosClientId,
+    default: OAUTH.google.webClientId,
+  })
 /** Apple : iOS uniquement (exigence de l'App Store dès qu'une connexion sociale est proposée). */
 const appleCandidate = Platform.OS === 'ios'
 
@@ -35,8 +33,7 @@ const appleCandidate = Platform.OS === 'ios'
  * session (backend/identity/social.py).
  *
  * Un fournisseur non configuré (identifiants OAuth absents, voir
- * mobile/README.md) reste visible en développement avec une explication,
- * et disparaît des versions publiées.
+ * mobile/README.md) n'est pas proposé : un bouton affiché fonctionne.
  */
 export function SocialButtons({ label, onToken }: SocialButtonsProps) {
   const { colors } = useTheme()
@@ -54,17 +51,20 @@ export function SocialButtons({ label, onToken }: SocialButtonsProps) {
     try {
       await onToken(provider, payload)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Connexion impossible.')
+      setError(
+        err instanceof ApiError && err.status === 503
+          ? unavailable(provider)
+          : err instanceof Error
+            ? err.message
+            : 'Connexion impossible.'
+      )
     } finally {
       setBusy(null)
     }
   }
-  const missing = (name: string) => () =>
-    setError(`${name} n’est pas encore configuré : renseignez ses identifiants OAuth dans mobile/.env (voir README).`)
 
-  const showGoogle = googleReady || __DEV__
-  const showApple = appleAvailable
-  if (!showGoogle && !showApple) return null
+  const googleReady = !!googleClientId()
+  if (!googleReady && !appleAvailable) return null
 
   return (
     <View style={styles.wrapper}>
@@ -75,13 +75,10 @@ export function SocialButtons({ label, onToken }: SocialButtonsProps) {
         </Text>
         <View style={[styles.rule, { backgroundColor: colors.line }]} />
       </View>
-      {showGoogle &&
-        (googleReady ? (
-          <GoogleButton busy={busy === 'google'} disabled={!!busy} onIdToken={(id_token) => run('google', { id_token })} onError={setError} />
-        ) : (
-          <ProviderButton provider="google" onPress={missing('Google')} />
-        ))}
-      {showApple && (
+      {googleReady && (
+        <GoogleButton busy={busy === 'google'} disabled={!!busy} onIdToken={(id_token) => run('google', { id_token })} onError={setError} />
+      )}
+      {appleAvailable && (
         <ProviderButton
           provider="apple"
           busy={busy === 'apple'}
@@ -126,20 +123,59 @@ function GoogleButton({
   busy: boolean
   disabled: boolean
   onIdToken: (token: string) => void
-  onError: (message: string) => void
+  onError: (message: string | null) => void
 }) {
   const [request, response, promptAsync] = Google.useIdTokenAuthRequest({
     androidClientId: OAUTH.google.androidClientId,
     iosClientId: OAUTH.google.iosClientId,
     webClientId: OAUTH.google.webClientId,
+    // Échange fait ici : celui de la bibliothèque échoue sans rien dire (réseau coupé, code refusé).
+    shouldAutoExchangeCode: false,
   })
-  const handlers = useLatest({ onIdToken, onError })
+  const [exchanging, setExchanging] = useState(false)
+  const handlers = useLatest({ onIdToken, onError, request })
   // Une réponse du fournisseur = un seul envoi au serveur, quels que soient les rendus suivants.
   useEffect(() => {
-    if (response?.type === 'success' && response.params.id_token) handlers.current.onIdToken(response.params.id_token)
-    else if (response?.type === 'error') handlers.current.onError(response.error?.message ?? 'Connexion Google impossible.')
+    if (response?.type === 'error') handlers.current.onError(GOOGLE_FAILED)
+    if (response?.type !== 'success') return
+    // Web : jeton rendu directement. Téléphone : code à échanger contre le jeton.
+    if (response.params.id_token) {
+      handlers.current.onIdToken(response.params.id_token)
+      return
+    }
+    const exchange = async () => {
+      setExchanging(true)
+      try {
+        const { idToken } = await exchangeCodeAsync(
+          {
+            clientId: googleClientId() ?? '',
+            code: response.params.code ?? '',
+            redirectUri: handlers.current.request?.redirectUri ?? '',
+            extraParams: { code_verifier: handlers.current.request?.codeVerifier ?? '' },
+          },
+          Google.discovery
+        )
+        if (idToken) handlers.current.onIdToken(idToken)
+        else handlers.current.onError(GOOGLE_FAILED)
+      } catch {
+        handlers.current.onError(GOOGLE_FAILED)
+      } finally {
+        setExchanging(false)
+      }
+    }
+    void exchange()
   }, [response, handlers])
-  return <ProviderButton provider="google" busy={busy} disabled={disabled || !request} onPress={() => promptAsync()} />
+  const open = async () => {
+    onError(null)
+    try {
+      const result = await promptAsync()
+      if (result?.type === 'locked') onError('La fenêtre de Google est déjà ouverte. Terminez-y la connexion, ou fermez-la et réessayez.')
+    } catch (err) {
+      const blocked = (err as { code?: string }).code === 'ERR_WEB_BROWSER_BLOCKED'
+      onError(blocked ? 'Votre navigateur a bloqué la fenêtre de Google. Autorisez-la, puis réessayez.' : GOOGLE_FAILED)
+    }
+  }
+  return <ProviderButton provider="google" busy={busy || exchanging} disabled={disabled || exchanging || !request} onPress={open} />
 }
 
 /** Référence toujours à jour vers les derniers rappels, sans relancer les effets. */
@@ -150,6 +186,11 @@ function useLatest<T>(value: T) {
   })
   return ref
 }
+
+const GOOGLE_FAILED = 'La connexion avec Google n’a pas abouti. Réessayez, ou utilisez votre numéro de téléphone.'
+
+const unavailable = (provider: SocialProvider) =>
+  `La connexion avec ${provider === 'google' ? 'Google' : 'Apple'} est indisponible pour le moment. Utilisez votre numéro de téléphone.`
 
 const LABELS: Record<SocialProvider, string> = {
   google: 'Continuer avec Google',

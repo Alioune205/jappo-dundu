@@ -5,6 +5,9 @@
  * - sur 401 : un seul rafraîchissement partagé par toutes les requêtes en
  *   cours (le backend fait tourner le refresh token et révoque l'ancien :
  *   deux rafraîchissements parallèles déconnecteraient l'utilisateur) ;
+ * - rafraîchissement refusé par le serveur : la session est fermée et les
+ *   abonnés de `onSessionExpired` prévenus ; un défaut de réseau, lui, ne
+ *   ferme jamais la session ;
  * - erreurs au format DRF ({"detail"} ou erreurs par champ) converties en
  *   ApiError lisible ;
  * - corps JSON, ou FormData pour envoyer un fichier (`api.upload`).
@@ -69,6 +72,24 @@ export function parseError(status: number, data: unknown): ApiError {
   return new ApiError(status, direct ?? (Object.keys(fieldErrors).length ? 'Vérifiez les champs signalés.' : fallback), fieldErrors)
 }
 
+type SessionListener = () => void
+const sessionExpiredListeners = new Set<SessionListener>()
+
+/** Prévient quand le serveur met fin à la session en cours d'usage ; retourne le désabonnement. */
+export function onSessionExpired(listener: SessionListener) {
+  sessionExpiredListeners.add(listener)
+  return () => {
+    sessionExpiredListeners.delete(listener)
+  }
+}
+
+function expireSession() {
+  // Déjà fermée (déconnexion, ou autre requête refusée au même moment) : une seule annonce.
+  if (!session.getRefresh()) return
+  session.clear().catch(() => undefined)
+  sessionExpiredListeners.forEach((listener) => listener())
+}
+
 export type RefreshOutcome = 'ok' | 'rejected' | 'offline'
 
 let refreshInFlight: Promise<RefreshOutcome> | null = null
@@ -89,6 +110,8 @@ export function refreshSession(): Promise<RefreshOutcome> {
         headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
         body: JSON.stringify({ refresh }),
       })
+      // Déconnexion ou autre compte entre-temps : cette réponse ne concerne plus la session en cours.
+      if (session.getRefresh() !== refresh) return 'offline'
       if (response.status === 401 || response.status === 400) return 'rejected'
       if (!response.ok) return 'offline'
       const tokens = (await response.json()) as { access: string; refresh?: string }
@@ -101,10 +124,6 @@ export function refreshSession(): Promise<RefreshOutcome> {
     }
   })()
   return refreshInFlight
-}
-
-export async function refreshTokens(): Promise<boolean> {
-  return (await refreshSession()) === 'ok'
 }
 
 type Query = Record<string, string | number | boolean | null | undefined>
@@ -144,8 +163,12 @@ export async function request<T>(path: string, options: RequestOptions = {}, ret
     throw new ApiError(0, STATUS_MESSAGES[0])
   }
 
-  if (response.status === 401 && auth && !retried && (await refreshTokens())) {
-    return request<T>(path, options, true)
+  if (response.status === 401 && auth && !retried) {
+    const outcome = await refreshSession()
+    if (outcome === 'ok') return request<T>(path, options, true)
+    // Rafraîchissement impossible pour l'instant : une erreur de connexion, pas un refus (la session reste ouverte).
+    if (outcome === 'offline') throw new ApiError(0, STATUS_MESSAGES[0])
+    expireSession()
   }
 
   const text = response.status === 204 ? '' : await response.text()

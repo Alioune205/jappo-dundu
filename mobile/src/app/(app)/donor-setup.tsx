@@ -23,7 +23,7 @@ import type { DonorGroup, DonorProfile, Sex } from '@/types/api'
 import { FULL_FEATURES } from '@/lib/features'
 import { BLOOD_GROUPS } from '@/lib/constants'
 
-/** Registre des groupes rares : recherché dans tout le pays quand un patient en a besoin. */
+/** Registre des groupes rares : recherché quand un patient en a besoin. */
 const RARE_PHENOTYPES = [
   { value: 'none', label: 'Aucun / je ne sais pas' },
   { value: 'bombay', label: 'Phénotype Bombay (Oh)' },

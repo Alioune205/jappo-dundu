@@ -17,6 +17,9 @@ export interface Coords {
   longitude: number
 }
 
+/** Repli quand aucune position n'est connue : centre de Dakar (CNTS, Fann). */
+export const DAKAR: Coords = { latitude: 14.6928, longitude: -17.4467 }
+
 export type LocationStatus = 'checking' | 'granted' | 'undetermined' | 'denied' | 'unavailable'
 
 /**
@@ -80,6 +83,12 @@ export function moveOrigin(coords: Coords, moveKm: number) {
   sharedOrigin = roundCoords(coords)
   originListeners.forEach((listener) => listener())
   return true
+}
+
+/** À la déconnexion : le compte suivant repart de sa propre position. */
+export function forgetOrigin() {
+  sharedOrigin = null
+  originListeners.forEach((listener) => listener())
 }
 
 /** Refus définitif : seuls les réglages du téléphone peuvent le lever. */

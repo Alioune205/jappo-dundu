@@ -4,8 +4,10 @@ import {
   answerFor,
   availableQuestions,
   centerClip,
-  featuredQuestion,
   mostUrgent,
+  orderedQuestions,
+  QUESTIONS,
+  recordedLine,
   whereVoice,
 } from '@/features/assistant/answers'
 import type { ClipKey } from '@/features/voice/keys'
@@ -45,18 +47,40 @@ describe('questions proposées', () => {
 })
 
 describe('« Pour vous » à l’ouverture', () => {
-  const ALL = ['where', 'eligibility', 'prepare', 'alerts'] as const
   const eligible = { is_eligible: true }
 
   it('selon la situation du donneur : alerte proche, sinon où donner, sinon quand redonner', () => {
-    expect(featuredQuestion(eligible, request(1, 'critical'), ALL)).toBe('alerts')
-    expect(featuredQuestion(eligible, request(1, 'normal'), ALL)).toBe('where')
-    expect(featuredQuestion(eligible, null, ALL)).toBe('where')
-    expect(featuredQuestion({ is_eligible: false }, request(1, 'critical'), ALL)).toBe('eligibility')
+    const first = (...args: [Parameters<typeof orderedQuestions>[1], Parameters<typeof orderedQuestions>[2]]) => orderedQuestions(QUESTIONS, ...args)[0].id
+    expect(first(eligible, request(1, 'critical'))).toBe('alerts')
+    expect(first(eligible, request(1, 'normal'))).toBe('where')
+    expect(first(eligible, null)).toBe('where')
+    expect(first({ is_eligible: false }, request(1, 'critical'))).toBe('eligibility')
+    // Les autres gardent leur ordre, aucune n'est perdue.
+    expect(orderedQuestions(QUESTIONS, eligible, request(1, 'critical'))).toHaveLength(QUESTIONS.length)
+  })
+})
+
+describe('phrase affichée avec une réponse enregistrée', () => {
+  const known = {
+    hasOrigin: true,
+    locating: false,
+    centersLoading: false,
+    nearest: { name: 'Centre Hospitalier Universitaire de Fann' },
+    alertsLoading: false,
+    urgent: null,
+    donor: { is_eligible: true, is_available: true, ineligibility_reasons: [] },
+  } as unknown as Parameters<typeof recordedLine>[1]
+
+  it('dit la réponse, pas la question', () => {
+    expect(recordedLine('where', known)?.french).toContain('Fann')
+    expect(recordedLine('eligibility', known)?.french).toContain('Vous pouvez donner')
+    expect(recordedLine('alerts', known)?.french).toContain('Pas d’alerte')
+    expect(recordedLine('where', { ...known, hasOrigin: false })?.french).toContain('où vous êtes')
   })
 
-  it('rien de marqué si la question choisie ne peut pas être dite', () => {
-    expect(featuredQuestion(eligible, null, ['prepare', 'alerts'])).toBeNull()
+  it('se tait tant que les données arrivent ou quand la carte suffit', () => {
+    expect(recordedLine('alerts', { ...known, alertsLoading: true })).toBeNull()
+    expect(recordedLine('alerts', { ...known, urgent: request(1, 'critical') } as typeof known)).toBeNull()
   })
 })
 

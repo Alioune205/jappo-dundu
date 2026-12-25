@@ -13,6 +13,8 @@ import { alertVoice } from '@/features/voice/messages'
 import { VoiceButton } from '@/features/voice/VoiceButton'
 import { RESPONSE_LABEL, units, URGENCY } from './format'
 
+const VOICE_SIZE = 36
+
 interface RequestCardProps {
   request: NearbyRequest
   now: number
@@ -39,6 +41,7 @@ export const RequestCard = memo(function RequestCard({ request, now, onPress }: 
 
   return (
     <Animated.View style={pressStyle}>
+      {/* Le bouton de lecture est posé par-dessus la carte, pas dedans : un bouton ne doit pas en contenir un autre. */}
       <Pressable
         onPress={() => onPress(request.id)}
         onPressIn={() => pressed.set(withSpring(1, motion.press))}
@@ -72,7 +75,7 @@ export const RequestCard = memo(function RequestCard({ request, now, onPress }: 
               {place}
             </Text>
           </View>
-          {!settled && <VoiceButton id={`request-${request.id}`} sources={alertVoice(request)} size={36} />}
+          {!settled && <View style={styles.voiceSpace} />}
         </View>
 
         <View style={[styles.foot, { borderTopColor: colors.line }]}>
@@ -103,6 +106,11 @@ export const RequestCard = memo(function RequestCard({ request, now, onPress }: 
           </View>
         </View>
       </Pressable>
+      {!settled && (
+        <View style={styles.voice}>
+          <VoiceButton id={`request-${request.id}`} sources={alertVoice(request)} size={VOICE_SIZE} />
+        </View>
+      )}
     </Animated.View>
   )
 })
@@ -120,6 +128,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.lg,
     height: 44,
   },
+  voiceSpace: { width: VOICE_SIZE, height: VOICE_SIZE },
+  voice: { position: 'absolute', top: space.lg, right: space.lg },
   status: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   cta: { flexDirection: 'row', alignItems: 'center', gap: 2 },
 })

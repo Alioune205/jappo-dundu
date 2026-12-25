@@ -70,7 +70,7 @@ const HELP: HelpContent = {
     },
     {
       title: 'Un souci ?',
-      body: 'Le centre de transfusion de votre région peut vous aider à créer votre compte.',
+      body: 'Un centre de transfusion de la région de Dakar peut vous aider à créer votre compte.',
     },
   ],
 }

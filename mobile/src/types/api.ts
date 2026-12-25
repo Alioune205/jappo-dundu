@@ -69,6 +69,8 @@ export interface NearbyFacility extends FacilitySummary {
   facility_type: FacilityType
   facility_type_display: string
   region_display: string
+  /** « Avenue Cheikh Anta Diop, Fann » : l'accueil en affiche le quartier. */
+  address?: string
   distance_km: number | null
 }
 

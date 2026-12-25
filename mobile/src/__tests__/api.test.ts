@@ -1,4 +1,4 @@
-import { ApiError, parseError, refreshTokens, request } from '@/lib/api'
+import { ApiError, onSessionExpired, parseError, refreshSession, request } from '@/lib/api'
 import { session } from '@/lib/session'
 
 jest.mock('@/lib/session', () => {
@@ -62,8 +62,8 @@ describe('rafraîchissement du jeton', () => {
       return json(200, {})
     }) as jest.Mock
 
-    const results = await Promise.all([refreshTokens(), refreshTokens(), refreshTokens()])
-    expect(results).toEqual([true, true, true])
+    const results = await Promise.all([refreshSession(), refreshSession(), refreshSession()])
+    expect(results).toEqual(['ok', 'ok', 'ok'])
     // Le backend fait tourner le refresh token : un second appel avec l'ancien serait refusé.
     expect(refreshCalls).toBe(1)
     expect(session.getRefresh()).toBe('refresh-2')
@@ -88,5 +88,61 @@ describe('rafraîchissement du jeton', () => {
     }) as jest.Mock
     await expect(request('/api/users/me/')).rejects.toMatchObject({ status: 0 })
     await expect(request('/api/users/me/')).rejects.toBeInstanceOf(ApiError)
+  })
+})
+
+describe('fin de session en cours d’usage', () => {
+  const expired = jest.fn()
+  let unsubscribe: () => void
+
+  /** Toute requête reçoit un 401 ; `refresh` décide de la réponse au rafraîchissement. */
+  const serve = (refresh: () => Promise<Response>) => {
+    globalThis.fetch = jest.fn(async (url: RequestInfo | URL) =>
+      String(url).endsWith('/api/auth/token/refresh/') ? refresh() : json(401, { detail: 'expiré' })
+    ) as jest.Mock
+  }
+
+  beforeEach(async () => {
+    expired.mockClear()
+    unsubscribe = onSessionExpired(expired)
+    await session.setTokens('access-expire', 'refresh-1')
+  })
+  afterEach(() => unsubscribe())
+
+  it('rafraîchissement refusé : session fermée, une seule annonce pour plusieurs requêtes', async () => {
+    serve(async () => json(401, { detail: 'révoqué' }))
+    const results = await Promise.allSettled([request('/api/sang/donors/me/'), request('/api/users/me/')])
+    expect(results.map((r) => (r.status === 'rejected' ? (r.reason as ApiError).status : 200))).toEqual([401, 401])
+    expect(expired).toHaveBeenCalledTimes(1)
+    expect(session.getRefresh()).toBeNull()
+  })
+
+  it.each([
+    ['une coupure réseau', async () => Promise.reject(new TypeError('Network request failed'))],
+    ['une panne du serveur', async () => json(503, {})],
+    ['une limite de débit', async () => json(429, {})],
+  ])('%s pendant le rafraîchissement ne déconnecte jamais', async (_name, refresh) => {
+    serve(refresh)
+    // Statut 0 et non 401 : personne ne doit y lire un refus d'authentification.
+    await expect(request('/api/users/me/')).rejects.toMatchObject({ status: 0 })
+    expect(expired).not.toHaveBeenCalled()
+    expect(session.getRefresh()).toBe('refresh-1')
+  })
+
+  it('un refus tardif de l’ancienne session ne ferme pas celle du compte suivant', async () => {
+    serve(async () => {
+      await session.setTokens('access-autre', 'refresh-autre')
+      return json(401, { detail: 'révoqué' })
+    })
+    await expect(request('/api/users/me/')).rejects.toBeInstanceOf(ApiError)
+    expect(expired).not.toHaveBeenCalled()
+    expect(session.getRefresh()).toBe('refresh-autre')
+  })
+
+  it('un 401 sans session (déjà déconnecté) n’annonce rien', async () => {
+    await session.clear()
+    serve(async () => json(401, {}))
+    await expect(request('/api/users/me/')).rejects.toMatchObject({ status: 401 })
+    expect(expired).not.toHaveBeenCalled()
   })
 })

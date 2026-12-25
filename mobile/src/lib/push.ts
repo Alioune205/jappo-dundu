@@ -5,7 +5,9 @@
  * hôpital crée une demande (backend/push/services.py) : le donneur est
  * prévenu application fermée. Le téléphone s'enregistre auprès du backend
  * avec son jeton Expo ; à la déconnexion, le jeton est désactivé pour que
- * la personne suivante sur ce téléphone ne reçoive pas ses alertes.
+ * la personne suivante sur ce téléphone ne reçoive pas ses alertes. Si le
+ * serveur est injoignable à ce moment-là, le téléphone invalide lui-même son
+ * jeton, au besoin à l'ouverture suivante.
  *
  * Limites connues : pas de push sur le web, ni dans Expo Go sur Android
  * (il faut un « development build », voir mobile/README.md), et un
@@ -23,6 +25,10 @@ import { api } from './api'
 
 export const ALERT_CHANNEL = 'blood-alerts'
 const TOKEN_KEY = 'jappo-dundu.push-token'
+/** Déconnexion que le serveur n'a pas pu enregistrer : le jeton reste à invalider. */
+const PENDING_KEY = 'jappo-dundu.push-unregister'
+/** Invalidation du jeton en cours sur le téléphone, une seule à la fois. */
+let detaching: Promise<void> | null = null
 
 export type PushStatus = 'granted' | 'denied' | 'undetermined' | 'unsupported'
 
@@ -86,10 +92,14 @@ export async function registerForPush({ ask = false } = {}): Promise<PushStatus>
     console.warn('Notifications push : identifiant de projet EAS absent (app.json → extra.eas.projectId).')
     return status
   }
+  // Invalidation de l'ancien jeton en cours : elle emporterait celui demandé ici.
+  await detaching
   try {
     const { data: token } = await Notifications.getExpoPushTokenAsync({ projectId: id })
     await api.post('/api/push/devices/', { token, platform: Platform.OS === 'ios' ? 'ios' : 'android' })
+    // Le serveur vient d'attribuer ce téléphone au compte connecté : plus rien à désactiver.
     await AsyncStorage.setItem(TOKEN_KEY, token)
+    await AsyncStorage.removeItem(PENDING_KEY)
   } catch (err) {
     // Expo Go sur Android, Google Play Services absents, réseau coupé :
     // l'application reste utilisable, les alertes arrivent à l'ouverture.
@@ -98,12 +108,56 @@ export async function registerForPush({ ask = false } = {}): Promise<PushStatus>
   return status
 }
 
-/** Désactive le jeton de ce téléphone côté serveur (à appeler avant de révoquer la session). */
+/**
+ * Invalide le jeton sur le téléphone lui-même, sans session ni serveur :
+ * Expo le signale ensuite « DeviceNotRegistered » et le backend le désactive.
+ * Android a besoin du réseau pour cela : en cas d'échec, tout est gardé pour
+ * l'ouverture suivante.
+ */
+function detachDevice(): Promise<void> {
+  detaching ??= (async () => {
+    try {
+      // Sinon expo-notifications rattacherait de lui-même le prochain jeton natif au même jeton Expo.
+      await Notifications.setAutoServerRegistrationEnabledAsync(false)
+      await Notifications.unregisterForNotificationsAsync()
+      await AsyncStorage.removeItem(TOKEN_KEY)
+      await AsyncStorage.removeItem(PENDING_KEY)
+    } catch (err) {
+      console.warn('Notifications push : jeton à invalider à la prochaine ouverture :', err)
+    } finally {
+      detaching = null
+    }
+  })()
+  return detaching
+}
+
+/**
+ * Désactive le jeton de ce téléphone côté serveur (à appeler avant de révoquer
+ * la session). Le jeton n'est oublié qu'en cas de succès ; sinon le téléphone
+ * l'invalide de son côté, sans faire attendre la déconnexion.
+ */
 export async function unregisterPush() {
   const token = await AsyncStorage.getItem(TOKEN_KEY).catch(() => null)
   if (!token) return
-  await api.post('/api/push/devices/unregister/', { token }).catch(() => undefined)
+  try {
+    await api.post('/api/push/devices/unregister/', { token })
+  } catch {
+    await AsyncStorage.setItem(PENDING_KEY, '1').catch(() => undefined)
+    void detachDevice()
+    return
+  }
   await AsyncStorage.removeItem(TOKEN_KEY).catch(() => undefined)
+}
+
+/**
+ * Au démarrage sans session : termine une déconnexion restée en attente. La
+ * route du serveur exige la session du compte quitté, qui n'existe plus : c'est
+ * donc l'invalidation sur le téléphone qui est retentée.
+ */
+export async function retryUnregisterPush() {
+  if (!pushSupported) return
+  const pending = await AsyncStorage.getItem(PENDING_KEY).catch(() => null)
+  if (pending) await detachDevice()
 }
 
 /** Identifiant de demande porté par une notification d'alerte, s'il y en a un. */

@@ -1,50 +1,89 @@
 import React from 'react'
-import { Pressable, StyleSheet } from 'react-native'
+import { Platform, Pressable, StyleSheet, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native'
 import { useRouter } from 'expo-router'
+import * as Haptics from 'expo-haptics'
 import { Icon } from '@/components/ui/Icon'
-import { useTheme } from '@/theme'
+import { Text } from '@/components/ui/Text'
+import { fonts, useTheme } from '@/theme'
 
-/** Diamètre du bouton : l'accueil garde cette place libre en bas de page. */
-export const ASSISTANT_BUTTON_SIZE = 60
+/** Diamètre du disque, anneau compris. */
+const SIZE = 64
+/** Emplacement d'un pictogramme d'onglet : le disque s'y ancre par le bas. */
+const ICON_SLOT = 24
+/** Légende en gris foncé sur la barre claire (en sombre, la couleur du texte). */
+const LABEL_LIGHT = '#30363D'
+
+interface AssistantButtonProps {
+  /** Style d'un onglet de la barre, pour que la légende tombe sur la même ligne. */
+  style?: StyleProp<ViewStyle>
+  labelStyle?: StyleProp<TextStyle>
+}
 
 /**
- * Bouton rond de l'accueil qui ouvre l'assistant vocal en wolof. L'accueil ne
- * l'affiche que si au moins une question a sa voix enregistrée.
+ * Bouton « Jappo IA » au centre de la barre d'onglets : un disque rouge qui
+ * dépasse au-dessus de la barre et ouvre l'assistant vocal (wolof ou
+ * français). Ce n'est pas un onglet : sa légende reste en gris foncé, jamais
+ * dans le rouge de l'onglet actif. La barre ne l'affiche que si au moins une
+ * question a sa voix enregistrée.
  */
-export function AssistantButton() {
+export function AssistantButton({ style, labelStyle }: AssistantButtonProps) {
   const router = useRouter()
-  const { colors } = useTheme()
+  const { colors, scheme } = useTheme()
+  // Halo rouge sous le disque. Le web ignore shadowOpacity : il reçoit une ombre CSS (alpha 0x59 ≈ 35 %).
+  const glow: ViewStyle = Platform.OS === 'web' ? { boxShadow: `0px 5px 14px ${colors.brand}59` } : { shadowColor: colors.brand }
+
+  const open = () => {
+    try {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => undefined)
+    } catch {
+      // Pas de vibration dans le navigateur.
+    }
+    router.push('/assistant')
+  }
+
   return (
     <Pressable
-      onPress={() => router.push('/assistant')}
+      onPress={open}
       accessibilityRole="button"
-      accessibilityLabel="Assistant vocal en wolof"
-      hitSlop={6}
-      style={({ pressed }) => [
-        styles.button,
-        { backgroundColor: colors.brand, borderColor: colors.surface, opacity: pressed ? 0.85 : 1 },
-      ]}
+      accessibilityLabel="Jappo IA, l’assistant vocal en wolof et en français"
+      style={({ pressed }) => [style, pressed && styles.pressed]}
     >
-      <Icon name="chat" size={28} color="onBrand" strokeWidth={2} />
+      {/* Pas de pointerEvents="none" : la partie du disque qui dépasse de la barre doit rester touchable. */}
+      <View style={styles.slot}>
+        <View
+          style={[
+            styles.disc,
+            glow,
+            { backgroundColor: colors.brand, borderColor: colors.surface },
+          ]}
+        >
+          <Icon name="mic" size={28} color="onBrand" strokeWidth={2.2} />
+        </View>
+      </View>
+      <Text variant="caption" numberOfLines={1} style={[labelStyle, styles.label, { color: scheme === 'light' ? LABEL_LIGHT : colors.fg }]}>
+        Jappo IA
+      </Text>
     </Pressable>
   )
 }
 
 const styles = StyleSheet.create({
-  button: {
+  pressed: { opacity: 0.85 },
+  slot: { width: SIZE, height: ICON_SLOT, alignItems: 'center' },
+  // Le disque déborde de son emplacement vers le haut, au-dessus de la barre.
+  disc: {
     position: 'absolute',
-    right: 24,
-    bottom: 16,
-    width: ASSISTANT_BUTTON_SIZE,
-    height: ASSISTANT_BUTTON_SIZE,
-    borderRadius: ASSISTANT_BUTTON_SIZE / 2,
-    borderWidth: 3,
+    bottom: 4,
+    width: SIZE,
+    height: SIZE,
+    borderRadius: SIZE / 2,
+    borderWidth: 5,
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: '#7A0A10',
     shadowOpacity: 0.35,
     shadowRadius: 10,
-    shadowOffset: { width: 0, height: 6 },
+    shadowOffset: { width: 0, height: 5 },
     elevation: 6,
   },
+  label: { fontFamily: fonts.semibold },
 })

@@ -2,9 +2,10 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import { useQueryClient } from '@tanstack/react-query'
 import { forgetVoiceConsent } from '@/features/assistant/voiceQuestion'
 import { forgetRegistrationGroup } from '@/features/auth/registrationGroup'
-import { api, ApiError, refreshSession } from '@/lib/api'
+import { api, ApiError, onSessionExpired, refreshSession } from '@/lib/api'
+import { forgetOrigin } from '@/lib/location'
 import { clearSnapshot, hydrate, loadSnapshot, startPersisting } from '@/lib/persist'
-import { unregisterPush } from '@/lib/push'
+import { retryUnregisterPush, unregisterPush } from '@/lib/push'
 import { session } from '@/lib/session'
 import type { Account, RegisterInput, TokenPair } from '@/types/api'
 
@@ -45,11 +46,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const forget = useCallback(async () => {
     stopPersisting.current?.()
     stopPersisting.current = null
-    await session.clear()
+    // Un stockage défaillant n'empêche pas la fermeture : les jetons en mémoire sont déjà effacés.
+    await session.clear().catch(() => undefined)
     queryClient.clear()
     await clearSnapshot()
+    // La position commune, un groupe choisi à l'inscription ou l'accord pour le
+    // micro ne passent pas au compte suivant.
+    forgetOrigin()
+    forgetRegistrationGroup()
+    await forgetVoiceConsent()
     setUser(null)
   }, [queryClient])
+
+  // Session refusée par le serveur en cours d'usage : fermeture locale, retour à la connexion.
+  useEffect(() => onSessionExpired(() => void forget()), [forget])
 
   const fetchProfile = useCallback(async () => {
     for (let attempt = 0; ; attempt++) {
@@ -76,6 +86,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       try {
         if (!(await session.restore())) {
           await clearSnapshot()
+          // Déconnexion faite hors ligne : le téléphone se détache maintenant, sans retarder l'ouverture.
+          void retryUnregisterPush()
           return
         }
         // Dernières données connues affichées tout de suite, rafraîchies ensuite.
@@ -147,9 +159,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     await unregisterPush()
     const refresh = session.getRefresh()
     if (refresh) await api.post('/api/auth/logout/', { refresh }).catch(() => undefined)
-    // Un groupe choisi à l'inscription, ou l'accord pour le micro, ne passent pas au compte suivant.
-    forgetRegistrationGroup()
-    await forgetVoiceConsent()
     await forget()
   }, [forget])
 

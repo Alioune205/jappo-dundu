@@ -1,147 +1,168 @@
-import React, { useEffect, useMemo } from 'react'
-import {
-  Image,
-  Pressable,
-  RefreshControl,
-  SectionList,
-  StyleSheet,
-  View,
-} from 'react-native'
+import React, { useMemo, useState } from 'react'
+import { Image, Pressable, RefreshControl, ScrollView, SectionList, StyleSheet, View, type ImageSourcePropType } from 'react-native'
 import { useRouter } from 'expo-router'
-import Animated, {
-  FadeInDown,
-  useAnimatedStyle,
-  useReducedMotion,
-  useSharedValue,
-  withDelay,
-  withTiming,
-} from 'react-native-reanimated'
-import { ScreenHeader } from '@/components/ScreenHeader'
-import { Card } from '@/components/ui/Card'
+import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import Svg, { Path } from 'react-native-svg'
 import { Icon, type IconName } from '@/components/ui/Icon'
 import { Text } from '@/components/ui/Text'
+import { formatGroup } from '@/components/ui/BloodGroup'
 import { EmptyState, SkeletonList } from '@/features/alerts/AlertStates'
-import { buildTimeline, recoveryProgress, type TimelineItem } from '@/features/history/timeline'
-import { daysUntil, formatDate } from '@/lib/dates'
+import { callFacility, openDirections, shortFacilityName } from '@/features/alerts/format'
+import { buildTimeline, firstDonationMonth, type TimelineFilter, type TimelineItem } from '@/features/history/timeline'
+import { formatDate } from '@/lib/dates'
 import { useDonor, useHistory } from '@/lib/queries'
-import { fonts, motion, radius, space, useTheme, type Palette } from '@/theme'
-import type { DonorProfile, ResponseStatus } from '@/types/api'
+import { editorial, fonts, motion, radius, space, useTheme, type Palette } from '@/theme'
+import type { ResponseStatus } from '@/types/api'
 
-const HISTORY_HERO = require('../../../../assets/history_hero.jpg')
+const PAD = space.xl + space.xs
 
 const STATUS: Record<ResponseStatus, { label: string; icon: IconName; color: keyof Palette }> = {
   donated: { label: 'Don effectué', icon: 'drop', color: 'brand' },
   accepted: { label: 'Venue annoncée', icon: 'check', color: 'ok' },
-  declined: { label: 'Demande déclinée', icon: 'close', color: 'subtle' },
+  declined: { label: 'Appel décliné', icon: 'close', color: 'subtle' },
   cancelled: { label: 'Venue annulée', icon: 'close', color: 'subtle' },
   no_show: { label: 'Absence signalée', icon: 'clock', color: 'warning' },
 }
 
+const FILTERS: { value: TimelineFilter; label: string }[] = [
+  { value: 'all', label: 'Tout' },
+  { value: 'donations', label: 'Dons' },
+  { value: 'responses', label: 'Réponses aux appels' },
+]
+
 /**
- * Historique : bilan des dons, délai avant le prochain don,
- * et chronologie mois par mois des dons et réponses.
+ * Photos des vignettes de dons (images de l'application, pas celles du centre) :
+ * proportions (hauteur / largeur), point à garder au centre et agrandissement.
+ */
+const PHOTOS: { source: ImageSourcePropType; ratio: number; focus: { x: number; y: number }; zoom: number }[] = [
+  { source: require('../../../../assets/onboarding/thanks.webp'), ratio: 1672 / 941, focus: { x: 0.53, y: 0.5 }, zoom: 1.8 },
+  { source: require('../../../../assets/onboarding/donate.webp'), ratio: 1672 / 941, focus: { x: 0.5, y: 0.42 }, zoom: 1.4 },
+  { source: require('../../../../assets/hero_donation.jpg'), ratio: 768 / 1376, focus: { x: 0.2, y: 0.55 }, zoom: 1.5 },
+  { source: require('../../../../assets/history_hero.jpg'), ratio: 768 / 1376, focus: { x: 0.45, y: 0.6 }, zoom: 1.4 },
+]
+const THUMB = { width: 76, height: 64 }
+
+/**
+ * Historique (maquette de l'équipe) : nombre de dons depuis le premier, puis
+ * dons et réponses aux appels par année. Toucher une ligne montre le centre,
+ * l'itinéraire et l'appel ; le bouton de réglage filtre la liste.
  *
  * Responsable du domaine : Pape Alioune Sene (application mobile)
  */
 export default function HistoryScreen() {
-  const { colors } = useTheme()
+  const { colors, scheme } = useTheme()
+  const { ink } = editorial(scheme, colors)
+  const background = scheme === 'light' ? colors.surface : colors.canvas
+  const insets = useSafeAreaInsets()
   const router = useRouter()
   const { data: donor } = useDonor()
   const history = useHistory()
-  const sections = useMemo(() => (history.data ? buildTimeline(history.data) : []), [history.data])
-  const donationCount = history.data?.donations.length ?? 0
-  const livesSaved = donationCount * 3
+  const [filter, setFilter] = useState<TimelineFilter>('all')
+  const [showFilters, setShowFilters] = useState(false)
+  const [openKey, setOpenKey] = useState<string | null>(null)
+  const sections = useMemo(() => (history.data ? buildTimeline(history.data, filter) : []), [history.data, filter])
+  const donations = history.data?.donations ?? []
+  const since = firstDonationMonth(donations)
+  const hasAnything = donations.length > 0 || (history.data?.responses.length ?? 0) > 0
+
+  const subtitle = since
+    ? `Depuis ${since}`
+    : donor?.last_donation_date
+      ? `Dernier don déclaré le ${formatDate(donor.last_donation_date)}, pas encore enregistré par un centre`
+      : 'Vos dons enregistrés par un centre s’afficheront ici'
 
   return (
     <SectionList
-      style={{ backgroundColor: colors.canvas }}
+      style={{ backgroundColor: background }}
       sections={sections}
       keyExtractor={(item) => item.key}
       stickySectionHeadersEnabled={false}
+      extraData={openKey}
       ListHeaderComponent={
-        <View style={styles.headerWrap}>
-          <ScreenHeader title="Historique" />
-
-          {/* Petite bannière pleine largeur avec image panoramique */}
-          <Animated.View entering={FadeInDown.duration(motion.slow).easing(motion.easeOut)} style={styles.pad}>
-            <View style={[styles.wideBannerCard, { borderColor: colors.line }]}>
-              <Image source={HISTORY_HERO} style={styles.wideBannerImage} resizeMode="cover" />
-              <View style={styles.wideBannerOverlay}>
-                <View style={[styles.miniBadge, { backgroundColor: colors.brand }]}>
-                  <Text style={styles.miniBadgeText}>PARCOURS CITOYEN · CNTS</Text>
-                </View>
-                <Text style={styles.wideBannerTitle} numberOfLines={1}>
-                  Bilan & impact de vos dons
-                </Text>
-                <Text style={styles.wideBannerSubtitle} numberOfLines={1}>
-                  Chaque don sauve jusqu’à 3 vies au Sénégal
-                </Text>
-              </View>
+        <View style={[styles.header, { paddingTop: insets.top + space.lg }]}>
+          <View style={styles.titleRow}>
+            <Text style={[styles.title, { color: ink }]} accessibilityRole="header">
+              Historique
+            </Text>
+            <View style={styles.tools}>
+              <Tool
+                icon="sliders"
+                label={showFilters ? 'Masquer les filtres' : 'Filtrer l’historique'}
+                active={showFilters || filter !== 'all'}
+                onPress={() => setShowFilters((shown) => !shown)}
+              />
+              <Tool
+                icon="close"
+                label="Fermer l’historique"
+                onPress={() => (router.canGoBack() ? router.back() : router.navigate('/home'))}
+              />
             </View>
-          </Animated.View>
-
-          {/* 3 Métriques d'impact discrètes */}
-          <View style={[styles.pad, styles.metricsGrid]}>
-            <View style={[styles.metricItem, { backgroundColor: colors.surface, borderColor: colors.line }]}>
-              <Icon name="drop" size={15} color="brand" />
-              <Text style={[styles.metricNumber, { color: colors.brand }]}>{donationCount}</Text>
-              <Text variant="caption" tone="muted" style={styles.metricLabel}>
-                {donationCount <= 1 ? 'Don validé' : 'Dons validés'}
-              </Text>
-            </View>
-
-            <View style={[styles.metricItem, { backgroundColor: colors.surface, borderColor: colors.line }]}>
-              <Icon name="heart" size={15} color="ok" />
-              <Text style={[styles.metricNumber, { color: colors.ok }]}>{livesSaved}</Text>
-              <Text variant="caption" tone="muted" style={styles.metricLabel}>
-                {livesSaved <= 1 ? 'Vie protégée' : 'Vies protégées'}
-              </Text>
-            </View>
-
-            <Pressable
-              onPress={() => router.navigate('/badges')}
-              accessibilityRole="button"
-              accessibilityLabel="Voir mes badges et distinctions"
-              style={({ pressed }) => [
-                styles.metricItem,
-                { backgroundColor: colors.surface, borderColor: colors.line, opacity: pressed ? 0.85 : 1 },
-              ]}
-            >
-              <Icon name="award" size={15} color="brand" />
-              <Text style={[styles.metricNumber, { color: colors.fg }]}>Badges</Text>
-              <Text variant="caption" tone="brand" style={styles.metricLabel}>
-                Distinctions →
-              </Text>
-            </Pressable>
           </View>
 
-          {/* Jauge d'aptitude médicale & récupération */}
-          {donor ? (
-            <View style={styles.pad}>
-              <Summary donor={donor} donations={donationCount} />
-            </View>
+          {history.data ? (
+            <Animated.View
+              entering={FadeInDown.duration(motion.slow).easing(motion.easeOut)}
+              style={styles.summary}
+              accessible
+              accessibilityLabel={`${donations.length} don${donations.length > 1 ? 's' : ''}. ${subtitle}`}
+            >
+              <View style={styles.countRow}>
+                <Text style={[styles.count, { color: ink }]}>{donations.length}</Text>
+                <Text style={[styles.countUnit, { color: ink }]}>{donations.length > 1 ? 'dons' : 'don'}</Text>
+                <Drops count={Math.min(3, donations.length)} color={colors.brand} />
+              </View>
+              <Text style={[styles.since, { color: colors.muted }]}>{subtitle}</Text>
+            </Animated.View>
           ) : null}
 
-          {/* Titre de section Frise */}
-          {sections.length > 0 && (
-            <View style={styles.pad}>
-              <Text variant="eyebrow" tone="subtle" style={styles.timelineHeader}>
-                CHRONOLOGIE DE VOS DONS ET RÉPONSES
-              </Text>
-            </View>
-          )}
+          {showFilters ? (
+            <Animated.View entering={FadeIn.duration(motion.fast)}>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filters}>
+                {FILTERS.map((option) => {
+                  const active = option.value === filter
+                  return (
+                    <Pressable
+                      key={option.value}
+                      onPress={() => setFilter(option.value)}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: active }}
+                      style={[
+                        styles.chip,
+                        active ? { backgroundColor: ink, borderColor: ink } : { backgroundColor: background, borderColor: colors.line },
+                      ]}
+                    >
+                      <Text style={[styles.chipLabel, { color: active ? background : ink }]}>{option.label}</Text>
+                    </Pressable>
+                  )
+                })}
+              </ScrollView>
+            </Animated.View>
+          ) : null}
         </View>
       }
       renderSectionHeader={({ section }) => (
-        <Text variant="eyebrow" tone="subtle" style={styles.sectionTitle}>
-          {section.title}
-        </Text>
+        <View style={styles.year}>
+          <Text style={[styles.yearLabel, { color: colors.muted }]} accessibilityRole="header">
+            {section.title}
+          </Text>
+          <View style={[styles.hairline, { backgroundColor: colors.line }]} />
+        </View>
       )}
-      renderItem={({ item, index, section }) => <Row item={item} last={index === section.data.length - 1} />}
+      renderSectionFooter={() => <View style={styles.sectionGap} />}
+      renderItem={({ item, index }) => (
+        <Row
+          item={item}
+          first={index === 0}
+          open={openKey === item.key}
+          ink={ink}
+          onToggle={() => setOpenKey((key) => (key === item.key ? null : item.key))}
+        />
+      )}
       ListEmptyComponent={
         <View style={styles.pad}>
           {history.isPending ? (
-            <SkeletonList count={2} />
+            <SkeletonList count={3} />
           ) : history.isError ? (
             <EmptyState
               icon="clock"
@@ -149,11 +170,15 @@ export default function HistoryScreen() {
               body={history.error.message}
               action={{ label: 'Réessayer', onPress: () => history.refetch(), loading: history.isFetching }}
             />
+          ) : hasAnything ? (
+            <Text style={[styles.note, { color: colors.muted }]}>
+              {filter === 'donations' ? 'Aucun don enregistré pour l’instant.' : 'Aucune réponse à un appel pour l’instant.'}
+            </Text>
           ) : (
             <EmptyState
               icon="drop"
               title="Votre histoire commence ici"
-              body="Vos dons enregistrés et vos participations aux journées de collecte s’inscriront sur cette frise d’honneur."
+              body="Vos dons enregistrés et vos réponses aux appels s’afficheront ici, année par année."
               action={{ label: 'Trouver un centre de don', onPress: () => router.navigate('/centers') }}
             />
           )}
@@ -174,207 +199,174 @@ export default function HistoryScreen() {
   )
 }
 
-function Summary({ donor, donations }: { donor: DonorProfile; donations: number | undefined }) {
+/** Bouton d'outil de l'en-tête (réglages, fermeture), sans cadre comme sur la maquette. */
+function Tool({ icon, label, active = false, onPress }: { icon: IconName; label: string; active?: boolean; onPress: () => void }) {
   const { colors } = useTheme()
-  const reduceMotion = useReducedMotion()
-  const target = recoveryProgress(donor.last_donation_date, donor.next_eligible_date)
-  const fill = useSharedValue(reduceMotion ? target : 0)
-
-  // La jauge se remplit à l'arrivée : on lit le temps de récupération, pas seulement une date.
-  useEffect(() => {
-    fill.set(reduceMotion ? target : withDelay(200, withTiming(target, { duration: 900, easing: motion.easeOut })))
-  }, [fill, target, reduceMotion])
-  const fillStyle = useAnimatedStyle(() => ({ width: `${fill.value * 100}%` }))
-
-  const days = donor.next_eligible_date ? daysUntil(donor.next_eligible_date) : null
-  const ready = donor.is_eligible || days === null || days <= 0
-  const headline = ready
-    ? 'Vous pouvez donner'
-    : `Prochain don possible le ${formatDate(donor.next_eligible_date, { short: true })}`
-  const detail = ready
-    ? donor.last_donation_date
-      ? // Même libellé que l'accueil et la carte : « déclaré » tant qu'aucun don n'est enregistré par un centre.
-        `Dernier don${donations ? '' : ' (déclaré)'} le ${formatDate(donor.last_donation_date)}.`
-      : 'Aucun délai actif : vous êtes apte pour un premier don.'
-    : `Dans ${days} jour${days! > 1 ? 's' : ''} : temps nécessaire pour reconstituer vos réserves sanguines.`
-
   return (
-    <Animated.View entering={FadeInDown.duration(motion.slow).easing(motion.easeOut)}>
-      <Card style={styles.summary}>
-        <View style={styles.summaryTop}>
-          <View style={[styles.statusIconBubble, { backgroundColor: ready ? 'rgba(6, 118, 71, 0.12)' : colors.raised }]}>
-            <Icon name={ready ? 'check' : 'clock'} size={22} color={ready ? 'ok' : 'muted'} />
-          </View>
-          <View style={styles.summaryText}>
-            <Text variant="bodyStrong" tone={ready ? 'ok' : 'fg'}>
-              {headline}
-            </Text>
-            <Text variant="caption" tone="muted">
-              {detail}
-            </Text>
-          </View>
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={active ? { expanded: true } : undefined}
+      hitSlop={6}
+      style={({ pressed }) => [styles.tool, { backgroundColor: pressed || active ? colors.raised : 'transparent' }]}
+    >
+      <Icon name={icon} size={24} color="fg" strokeWidth={2} />
+    </Pressable>
+  )
+}
+
+/** Gouttes de la maquette : une par don, trois au plus, de plus en plus claires. */
+function Drops({ count, color }: { count: number; color: string }) {
+  if (count === 0) return null
+  return (
+    <View style={styles.drops} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      {Array.from({ length: count }, (_, i) => (
+        <Svg key={i} width={26} height={32} viewBox="0 0 24 30">
+          <Path d="M12 2s-9 9.8-9 16.2a9 9 0 0 0 18 0C21 11.8 12 2 12 2z" fill={color} fillOpacity={[1, 0.72, 0.42][i]} />
+          <Path d="M7.6 18.6a4.6 4.6 0 0 0 3.4 4.3" stroke="#FFFFFF" strokeOpacity={0.85} strokeWidth={1.8} strokeLinecap="round" fill="none" />
+        </Svg>
+      ))}
+    </View>
+  )
+}
+
+function Row({ item, first, open, ink, onToggle }: { item: TimelineItem; first: boolean; open: boolean; ink: string; onToggle: () => void }) {
+  const { colors } = useTheme()
+  const donation = item.kind === 'donation'
+  const name = shortFacilityName(item.facility)
+  const date = formatDate(item.date)
+  const detail = donation ? date : `${STATUS[item.status].label} · ${date}`
+  return (
+    <View style={styles.pad}>
+      {first ? null : <View style={[styles.divider, { backgroundColor: colors.line }]} />}
+      <Pressable
+        onPress={onToggle}
+        accessibilityRole="button"
+        accessibilityState={{ expanded: open }}
+        accessibilityLabel={`${donation ? 'Don' : 'Réponse à un appel'}, ${name}, ${detail}`}
+        accessibilityHint={open ? 'Masque le détail' : 'Affiche le centre, l’itinéraire et l’appel'}
+        style={({ pressed }) => [styles.row, { opacity: pressed ? 0.7 : 1 }]}
+      >
+        {donation ? <PhotoThumb seed={Number(item.key.slice(1))} /> : <StatusThumb status={item.status} />}
+        <View style={styles.flex}>
+          <Text style={[styles.rowTitle, { color: ink }]} numberOfLines={1}>
+            {name}
+          </Text>
+          <Text style={[styles.rowDate, { color: colors.muted }]} numberOfLines={2}>
+            {detail}
+          </Text>
         </View>
-        <View
-          style={[styles.track, { backgroundColor: colors.raised }]}
-          accessibilityRole="progressbar"
-          accessibilityValue={{ min: 0, max: 100, now: Math.round(target * 100) }}
-          accessibilityLabel="Récupération avant le prochain don"
-        >
-          <Animated.View style={[styles.fill, { backgroundColor: ready ? colors.ok : colors.brand }, fillStyle]} />
+        <View style={{ transform: [{ rotate: open ? '90deg' : '0deg' }] }}>
+          <Icon name="chevron" size={20} color="muted" strokeWidth={2} />
         </View>
-      </Card>
+      </Pressable>
+      {open ? <Details item={item} ink={ink} /> : null}
+    </View>
+  )
+}
+
+function Details({ item, ink }: { item: TimelineItem; ink: string }) {
+  const { colors } = useTheme()
+  const { facility } = item
+  const what =
+    item.kind === 'donation'
+      ? item.fromRequest
+        ? 'Don en réponse à un appel'
+        : 'Don enregistré par le centre'
+      : `${item.bloodGroup ? `Appel ${formatGroup(item.bloodGroup)}` : 'Appel'} · ${STATUS[item.status].label}`
+  return (
+    <Animated.View entering={FadeIn.duration(motion.base)} style={[styles.details, { backgroundColor: colors.raised }]}>
+      <Text style={[styles.detailWhat, { color: ink }]}>{what}</Text>
+      <Text style={[styles.detailPlace, { color: colors.muted }]}>
+        {facility.name}, {facility.city}
+      </Text>
+      <View style={styles.detailActions}>
+        <DetailAction icon="route" label="Itinéraire" ink={ink} onPress={() => openDirections(facility)} />
+        {facility.phone_number ? (
+          <DetailAction icon="phone" label="Appeler" ink={ink} onPress={() => callFacility(facility.phone_number!)} />
+        ) : null}
+      </View>
     </Animated.View>
   )
 }
 
-function Row({ item, last }: { item: TimelineItem; last: boolean }) {
+function DetailAction({ icon, label, ink, onPress }: { icon: IconName; label: string; ink: string; onPress: () => void }) {
   const { colors } = useTheme()
-  const status = STATUS[item.status]
-  const donation = item.kind === 'donation'
   return (
-    <View style={styles.row} accessible accessibilityLabel={`${status.label}, ${item.facility.name}, ${formatDate(item.date)}`}>
-      <View style={styles.rail}>
-        <View
-          style={[
-            styles.node,
-            { backgroundColor: donation ? colors.brandSoft : colors.surface, borderColor: donation ? colors.brand : colors.line },
-          ]}
-        >
-          <Icon name={status.icon} size={15} color={status.color} strokeWidth={2} />
-        </View>
-        {!last && <View style={[styles.line, { backgroundColor: colors.line }]} />}
-      </View>
-      <View style={[styles.rowCard, { backgroundColor: colors.surface, borderColor: colors.line }]}>
-        <View style={styles.rowTitle}>
-          <Text variant="bodyStrong" tone={donation ? 'brand' : 'fg'} style={styles.flex}>
-            {status.label}
-          </Text>
-          <Text variant="mono" tone="subtle" style={styles.dateText}>
-            {formatDate(item.date, { short: true })}
-          </Text>
-        </View>
-        <Text variant="caption" tone="muted" numberOfLines={1}>
-          {item.facility.name} · {item.facility.city}
-        </Text>
-      </View>
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      style={({ pressed }) => [styles.action, { borderColor: colors.lineStrong, backgroundColor: pressed ? colors.line : 'transparent' }]}
+    >
+      <Icon name={icon} size={16} color="fg" strokeWidth={2} />
+      <Text style={[styles.actionLabel, { color: ink }]}>{label}</Text>
+    </Pressable>
+  )
+}
+
+/** Vignette photo d'un don, recadrée sur son sujet ; la même photo revient pour le même don. */
+function PhotoThumb({ seed }: { seed: number }) {
+  const photo = PHOTOS[Math.abs(seed) % PHOTOS.length]
+  const imageWidth = Math.max(THUMB.width, THUMB.height / photo.ratio) * photo.zoom
+  const imageHeight = imageWidth * photo.ratio
+  const clamp = (value: number, min: number) => Math.min(0, Math.max(min, value))
+  const left = clamp(THUMB.width / 2 - photo.focus.x * imageWidth, THUMB.width - imageWidth)
+  const top = clamp(THUMB.height / 2 - photo.focus.y * imageHeight, THUMB.height - imageHeight)
+  return (
+    <View style={styles.thumb} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      <Image source={photo.source} style={{ position: 'absolute', left, top, width: imageWidth, height: imageHeight }} />
+    </View>
+  )
+}
+
+/** Vignette d'une réponse à un appel : pictogramme du statut sur fond teinté. */
+function StatusThumb({ status }: { status: ResponseStatus }) {
+  const { colors } = useTheme()
+  const { icon, color } = STATUS[status]
+  const tint = color === 'subtle' ? colors.raised : color === 'brand' ? colors.brandSoft : `${colors[color]}1F`
+  return (
+    <View style={[styles.thumb, styles.statusThumb, { backgroundColor: tint }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      <Icon name={icon} size={26} color={color} strokeWidth={2} />
     </View>
   )
 }
 
 const styles = StyleSheet.create({
-  content: { paddingBottom: space.xxl },
-  headerWrap: { gap: space.md, marginBottom: space.sm },
-  pad: { paddingHorizontal: space.xl },
-  flex: { flex: 1 },
-  wideBannerCard: {
-    height: 125,
-    width: '100%',
-    borderRadius: radius.lg,
-    overflow: 'hidden',
-    position: 'relative',
-    borderWidth: 1,
-  },
-  wideBannerImage: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    width: '100%',
-    height: '100%',
-  },
-  wideBannerOverlay: {
-    ...StyleSheet.absoluteFill,
-    backgroundColor: 'rgba(15, 23, 42, 0.45)',
-    padding: space.md,
-    justifyContent: 'flex-end',
-    gap: 3,
-  },
-  wideBannerTitle: {
-    color: '#ffffff',
-    fontFamily: fonts.semibold,
-    fontSize: 16,
-    lineHeight: 20,
-    textShadowColor: 'rgba(0,0,0,0.5)',
-    textShadowOffset: { width: 0, height: 1 },
-    textShadowRadius: 3,
-  },
-  wideBannerSubtitle: {
-    color: 'rgba(255, 255, 255, 0.92)',
-    fontFamily: fonts.regular,
-    fontSize: 12,
-    lineHeight: 16,
-    textShadowColor: 'rgba(0,0,0,0.4)',
-    textShadowOffset: { width: 0, height: 1 },
-    textShadowRadius: 2,
-  },
-  miniBadge: {
-    alignSelf: 'flex-start',
-    paddingHorizontal: space.sm,
-    paddingVertical: 2,
-    borderRadius: radius.pill,
-    marginBottom: 2,
-  },
-  miniBadgeText: {
-    color: '#ffffff',
-    fontFamily: fonts.semibold,
-    fontSize: 10,
-    letterSpacing: 0.6,
-  },
-  metricsGrid: {
-    flexDirection: 'row',
-    gap: space.sm,
-  },
-  metricItem: {
-    flex: 1,
-    paddingVertical: space.sm,
-    paddingHorizontal: space.xs,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    alignItems: 'center',
-    gap: 2,
-  },
-  metricNumber: {
-    fontFamily: fonts.semibold,
-    fontSize: 16,
-    lineHeight: 20,
-  },
-  metricLabel: {
-    fontSize: 11,
-    textAlign: 'center',
-  },
-  summary: { gap: space.md, padding: space.lg },
-  summaryTop: { flexDirection: 'row', gap: space.md, alignItems: 'center' },
-  statusIconBubble: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  summaryText: { flex: 1, gap: 2 },
-  track: { height: 6, borderRadius: radius.pill, overflow: 'hidden' },
-  fill: { height: 6, borderRadius: radius.pill },
-  timelineHeader: {
-    marginTop: space.sm,
-    letterSpacing: 1,
-  },
-  sectionTitle: {
-    paddingHorizontal: space.xl,
-    marginTop: space.lg,
-    marginBottom: space.sm,
-  },
-  row: { flexDirection: 'row', gap: space.md, paddingHorizontal: space.xl, marginBottom: space.sm },
-  rail: { alignItems: 'center', width: 32 },
-  node: { width: 32, height: 32, borderRadius: 16, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
-  line: { width: 1.5, flex: 1, minHeight: 14, marginVertical: 2 },
-  rowCard: {
-    flex: 1,
-    padding: space.md,
-    borderRadius: radius.lg,
-    borderWidth: 1,
-    gap: 3,
-  },
-  rowTitle: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.sm },
-  dateText: { fontSize: 12 },
+  // Marge du bas : la dernière ligne passe au-dessus du bouton « Jappo IA » de la barre.
+  content: { paddingBottom: space.xxxl + space.xl },
+  pad: { paddingHorizontal: PAD },
+  flex: { flex: 1, gap: 2 },
+  header: { paddingHorizontal: PAD, gap: space.xl, marginBottom: space.xl },
+  titleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.md },
+  title: { fontFamily: fonts.geoSemibold, fontSize: 34, lineHeight: 42, letterSpacing: -0.8, flexShrink: 1 },
+  tools: { flexDirection: 'row', alignItems: 'center', gap: space.xs, marginRight: -space.sm },
+  tool: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
+  summary: { gap: space.sm, marginTop: space.md },
+  countRow: { flexDirection: 'row', alignItems: 'baseline', gap: space.sm },
+  count: { fontFamily: fonts.geoSemibold, fontSize: 68, lineHeight: 74, letterSpacing: -2 },
+  countUnit: { fontFamily: fonts.geoSemibold, fontSize: 34, lineHeight: 42, letterSpacing: -0.8, flex: 1 },
+  drops: { flexDirection: 'row', gap: 2, alignSelf: 'center' },
+  since: { fontFamily: fonts.geo, fontSize: 15, lineHeight: 21 },
+  filters: { gap: space.sm, paddingRight: PAD },
+  chip: { height: 36, paddingHorizontal: space.lg, borderRadius: radius.pill, borderWidth: 1, justifyContent: 'center' },
+  chipLabel: { fontFamily: fonts.geo, fontSize: 14 },
+  year: { flexDirection: 'row', alignItems: 'center', gap: space.lg, paddingHorizontal: PAD, marginBottom: space.sm },
+  yearLabel: { fontFamily: fonts.geoSemibold, fontSize: 15, lineHeight: 20 },
+  hairline: { flex: 1, height: StyleSheet.hairlineWidth },
+  sectionGap: { height: space.xxl },
+  divider: { height: StyleSheet.hairlineWidth },
+  row: { flexDirection: 'row', alignItems: 'center', gap: space.lg, paddingVertical: space.lg },
+  thumb: { width: THUMB.width, height: THUMB.height, borderRadius: radius.lg, overflow: 'hidden' },
+  statusThumb: { alignItems: 'center', justifyContent: 'center' },
+  rowTitle: { fontFamily: fonts.geoSemibold, fontSize: 17, lineHeight: 23 },
+  rowDate: { fontFamily: fonts.geo, fontSize: 15, lineHeight: 21 },
+  details: { borderRadius: radius.lg, padding: space.lg, gap: space.xs, marginBottom: space.lg },
+  detailWhat: { fontFamily: fonts.geoSemibold, fontSize: 15, lineHeight: 21 },
+  detailPlace: { fontFamily: fonts.geo, fontSize: 14, lineHeight: 20 },
+  detailActions: { flexDirection: 'row', gap: space.sm, marginTop: space.sm, flexWrap: 'wrap' },
+  action: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 36, paddingHorizontal: space.md, borderRadius: radius.pill, borderWidth: 1 },
+  actionLabel: { fontFamily: fonts.geo, fontSize: 14 },
+  note: { fontFamily: fonts.geo, fontSize: 15, lineHeight: 21 },
 })

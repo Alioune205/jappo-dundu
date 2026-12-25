@@ -78,13 +78,18 @@ export default function ForgotPasswordScreen() {
     }
     setBusy(true)
     try {
-      const tokens = await api.post<TokenPair>(
+      const tokens = await api.post<Partial<TokenPair>>(
         '/api/auth/password-reset/confirm/',
         { identifier: identifier.trim(), code, new_password: password },
         false
       )
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
-      await signInWithTokens(tokens)
+      // Compte protégé par un second code : le serveur demande une connexion normale.
+      if (!tokens.access || !tokens.refresh) {
+        router.replace('/login')
+        return
+      }
+      await signInWithTokens({ ...tokens, access: tokens.access, refresh: tokens.refresh })
       router.replace('/home')
     } catch (err) {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error)

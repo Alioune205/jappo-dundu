@@ -10,7 +10,7 @@
     "userInterfaceStyle": "automatic",
     "backgroundColor": "#0a0c0f",
     "primaryColor": "#e4151e",
-    "description": "Donneurs de sang du Sénégal : alertes des hôpitaux proches, réponse en un geste, historique des dons.",
+    "description": "Donneurs de sang de la région de Dakar : alertes des hôpitaux proches, réponse en un geste, historique des dons.",
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "sn.jappodundu.donneurs",
@@ -29,6 +29,11 @@
       "permissions": [
         "ACCESS_COARSE_LOCATION",
         "ACCESS_FINE_LOCATION"
+      ],
+      "blockedPermissions": [
+        "android.permission.SYSTEM_ALERT_WINDOW",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE"
       ],
       "predictiveBackGestureEnabled": false
     },
@@ -53,12 +58,12 @@
       [
         "expo-splash-screen",
         {
-          "image": "./assets/splash-mark.png",
+          "image": "./assets/splash-drop.png",
           "imageWidth": 140,
           "resizeMode": "contain",
-          "backgroundColor": "#F4F5F7",
+          "backgroundColor": "#FBF8F3",
           "dark": {
-            "image": "./assets/splash-mark-dark.png",
+            "image": "./assets/splash-drop.png",
             "backgroundColor": "#0A0C0F"
           }
         }

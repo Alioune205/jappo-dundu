@@ -20,7 +20,7 @@ const POINTS: { icon: IconName; title: string; body: string }[] = [
   {
     icon: 'pin',
     title: 'Votre position reste approximative',
-    body: 'Arrondie à environ 100 m sur votre téléphone, elle sert à calculer des distances. Elle n’est jamais montrée aux hôpitaux, et vous pouvez ne pas la partager.',
+    body: 'Arrondie à environ 100 m sur votre téléphone, elle sert à calculer des distances. Si vous touchez « Je suis en route », la position exacte sert une fois à estimer votre arrivée, sans être conservée. Elle n’est jamais montrée aux hôpitaux, et vous pouvez ne pas la partager.',
   },
   {
     icon: 'drop',
@@ -41,7 +41,7 @@ export function TermsSheet({ visible, onClose, onAccept }: { visible: boolean; o
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <Text variant="title">Conditions et confidentialité</Text>
         <Text variant="body" tone="muted">
-          Jappo Dundu met en relation des donneurs volontaires et les hôpitaux du Sénégal. Voici ce que cela implique pour vous.
+          Jappo Dundu met en relation des donneurs volontaires et les hôpitaux de la région de Dakar. Voici ce que cela implique pour vous.
         </Text>
         {POINTS.map((point) => (
           <View key={point.title} style={styles.point}>
