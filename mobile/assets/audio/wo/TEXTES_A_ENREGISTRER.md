@@ -178,7 +178,16 @@ Fichiers : `assistant_duree`, `assistant_douleur`, `assistant_manger_avant`,
 `assistant_palu`, `assistant_medicaments`, `assistant_enceinte`,
 `assistant_regles`, `assistant_tatouage`, `assistant_tension`,
 `assistant_malaise`, `assistant_docteur`, `assistant_alerte`,
-`assistant_appeler`, `assistant_merci`, `assistant_salut`.
+`assistant_appeler`, `assistant_merci`, `assistant_salut`,
+`assistant_allaitement`, `assistant_jeune`, `assistant_peur_aiguille`.
+
+Les trois derniers (25/12/2026) ont été générés par l'API ElevenLabs avec la
+clé du backend : voix `ELEVENLABS_VOICE_ID`, mêmes réglages que ci-dessous.
+
+Nouvelle réponse dont le MP3 n'est pas encore prêt : l'ajouter à
+`A_ENREGISTRER` (`backend/assistant/test_faq.py`) ; la voix générée par le
+serveur la dit en attendant. Une fois le MP3 ajouté, lancer
+`npm run audio:wolof` et retirer son nom de `A_ENREGISTRER`.
 
 Hors sujet : quand l'IA juge que la question ne parle pas du don de sang,
 l'assistant dit cette phrase enregistrée (texte dans `faq.py`, `OFF_TOPIC`)

@@ -186,6 +186,8 @@ class DonorAssistantTests(TestCase):
         self.assertEqual(context['donneur']['prenom'], 'Awa')
         self.assertEqual(context['donneur']['groupe_sanguin'], 'O+')
         self.assertFalse(context['donneur']['peut_donner_aujourd_hui'])
+        self.assertCountEqual(context['donneur']['son_sang_peut_aller_a'], ['O+', 'A+', 'B+', 'AB+'])
+        self.assertEqual(context['donneur']['dons_enregistres'], 0)
         # Femme : quatre mois (120 jours) après le dernier don.
         expected = (timezone.localdate() + timedelta(days=90)).strftime('%d/%m/%Y')
         self.assertEqual(context['donneur']['prochain_don_possible'], expected)
