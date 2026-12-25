@@ -61,7 +61,7 @@ export const Modal: React.FC<ModalProps> = ({
             variant="ghost"
             size="sm"
             onClick={onClose}
-            className="w-7 px-0"
+            className="w-8 !px-0"
             aria-label="Fermer"
           >
             <svg

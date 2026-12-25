@@ -176,6 +176,16 @@ export const RealtimeProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   // Seules des valeurs primitives en dépendances : un rafraîchissement du
   // profil (nouvel objet `user`) ne doit pas couper les connexions.
   const userId = user?.id
+
+  // Poste partagé : les alertes reçues par un compte ne passent pas au suivant.
+  const [alertsOwner, setAlertsOwner] = useState(userId)
+  if (alertsOwner !== userId) {
+    setAlertsOwner(userId)
+    setAlerts([])
+    setAlertsOpen(false)
+    setInterruptedSince(null)
+  }
+
   const facilityId = user?.facility?.id
   // Le flux tableau de bord est réservé aux administrateurs (général, en
   // supervision, ou de domaine) : backend DOMAIN_VIEW_ROLES.

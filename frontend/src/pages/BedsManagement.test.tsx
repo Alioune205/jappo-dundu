@@ -45,6 +45,9 @@ function serve(reservations: unknown[] = []) {
 }
 
 const card = async (name: RegExp) => screen.findByRole('article', { name })
+/** Répond « oui » à la fenêtre de confirmation. */
+const confirmWith = (label: string) =>
+  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: label }))
 
 describe('Lits — gestionnaire d’un hôpital (« Mes lits »)', () => {
   beforeEach(() => {
@@ -77,9 +80,25 @@ describe('Lits — gestionnaire d’un hôpital (« Mes lits »)', () => {
     renderWithProviders(<BedsManagement />)
     const urgences = await card(/^Urgences/)
     fireEvent.click(within(urgences).getByRole('button', { name: /Admettre un patient/ }))
+    confirmWith('Oui, admettre')
     await waitFor(() => expect(api.post).toHaveBeenCalledWith('/api/lits/capacities/1/admit/'))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     fireEvent.click(within(urgences).getByRole('button', { name: /Sortie d’un patient/ }))
+    confirmWith('Oui, libérer le lit')
     await waitFor(() => expect(api.post).toHaveBeenCalledWith('/api/lits/capacities/1/discharge/'))
+  })
+
+  it('n’enregistre rien sans confirmation : un clic de travers s’annule', async () => {
+    api.post.mockClear()
+    renderWithProviders(<BedsManagement />)
+    const urgences = await card(/^Urgences/)
+    fireEvent.click(within(urgences).getByRole('button', { name: /Admettre un patient/ }))
+    const dialog = screen.getByRole('dialog')
+    expect(within(dialog).getByRole('heading', { name: 'Admettre un patient ?' })).toBeInTheDocument()
+    expect(within(dialog).getByText('Urgences')).toBeInTheDocument()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Annuler' }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(api.post).not.toHaveBeenCalled()
   })
 
   it('signale des chiffres périmés et les confirme en un clic', async () => {
@@ -104,6 +123,7 @@ describe('Lits — gestionnaire d’un hôpital (« Mes lits »)', () => {
     api.post.mockRejectedValueOnce(new Error('Aucun lit libre dans ce service.'))
     renderWithProviders(<BedsManagement />)
     fireEvent.click(within(await card(/^Urgences/)).getByRole('button', { name: /Admettre un patient/ }))
+    confirmWith('Oui, admettre')
     expect(await screen.findByRole('alert')).toHaveTextContent('Aucun lit libre')
   })
 
@@ -114,6 +134,7 @@ describe('Lits — gestionnaire d’un hôpital (« Mes lits »)', () => {
     expect(await within(urgences).findByText('Transfert de Fann')).toBeInTheDocument()
     expect(within(urgences).getByText('encore 20 min')).toBeInTheDocument()
     fireEvent.click(within(urgences).getByRole('button', { name: 'Patient arrivé' }))
+    confirmWith('Oui, il est arrivé')
     await waitFor(() => expect(api.post).toHaveBeenCalledWith('/api/lits/reservations/7/fulfill/'))
   })
 

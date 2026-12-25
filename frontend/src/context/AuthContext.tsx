@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useEffect, useMemo, useState, useCallback } from 'react'
-import { api, ApiError, onSessionExpired, refreshTokens } from '@/lib/api'
+import { useQueryClient } from '@tanstack/react-query'
+import { api, apiRequest, ApiError, onSessionExpired, refreshTokens } from '@/lib/api'
 import { session } from '@/lib/session'
 import { canUseWeb, rolesOf } from '@/lib/access'
 import type { Account, LoginResponse, Role } from '@/types/api'
@@ -33,18 +34,32 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [tokenUser, setTokenUser] = useState<LoginResponse['user'] | null>(null)
   const [isLoading, setIsLoading] = useState<boolean>(true)
   const [error, setError] = useState<string | null>(null)
+  const queryClient = useQueryClient()
+
+  /**
+   * Ferme la session sur ce poste. Les postes sont partagés : les données déjà
+   * chargées partent avec elle, sinon le compte suivant les verrait.
+   */
+  const endSession = useCallback(() => {
+    session.clear()
+    setUser(null)
+    setTokenUser(null)
+    queryClient.clear()
+  }, [queryClient])
 
   const fetchProfile = useCallback(async () => {
+    const generation = session.getGeneration()
     for (let attempt = 0; ; attempt++) {
       try {
         const account = await api.get<Account>('/api/users/me/')
+        // Session fermée pendant l'attente : ce profil n'est plus celui du poste.
+        if (session.getGeneration() !== generation) return false
         if (!canUseWeb(rolesOf(account))) {
           // Donneur : le serveur refuserait chaque module, la
           // session web n'est pas ouverte (et son refresh token est révoqué).
           const refresh = session.getRefresh()
           if (refresh) await api.post('/api/auth/logout/', { refresh }).catch(() => undefined)
-          session.clear()
-          setUser(null)
+          endSession()
           setError(MOBILE_ONLY_MESSAGE)
           return false
         }
@@ -52,13 +67,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setError(null)
         return true
       } catch (err) {
+        if (session.getGeneration() !== generation) return false
         const status = err instanceof ApiError ? err.status : 0
         // Seul un refus d'authentification invalide la session. Une erreur
         // passagère (429 limitation de débit, 5xx, réseau) ne doit jamais
         // déconnecter un responsable de garde : on réessaie, puis on garde la session.
         if (status === 401 || status === 403) {
-          setUser(null)
-          session.clear()
+          endSession()
           return false
         }
         if (attempt >= PROFILE_RETRIES) {
@@ -68,42 +83,39 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         await new Promise((resolve) => setTimeout(resolve, 400 * 2 ** attempt))
       }
     }
-  }, [])
+  }, [endSession])
 
   useEffect(() => {
     const initAuth = async () => {
+      const generation = session.getGeneration()
       if (session.getRefresh()) {
         // Rafraîchissement mutualisé (refreshTokens) : le backend fait tourner
         // le refresh token et révoque l'ancien. Deux appels parallèles — effet
         // exécuté deux fois (StrictMode), requête concurrente — présenteraient
         // le même jeton : le second serait refusé et déconnecterait l'utilisateur.
         if (await refreshTokens()) await fetchProfile()
-        else session.clear()
+        else if (session.getGeneration() === generation) endSession()
       }
       setIsLoading(false)
     }
 
     initAuth()
 
-    const unsubscribe = onSessionExpired(() => {
-      setUser(null)
-      setTokenUser(null)
-    })
-
-    return unsubscribe
-  }, [fetchProfile])
+    return onSessionExpired(endSession)
+  }, [fetchProfile, endSession])
 
   const login = async (username: string, password: string, otp?: string) => {
     setIsLoading(true)
     setError(null)
     try {
       const data = await api.post<LoginResponse>('/api/auth/token/', { username, password, ...(otp ? { otp } : {}) })
+      // Rien du compte précédent ne reste, même s'il ne s'est pas déconnecté.
+      endSession()
       session.setTokens(data.access, data.refresh)
       setTokenUser(data.user)
       if (!canUseWeb(rolesOf(data.user))) {
         await api.post('/api/auth/logout/', { refresh: data.refresh }).catch(() => undefined)
-        session.clear()
-        setTokenUser(null)
+        endSession()
         throw new Error(MOBILE_ONLY_MESSAGE)
       }
       await fetchProfile()
@@ -116,19 +128,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   }
 
-  const logout = async () => {
+  const logout = useCallback(async () => {
     const refresh = session.getRefresh()
+    // L'écran se vide tout de suite, même si le serveur tarde ou ne répond pas.
+    endSession()
     if (refresh) {
-      try {
-        await api.post('/api/auth/logout/', { refresh })
-      } catch {
-        // Ignorer l'erreur réseau à la déconnexion
-      }
+      // Route publique : le jeton à révoquer suffit. L'erreur réseau est ignorée.
+      await apiRequest('/api/auth/logout/', { method: 'POST', body: { refresh }, auth: false }).catch(() => undefined)
     }
-    session.clear()
-    setUser(null)
-    setTokenUser(null)
-  }
+  }, [endSession])
 
   const hasRole = useCallback(
     (...roles: Role[]) => {

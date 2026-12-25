@@ -7,4 +7,6 @@ test-results/
 .env
 .env.*
 !.env.example
+# Réglages de développement communs à l’équipe, sans secret
+!.env.development
 *.tsbuildinfo

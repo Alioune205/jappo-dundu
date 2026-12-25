@@ -1,8 +1,19 @@
 import React from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
-import { AuthProvider, useAuth } from './AuthContext'
+import { QueryClientProvider } from '@tanstack/react-query'
+import { AuthProvider as BareAuthProvider, useAuth } from './AuthContext'
 import { session } from '@/lib/session'
+import { createTestQueryClient } from '@/test/render'
+
+const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const [client] = React.useState(createTestQueryClient)
+  return (
+    <QueryClientProvider client={client}>
+      <BareAuthProvider>{children}</BareAuthProvider>
+    </QueryClientProvider>
+  )
+}
 
 /**
  * Serveur simulé avec rotation des refresh tokens (comme le backend :

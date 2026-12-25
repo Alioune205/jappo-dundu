@@ -112,6 +112,7 @@ export function refreshTokens(): Promise<boolean> {
   if (refreshInFlight) return refreshInFlight
   const refresh = session.getRefresh()
   if (!refresh) return Promise.resolve(false)
+  const generation = session.getGeneration()
 
   refreshInFlight = (async () => {
     try {
@@ -122,6 +123,8 @@ export function refreshTokens(): Promise<boolean> {
       })
       if (!response.ok) return false
       const tokens = (await response.json()) as TokenPair
+      // Déconnexion pendant l'attente : ces jetons ne doivent pas rouvrir la session.
+      if (session.getGeneration() !== generation) return false
       session.setTokens(tokens.access, tokens.refresh ?? refresh)
       return true
     } catch {
@@ -156,6 +159,7 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}, 
   const isForm = body instanceof FormData
   if (body !== undefined && !isForm) headers['Content-Type'] = 'application/json'
   const access = session.getAccess()
+  const generation = session.getGeneration()
   if (auth && access) headers.Authorization = `Bearer ${access}`
 
   let response: Response
@@ -171,9 +175,12 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}, 
     throw new ApiError(0, STATUS_MESSAGES[0])
   }
 
-  if (response.status === 401 && auth && !retried) {
+  // Une requête partie avant une déconnexion ne doit ni être rejouée, ni fermer
+  // la session du compte suivant (poste partagé).
+  const sameSession = () => session.getGeneration() === generation
+  if (response.status === 401 && auth && !retried && sameSession()) {
     if (await refreshTokens()) return apiRequest<T>(path, options, true)
-    expireSession()
+    if (sameSession()) expireSession()
   }
 
   const data = await readBody(response)

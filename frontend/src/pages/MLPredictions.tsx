@@ -1,6 +1,6 @@
 import React, { useState } from 'react'
 import { keepPreviousData, useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { Brain, Cpu, Gauge, Play, RefreshCw, Target, TriangleAlert } from 'lucide-react'
+import { Brain, Play, RefreshCw } from 'lucide-react'
 import { api } from '@/lib/api'
 import { canManage } from '@/lib/access'
 import { useAuth } from '@/context/AuthContext'
@@ -10,13 +10,12 @@ import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
 import { Select, Input } from '@/components/ui/Input'
 import { Alert } from '@/components/ui/Alert'
-import { StatCard } from '@/components/ui/StatCard'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { SupervisionBadge } from '@/components/ui/SupervisionBadge'
 import { Skeleton, EmptyState } from '@/components/ui/Skeleton'
 import { BLOOD_GROUPS, REGIONS, RISK_LEVELS, toneOf } from '@/lib/constants'
-import { formatDate, formatNumber, formatPercent } from '@/lib/format'
-import type { Prediction, ModelInfo, Paginated, PredictionJob } from '@/types/api'
+import { formatDate, formatNumber } from '@/lib/format'
+import type { Prediction, Paginated, PredictionJob } from '@/types/api'
 import { QK } from '@/lib/queryKeys'
 import { RecommendationsPanel } from './ml/RecommendationsPanel'
 import { FULL_FEATURES } from '@/lib/features'
@@ -55,15 +54,7 @@ export const MLPredictions: React.FC = () => {
   const [runDaysAhead, setRunDaysAhead] = useState(7)
   const [runMsg, setRunMsg] = useState<{ type: 'success' | 'danger'; text: string } | null>(null)
 
-  // 1. Métadonnées du modèle actif (El Hadji Massogui Diop)
-  const { data: modelInfoData } = useQuery<ModelInfo>({
-    queryKey: QK.mlModelInfo,
-    queryFn: () => api.get<ModelInfo>('/api/ml/model-info/'),
-  })
-  const model = modelInfoData?.model
-  const syntheticShare = modelInfoData?.training_data?.synthetic_share ?? null
-
-  // 2. Liste des prédictions, page par page (plusieurs centaines au niveau national).
+  // Liste des prédictions, page par page (plusieurs centaines au niveau national).
   const {
     data: predictionPage,
     isLoading,
@@ -114,7 +105,7 @@ export const MLPredictions: React.FC = () => {
       if (current.status === 'succeeded') {
         setRunMsg({
           type: 'success',
-          text: `${current.predictions_count ?? 0} prévisions générées (modèle v${current.model_version ?? '?'}).`,
+          text: `${current.predictions_count ?? 0} prévisions générées.`,
         })
         // Nouvelles prévisions : retour à la première page.
         setPage(1)
@@ -133,23 +124,14 @@ export const MLPredictions: React.FC = () => {
 
   const isComputing = predictMutation.isPending || jobId !== null
 
-  // Métriques d'évaluation réelles du modèle actif (période de test, voir ml/services/trainer.py).
-  const metrics = (model?.metrics ?? {}) as Record<string, unknown>
-  const metric = (key: string) => (typeof metrics[key] === 'number' ? (metrics[key] as number) : null)
-  const coverage = metric('interval_coverage')
-  const skill = metric('skill_vs_baseline')
-  const baselineMae = metric('baseline_mae')
-  const criticalRecall = metric('critical_recall')
-  const series = metric('series')
-
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="Pilotage · modèle quantile conformel"
+        eyebrow="Pilotage"
         title="Prévisions de pénurie"
         description={
           <>
-            Projection des stocks de sang par banque et par groupe, avec intervalle P10–P90 et jours de réserve.
+            Projection des stocks de sang par banque et par groupe, avec les jours de réserve.
             <SupervisionBadge className="ml-2 align-middle" />
           </>
         }
@@ -167,52 +149,6 @@ export const MLPredictions: React.FC = () => {
       />
 
       {FULL_FEATURES && <RecommendationsPanel />}
-
-      {model && syntheticShare != null && syntheticShare > 0 && (
-        <Alert tone="warning" title="Modèle de démonstration : données simulées">
-          {formatPercent(syntheticShare)} de l’historique de stock est simulé. Les métriques ci-dessous
-          mesurent le modèle sur ces données, pas sur le terrain : à recalculer sur l’historique réel du CNTS
-          avant toute décision.
-        </Alert>
-      )}
-
-      {model && (
-        <section aria-label="Modèle actif">
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <StatCard variant="hero" stagger={0}
-              title="Couverture P10–P90" accent="blue" icon={<Target className="h-5 w-5" />}
-              value={formatPercent(coverage, 1)}
-              unit="cible 80 %"
-              trend={coverage == null ? undefined : coverage >= 0.78 ? 'Calibré' : 'Sous la cible'}
-              trendTone={coverage != null && coverage < 0.78 ? 'warning' : 'success'}
-              description="Sur la période de test"
-            />
-            <StatCard stagger={1}
-              title="Erreur moyenne (MAE)" accent="yellow" icon={<Gauge className="h-5 w-5" />}
-              value={formatNumber(model.mae, 2)}
-              unit="poches"
-              trend={skill == null ? undefined : `${skill >= 0 ? '−' : '+'}${formatPercent(Math.abs(skill))} vs persistance`}
-              trendTone={skill != null && skill < 0 ? 'warning' : 'success'}
-              description={baselineMae == null ? 'Référence indisponible' : `Persistance : ${formatNumber(baselineMae, 2)}`}
-            />
-            <StatCard stagger={2}
-              title="Pénuries détectées" accent="red" icon={<TriangleAlert className="h-5 w-5" />}
-              value={formatPercent(criticalRecall)}
-              unit="rappel"
-              description="Pénuries réelles signalées à l'avance"
-            />
-            <StatCard stagger={3}
-              title="Modèle actif" accent="green" icon={<Cpu className="h-5 w-5" />}
-              value={formatDate(model.trained_at)}
-              description={`${model.algorithm} · ${formatNumber(model.training_samples)} échantillons${series != null ? ` · ${series} séries` : ''}`}
-            />
-          </div>
-          <p className="mt-2 text-2xs text-subtle">
-            Entraîné le <span className="num">{formatDate(model.trained_at)}</span> · régression quantile conformelle
-            (CQR) · conception El Hadji Massogui Diop
-          </p>
-        </section>
-      )}
 
       {operates ? (
         <section className="panel">
@@ -292,7 +228,7 @@ export const MLPredictions: React.FC = () => {
             <h2 className="text-sm font-semibold text-fg">
               Prévisions <span className="num ml-1 font-normal text-muted">{formatNumber(total)}</span>
             </h2>
-            <p className="mt-0.5 text-xs text-muted">Stock estimé, intervalle P10–P90 et jours de réserve.</p>
+            <p className="mt-0.5 text-xs text-muted">Stock estimé et jours de réserve.</p>
           </div>
           <div className="grid grid-cols-3 gap-2 lg:w-[28rem]">
             <Select label="Risque" value={filterRiskLevel} onChange={filterChange(setFilterRiskLevel)}>
@@ -343,7 +279,6 @@ export const MLPredictions: React.FC = () => {
                     <th scope="col">Groupe</th>
                     <th scope="col">Date</th>
                     <th scope="col" className="text-right">Stock estimé</th>
-                    <th scope="col">Intervalle P10–P90</th>
                     <th scope="col" className="text-right">Réserve</th>
                     <th scope="col">Risque</th>
                   </tr>
@@ -365,9 +300,6 @@ export const MLPredictions: React.FC = () => {
                         <td className="num whitespace-nowrap text-right text-fg">
                           {formatNumber(p.predicted_units)}
                           <span className="ml-1 text-2xs text-muted">poches</span>
-                        </td>
-                        <td className="whitespace-nowrap">
-                          <IntervalBar lower={p.lower_bound} upper={p.upper_bound} point={p.predicted_units} />
                         </td>
                         <td
                           className={`num whitespace-nowrap text-right ${
@@ -415,29 +347,6 @@ export const MLPredictions: React.FC = () => {
           </div>
         )}
       </section>
-    </div>
-  )
-}
-
-/** Intervalle P10–P90 : bornes chiffrées et position de l'estimation centrale. */
-const IntervalBar: React.FC<{ lower: number | null; upper: number | null; point: number }> = ({
-  lower,
-  upper,
-  point,
-}) => {
-  if (lower === null || upper === null) return <span className="text-subtle">—</span>
-  const span = upper - lower || 1
-  const position = Math.min(100, Math.max(0, ((point - lower) / span) * 100))
-  return (
-    <div className="flex items-center gap-2">
-      <span className="num w-8 text-right text-xs text-muted">{formatNumber(lower)}</span>
-      <div className="relative h-1 w-20 rounded-full bg-raised" aria-hidden="true">
-        <span
-          className="absolute top-1/2 h-2.5 w-0.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-fg"
-          style={{ left: `${position}%` }}
-        />
-      </div>
-      <span className="num w-8 text-xs text-muted">{formatNumber(upper)}</span>
     </div>
   )
 }

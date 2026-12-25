@@ -27,7 +27,7 @@ function mockApi() {
         request_id: 1,
         search_radius_km: 20,
         count: 1,
-        results: [{ donor_id: 41, blood_group: 'O-', distance_km: 2.4 }],
+        results: [{ blood_group: 'O-', distance_km: 2.4 }],
       }
     if (path.endsWith('/responses/')) {
       return {
@@ -82,7 +82,7 @@ describe('BloodManagement', () => {
     expect(row).toHaveAttribute('aria-selected', 'true')
 
     const detail = await screen.findByRole('region', { name: 'Demande 100' })
-    expect(await within(detail).findByText('Donneur #41')).toBeInTheDocument()
+    expect(await within(detail).findByText('Donneur 1')).toBeInTheDocument()
     expect(within(detail).getByText('Ousmane Gueye')).toBeInTheDocument()
   })
 

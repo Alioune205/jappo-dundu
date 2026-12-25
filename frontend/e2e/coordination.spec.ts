@@ -50,6 +50,8 @@ test('lits : une admission apparaît en temps réel chez un autre poste', async 
     await expect(rowB.locator('td').nth(3)).toContainText(String(freeBefore))
 
     await cardA.getByRole('button', { name: 'Admettre un patient' }).click()
+    // Rien n'est enregistré tant que l'admission n'est pas confirmée.
+    await operatorA.getByRole('button', { name: 'Oui, admettre' }).click()
     await expect(operatorA.locator(`article[aria-label^="${category} : ${freeBefore - 1} libres"]`)).toBeVisible()
 
     // Le second poste n'a rien rechargé : la mise à jour arrive par WebSocket.

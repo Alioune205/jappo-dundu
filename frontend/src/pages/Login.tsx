@@ -10,9 +10,9 @@ import { coverScreen } from '@/lib/entrance'
 const PANEL = 'bg-[#510113] bg-gradient-to-br from-[#5a0214] to-[#4c0111]'
 
 const fieldClass =
-  'h-[52px] w-full rounded-lg border border-[#f6ecdc]/80 bg-transparent px-5 font-editorial text-[1.0625rem] text-[#f6ecdc] outline-none transition-colors placeholder:text-[#f6ecdc]/55 hover:border-[#f6ecdc] focus:border-[#f6ecdc] focus:ring-3 focus:ring-[#f6ecdc]/20'
+  'h-[clamp(44px,6dvh,52px)] w-full rounded-lg border border-[#f6ecdc]/80 bg-transparent px-5 font-editorial text-[1.0625rem] text-[#f6ecdc] outline-none transition-colors placeholder:text-[#f6ecdc]/55 hover:border-[#f6ecdc] focus:border-[#f6ecdc] focus:ring-3 focus:ring-[#f6ecdc]/20'
 
-const labelClass = 'mb-2 block font-editorial text-[1.0625rem] text-[#f6ecdc]'
+const labelClass = 'mb-[clamp(0.25rem,0.8dvh,0.5rem)] block font-editorial text-[1.0625rem] text-[#f6ecdc]'
 
 /** Les deux médecins devant le cercle rouge : moitié droite sur grand écran, bandeau sur mobile. */
 const DoctorsPhoto: React.FC<{ className?: string }> = ({ className = '' }) => (
@@ -54,6 +54,7 @@ export const Login: React.FC = () => {
 
     setIsSubmitting(true)
     setErrorMsg(null)
+    setShowForgot(false)
     try {
       await login(username, password, needOtp ? otp : undefined)
       // Session ouverte : le bordeaux recouvre l'écran pendant que le tableau de
@@ -88,38 +89,48 @@ export const Login: React.FC = () => {
   return (
     <div
       data-leaving={leaving || undefined}
-      className={`login-card min-h-full ${PANEL} lg:grid lg:h-screen lg:grid-cols-[53fr_47fr] lg:overflow-hidden`}
+      className={`login-card flex h-dvh flex-col overflow-hidden ${PANEL} lg:grid lg:grid-cols-[53fr_47fr]`}
     >
       {/* Bandeau photo (mobile et tablette) */}
-      <div className="relative h-56 overflow-hidden sm:h-72 lg:hidden">
+      <div className="relative min-h-0 flex-1 overflow-hidden sm:max-h-80 lg:hidden">
         <DoctorsPhoto className="object-[50%_30%]" />
         <div className="absolute inset-x-0 bottom-0 h-24 bg-gradient-to-b from-transparent to-[#560114]" />
       </div>
 
       {/* Formulaire sur le panneau bordeaux */}
-      <main className="relative flex flex-col overflow-y-auto px-6 pb-12 pt-4 sm:px-12 lg:px-[4.8vw] lg:py-12">
+      <main className="relative flex max-h-full shrink-0 flex-col overflow-y-auto overscroll-none px-6 pb-[clamp(1rem,3dvh,2.5rem)] pt-1 [scrollbar-width:none] sm:px-12 lg:h-dvh lg:px-[4.8vw] lg:py-[clamp(1rem,4dvh,3rem)] [&::-webkit-scrollbar]:hidden">
+        {/* Par-dessus la page : un message ne déplace jamais le formulaire. */}
+        {(errorMsg || showForgot) && (
+          <div className="fixed inset-x-4 top-3 z-20 rounded-2xl bg-surface shadow-xl sm:absolute sm:left-auto sm:right-12 sm:top-6 sm:w-[290px] lg:right-[4.8vw]">
+            {errorMsg ? (
+              <Alert tone="danger" onClose={() => setErrorMsg(null)}>
+                {errorMsg}
+              </Alert>
+            ) : (
+              <Alert tone="info" onClose={() => setShowForgot(false)}>
+                <span id="forgot-help">
+                  Contactez l’administrateur général de la plateforme : il peut réinitialiser votre mot de passe.
+                </span>
+              </Alert>
+            )}
+          </div>
+        )}
         <div className="login-form my-auto w-full max-w-[600px]">
           <Link
             to="/bienvenue"
-            className="font-editorial text-[2.75rem] font-medium leading-none tracking-tight text-[#f6ecdc] sm:text-[3.5rem] xl:text-[4rem]"
+            className="font-editorial text-[clamp(2rem,min(5.5dvh,11vw),4rem)] font-medium leading-none tracking-tight text-[#f6ecdc]"
             aria-label="Jappo Dundu, accueil"
           >
             Jappo Dundu
           </Link>
-          <div className="mt-8 h-0.5 w-16 bg-[#f6ecdc]/85" aria-hidden="true" />
-          <p className="mt-5 font-editorial text-2xl text-[#f6ecdc] sm:text-[1.75rem]">Espace administrateur</p>
+          <div className="mt-[clamp(0.75rem,3dvh,2rem)] h-0.5 w-16 bg-[#f6ecdc]/85" aria-hidden="true" />
+          <p className="mt-[clamp(0.5rem,1.8dvh,1.25rem)] font-editorial text-[clamp(1.125rem,3dvh,1.75rem)] text-[#f6ecdc]">Espace administrateur</p>
 
-          <h1 className="mt-6 font-editorial text-[2.75rem] font-medium leading-none tracking-tight text-[#f6ecdc] sm:text-[3.5rem] xl:text-[4rem]">
+          <h1 className="mt-[clamp(0.5rem,2dvh,1.5rem)] font-editorial text-[clamp(2rem,min(5.5dvh,11vw),4rem)] font-medium leading-none tracking-tight text-[#f6ecdc]">
             Connexion
           </h1>
 
-          {errorMsg && (
-            <Alert tone="danger" className="mt-6" onClose={() => setErrorMsg(null)}>
-              {errorMsg}
-            </Alert>
-          )}
-
-          <form onSubmit={handleSubmit} className="mt-7 space-y-5" noValidate>
+          <form onSubmit={handleSubmit} className="mt-[clamp(0.75rem,2.6dvh,1.75rem)] flex flex-col gap-[clamp(0.625rem,2dvh,1.25rem)]" noValidate>
             <div>
               <label htmlFor="username" className={labelClass}>
                 Identifiant
@@ -166,28 +177,26 @@ export const Login: React.FC = () => {
                   {showPassword ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
                 </button>
               </div>
-              {capsLock && (
-                <p id="caps-lock" className="mt-2 flex items-center gap-1.5 text-xs font-medium text-[#ffd18a]">
-                  <TriangleAlert className="h-3.5 w-3.5" aria-hidden="true" />
-                  Majuscules activées
-                </p>
-              )}
-              <div className="mt-3 text-right">
+              <div className="mt-[clamp(0.375rem,1dvh,0.75rem)] flex items-center justify-between gap-3">
+                {capsLock && (
+                  <p id="caps-lock" className="flex items-center gap-1.5 text-xs font-medium text-[#ffd18a]">
+                    <TriangleAlert className="h-3.5 w-3.5" aria-hidden="true" />
+                    Majuscules activées
+                  </p>
+                )}
                 <button
                   type="button"
-                  onClick={() => setShowForgot((shown) => !shown)}
+                  onClick={() => {
+                    setErrorMsg(null)
+                    setShowForgot((shown) => !shown)
+                  }}
                   aria-expanded={showForgot}
                   aria-controls="forgot-help"
-                  className="cursor-pointer font-editorial text-base text-[#f6ecdc] underline underline-offset-4 hover:decoration-2"
+                  className="ml-auto cursor-pointer font-editorial text-base text-[#f6ecdc] underline underline-offset-4 hover:decoration-2"
                 >
                   Mot de passe oublié ?
                 </button>
               </div>
-              {showForgot && (
-                <p id="forgot-help" className="mt-2 text-sm leading-relaxed text-[#f6ecdc]/75">
-                  Contactez l’administrateur général de la plateforme : il peut réinitialiser votre mot de passe.
-                </p>
-              )}
             </div>
 
             {needOtp && (
@@ -217,7 +226,7 @@ export const Login: React.FC = () => {
               type="submit"
               disabled={isSubmitting}
               aria-busy={isSubmitting || undefined}
-              className="!mt-10 inline-flex h-[64px] w-full cursor-pointer items-center justify-center rounded-xl bg-[#f6ecdc] font-editorial text-[1.375rem] font-semibold text-[#3d0010] outline-none transition-colors hover:bg-white focus-visible:ring-4 focus-visible:ring-[#f6ecdc]/35 disabled:cursor-not-allowed disabled:opacity-70"
+              className="mt-[clamp(0.25rem,2.5dvh,2rem)] inline-flex h-[clamp(48px,7dvh,64px)] w-full cursor-pointer items-center justify-center rounded-xl bg-[#f6ecdc] font-editorial text-[1.375rem] font-semibold text-[#3d0010] outline-none transition-colors hover:bg-white focus-visible:ring-4 focus-visible:ring-[#f6ecdc]/35 disabled:cursor-not-allowed disabled:opacity-70"
             >
               {leaving ? (
                 <span className="inline-flex items-center gap-2">
@@ -237,15 +246,15 @@ export const Login: React.FC = () => {
 
           <Link
             to="/bienvenue#faq"
-            className="mt-8 inline-flex items-center gap-1.5 font-editorial text-xl text-[#f6ecdc] underline underline-offset-4 hover:decoration-2"
+            className="mt-[clamp(0.75rem,3dvh,2rem)] inline-flex items-center gap-1.5 font-editorial text-[clamp(1rem,2.4dvh,1.25rem)] text-[#f6ecdc] underline underline-offset-4 hover:decoration-2"
           >
             Assistance
             <ArrowUpRight className="h-5 w-5" aria-hidden="true" />
           </Link>
 
           {/* Comptes de démonstration : absents des builds de production (lib/demoAccounts). */}
-          {demo && (
-            <div className="mt-8 border-t border-[#f6ecdc]/20 pt-5">
+          {demo && !needOtp && (
+            <div className="mt-[clamp(0.75rem,3dvh,2rem)] border-t border-[#f6ecdc]/20 pt-[clamp(0.5rem,2dvh,1.25rem)]">
               <p className="text-xs text-[#f6ecdc]/70">
                 Démonstration · mot de passe <span className="num font-semibold text-[#f6ecdc]">{demo.password}</span>
               </p>

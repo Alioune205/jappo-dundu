@@ -25,8 +25,9 @@ export default defineConfig(({ mode }) => {
     server: {
       port: 3000,
       strictPort: true,
+      // Ouvert au réseau local : un téléphone y accède par l'adresse IP du poste.
+      // Vite accepte localhost et les adresses IP ; tout autre nom d'hôte est refusé.
       host: true,
-      allowedHosts: true,
       proxy: {
         '/api': { target: backend, changeOrigin: true },
         '/ws': { target: backend.replace(/^http/, 'ws'), ws: true, changeOrigin: true },

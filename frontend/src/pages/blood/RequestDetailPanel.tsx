@@ -179,11 +179,11 @@ export const RequestDetailPanel: React.FC<RequestDetailPanelProps> = ({ request,
             <p className="text-xs text-muted">Aucun donneur disponible dans ce rayon.</p>
           ) : (
             <ul className="max-h-48 divide-y divide-line overflow-y-auto text-xs">
-              {matches.map((m) => (
-                <li key={m.donor_id} className="flex items-center justify-between gap-2 py-1.5">
+              {matches.map((m, index) => (
+                <li key={index} className="flex items-center justify-between gap-2 py-1.5">
                   <span className="flex items-center gap-2">
                     <span className="num w-7 font-medium text-fg">{m.blood_group}</span>
-                    <span className="text-muted">Donneur #{m.donor_id}</span>
+                    <span className="text-muted">Donneur {index + 1}</span>
                   </span>
                   <span className="num text-muted">{formatDistance(m.distance_km)}</span>
                 </li>

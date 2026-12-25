@@ -7,6 +7,7 @@ import { StatCard } from '@/components/ui/StatCard'
 import { BED_CATEGORIES } from '@/lib/constants'
 import { useNow } from '@/lib/useNow'
 import type { BedCapacity, BedReservation, FacilitySummary } from '@/types/api'
+import { ConfirmBedAction, type BedRequest } from './ConfirmBedAction'
 import { ServiceCard } from './ServiceCard'
 import type { ReservationViewer } from './reservationAccess'
 import type { BedActions } from './useBedActions'
@@ -39,6 +40,7 @@ interface MyBedsViewProps {
 export const MyBedsView: React.FC<MyBedsViewProps> = ({ capacities, reservations, viewer, actions, onReserve, onEdit }) => {
   const now = useNow(30_000)
   const [helpHidden, setHelpHidden] = useState(readHelpHidden)
+  const [asked, setAsked] = useState<BedRequest | null>(null)
 
   const facilities = useMemo(() => {
     const byId = new Map<number, FacilitySummary>()
@@ -171,12 +173,20 @@ export const MyBedsView: React.FC<MyBedsViewProps> = ({ capacities, reservations
               viewer={viewer}
               actions={actions}
               now={now}
+              onAsk={setAsked}
               onReserve={onReserve}
               onEdit={onEdit}
             />
           ))}
         </div>
       )}
+
+      <ConfirmBedAction
+        request={asked}
+        cap={services.find((c) => c.id === asked?.capacityId)}
+        actions={actions}
+        onClose={() => setAsked(null)}
+      />
     </div>
   )
 }

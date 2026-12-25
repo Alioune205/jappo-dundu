@@ -6,9 +6,9 @@
  * un à un. Un voile bordeaux (EntranceVeil, monté au-dessus du routeur) fait
  * donc le lien :
  *
- * 1. `cover`  : la connexion réussit, le voile recouvre l'écran en fondu ;
+ * 1. `cover`  : la connexion réussit, le panneau glisse et recouvre la photo ;
  * 2. `hold`   : dessous, le tableau de bord se monte et charge ses données ;
- * 3. `lift`   : tout est prêt, le voile se dissipe pendant que l'interface
+ * 3. `lift`   : tout est prêt, le voile se referme pendant que l'interface
  *               arrive en cascade (AppLayout, `data-entrance` dans index.css).
  *
  * L'arrivée ne se joue qu'une fois par connexion ; les changements de module
@@ -19,10 +19,10 @@ import { useSyncExternalStore } from 'react'
 export type VeilPhase = 'off' | 'cover' | 'hold' | 'lift'
 
 /** Durées partagées avec index.css (.entrance-veil). */
-export const COVER_MS = 620
-export const LIFT_MS = 1100
+export const COVER_MS = 700
+export const LIFT_MS = 850
 /** Le voile reste au moins ce temps sur le tableau de bord monté… */
-export const HOLD_MIN_MS = 450
+export const HOLD_MIN_MS = 500
 /** … et jamais plus longtemps, même si une donnée tarde. */
 export const HOLD_MAX_MS = 2600
 /** Secours : le voile ne reste jamais à l'écran si l'interface ne s'ouvre pas. */

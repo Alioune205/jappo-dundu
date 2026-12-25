@@ -723,6 +723,11 @@
       transform: none;
     }
   }
+  @keyframes drawer-in {
+    from {
+      translate: 100% 0;
+    }
+  }
   @keyframes fade {
     from {
       opacity: 0;
@@ -785,6 +790,11 @@
   .reveal {
     animation: rise 560ms var(--ease-out-expo) both;
     animation-delay: calc(var(--i, 0) * 70ms);
+  }
+
+  /* Panneau latéral : il glisse depuis le bord droit. */
+  .drawer[open] {
+    animation: drawer-in 320ms var(--ease-out-expo) both;
   }
 
   .skeleton {
@@ -1466,23 +1476,24 @@
 
 /*
  * Voile bordeaux entre la connexion et le tableau de bord (EntranceVeil).
- * Durées : COVER_MS et LIFT_MS de lib/entrance.ts. Seul un fondu : il reste
- * aussi quand l'utilisateur réduit les animations, pour éviter le flash.
+ * Le panneau de la connexion glisse sur la photo, puis se referme vers la
+ * gauche. Durées : COVER_MS et LIFT_MS de lib/entrance.ts. Avec les animations
+ * réduites, un simple fondu évite le flash.
  */
-@keyframes veil-cover {
+@keyframes veil-fade-in {
   from {
     opacity: 0;
-  }
-  to {
-    opacity: 1;
   }
 }
-@keyframes veil-lift {
-  from {
-    opacity: 1;
-  }
+@keyframes veil-fade-out {
   to {
     opacity: 0;
+  }
+}
+/* Écran très bas : le formulaire se resserre pour tenir sans défiler. */
+@media (max-height: 610px) {
+  .login-form {
+    zoom: 0.84;
   }
 }
 .entrance-veil {
@@ -1496,38 +1507,30 @@
   color: #f6ecdc;
 }
 .entrance-veil[data-phase='cover'] {
-  animation: veil-cover 620ms cubic-bezier(0.4, 0, 0.2, 1) both;
+  animation: veil-fade-in 700ms ease both;
 }
 .entrance-veil[data-phase='lift'] {
-  animation: veil-lift 1100ms cubic-bezier(0.45, 0, 0.25, 1) both;
+  animation: veil-fade-out 850ms ease both;
   pointer-events: none;
 }
 .entrance-veil-mark {
   display: flex;
   flex-direction: column;
   align-items: center;
-  transition: opacity 320ms ease;
 }
-.entrance-veil[data-phase='lift'] .entrance-veil-mark {
-  animation: none;
-  opacity: 0;
+.entrance-veil-name {
+  overflow: hidden;
+  /* Place des jambages (J, p), que le masque couperait. */
+  padding: 0.12em 0.08em 0.24em;
+}
+.entrance-veil-name > span {
+  display: block;
 }
 .entrance-veil-line {
-  position: relative;
-  margin-top: 1.75rem;
+  margin-top: 0.75rem;
   height: 2px;
-  width: 7.5rem;
-  overflow: hidden;
-  border-radius: 2px;
-  background: rgb(246 236 220 / 0.22);
-}
-.entrance-veil-line::after {
-  content: '';
-  position: absolute;
-  inset: 0 auto 0 0;
-  width: 40%;
-  border-radius: inherit;
-  background: #f6ecdc;
+  width: 4rem;
+  background: rgb(246 236 220 / 0.85);
 }
 
 /* Silhouette d'attente d'un module : visible seulement après 350 ms. */
@@ -1544,64 +1547,123 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  @keyframes login-in {
+  /* Arrivée sur la connexion : la photo s'ouvre, les lignes se posent l'une après l'autre. */
+  @keyframes login-line-in {
     from {
       opacity: 0;
-      transform: translateY(18px) scale(0.985);
-    }
-    to {
-      opacity: 1;
-      transform: none;
+      transform: translateY(14px);
     }
   }
-  @keyframes login-photo-in {
+  @keyframes login-photo-open {
     from {
-      opacity: 0;
-      transform: scale(1.06);
+      clip-path: inset(0 0 0 100%);
     }
     to {
-      opacity: 1;
-      transform: none;
+      clip-path: inset(0);
+    }
+  }
+  @keyframes login-photo-settle {
+    from {
+      transform: scale(1.08);
     }
   }
   .login-form {
-    animation: login-in 760ms var(--ease-out-expo) 80ms both;
-    transition:
-      opacity 300ms ease,
-      transform 420ms var(--ease-out-expo);
+    transition: opacity 260ms ease;
+  }
+  .login-form > * {
+    animation: login-line-in 700ms var(--ease-out-expo) both;
+    animation-delay: calc(180ms + var(--line, 0) * 55ms);
+  }
+  .login-form > :nth-child(2) {
+    --line: 1;
+  }
+  .login-form > :nth-child(3) {
+    --line: 2;
+  }
+  .login-form > :nth-child(4) {
+    --line: 3;
+  }
+  .login-form > :nth-child(5) {
+    --line: 4;
+  }
+  .login-form > :nth-child(6) {
+    --line: 5;
+  }
+  .login-form > :nth-child(n + 7) {
+    --line: 6;
+  }
+  .login-photo {
+    animation: login-photo-open 950ms cubic-bezier(0.76, 0, 0.18, 1) both;
   }
   .login-photo img {
-    animation: login-photo-in 1100ms var(--ease-out-expo) both;
-    transition: transform 900ms var(--ease-out-expo);
+    animation: login-photo-settle 1400ms var(--ease-out-expo) both;
   }
-  .login-card[data-leaving] .login-photo img {
-    transform: scale(1.04);
+  .login-card[data-leaving] .login-form {
+    opacity: 0;
   }
 
-  /* Nom et filet du voile : posés en douceur, estompés avant le voile. */
-  @keyframes veil-mark-in {
+  /* Connexion réussie : sur mobile le panneau monte ; sur grand écran il part de son bord. */
+  @keyframes veil-cover {
     from {
-      opacity: 0;
-      transform: translateY(10px);
+      clip-path: inset(100% 0 0 0);
     }
     to {
-      opacity: 1;
-      transform: none;
+      clip-path: inset(0);
+    }
+  }
+  @keyframes veil-lift {
+    from {
+      clip-path: inset(0);
+    }
+    to {
+      clip-path: inset(0 0 100% 0);
+    }
+  }
+  @keyframes veil-cover-wide {
+    from {
+      clip-path: inset(0 47% 0 53%);
+    }
+    to {
+      clip-path: inset(0);
+    }
+  }
+  @keyframes veil-lift-wide {
+    from {
+      clip-path: inset(0);
+    }
+    to {
+      clip-path: inset(0 100% 0 0);
+    }
+  }
+  @keyframes veil-name {
+    from {
+      transform: translateY(125%);
     }
   }
   @keyframes veil-line {
     from {
-      transform: translateX(-100%);
-    }
-    to {
-      transform: translateX(250%);
+      transform: scaleX(0);
     }
   }
-  .entrance-veil-mark {
-    animation: veil-mark-in 620ms var(--ease-out-expo) 220ms both;
+  .entrance-veil[data-phase='cover'] {
+    animation: veil-cover 700ms cubic-bezier(0.76, 0, 0.18, 1) both;
   }
-  .entrance-veil-line::after {
-    animation: veil-line 1300ms ease-in-out infinite;
+  .entrance-veil[data-phase='lift'] {
+    animation: veil-lift 850ms cubic-bezier(0.76, 0, 0.18, 1) both;
+  }
+  @media (min-width: 1024px) {
+    .entrance-veil[data-phase='cover'] {
+      animation-name: veil-cover-wide;
+    }
+    .entrance-veil[data-phase='lift'] {
+      animation-name: veil-lift-wide;
+    }
+  }
+  .entrance-veil-name > span {
+    animation: veil-name 800ms var(--ease-out-expo) 380ms both;
+  }
+  .entrance-veil-line {
+    animation: veil-line 900ms var(--ease-out-expo) 620ms both;
   }
 
   @keyframes entr-side {
@@ -1635,7 +1697,7 @@
     }
   }
   .app-shell[data-entrance] .sidebar-shell {
-    animation: entr-side 720ms var(--ease-out-expo) both;
+    animation: entr-side 720ms var(--ease-out-expo) 160ms both;
   }
   .app-shell[data-entrance] .sidebar-shell li {
     animation: entr-item 560ms var(--ease-out-expo) 220ms both;
@@ -1659,11 +1721,11 @@
     animation: entr-drop 640ms var(--ease-out-expo) 140ms both;
   }
   .app-shell[data-entrance] .page-enter {
-    animation-delay: 280ms;
+    animation-delay: 60ms;
   }
   .app-shell[data-entrance] main .reveal {
     animation-duration: 900ms;
-    animation-delay: calc(420ms + var(--i, 0) * 95ms);
+    animation-delay: calc(120ms + var(--i, 0) * 70ms);
   }
   /* Sous le voile : tout est prêt sur sa première image, rien ne se joue encore. */
   .app-shell[data-entrance='wait'],

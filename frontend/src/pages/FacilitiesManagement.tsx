@@ -5,17 +5,18 @@ import { api } from '@/lib/api'
 import { fetchAllPages } from '@/lib/pagination'
 import { useAuth } from '@/context/AuthContext'
 import { useDebouncedValue } from '@/lib/useDebouncedValue'
+import { Alert } from '@/components/ui/Alert'
 import { Button } from '@/components/ui/Button'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { Tabs } from '@/components/ui/Tabs'
 import type { AdminUser, Facility, Paginated } from '@/types/api'
 import { FacilitiesTable } from './facilities/FacilitiesTable'
-import { UsersTable } from './facilities/UsersTable'
+import { STAFF_FILTER, UsersTable } from './facilities/UsersTable'
 import { AuditLogPanel } from './facilities/AuditLogPanel'
 import { InteropPanel } from './facilities/InteropPanel'
 import { ApplicationsPanel } from './facilities/ApplicationsPanel'
 import { FacilityFormModal } from './facilities/FacilityFormModal'
-import { UserFormModal } from './facilities/UserFormModal'
+import { UserFormDrawer } from './facilities/UserFormDrawer'
 import { QK } from '@/lib/queryKeys'
 import { FULL_FEATURES } from '@/lib/features'
 
@@ -31,7 +32,9 @@ export const FacilitiesManagement: React.FC = () => {
   const [openModal, setOpenModal] = useState<Tab | null>(null)
 
   const [facilityType, setFacilityType] = useState('')
-  const [userRole, setUserRole] = useState('')
+  // Le personnel d'abord : les donneurs de l'application mobile sont bien plus nombreux.
+  const [userRole, setUserRole] = useState(STAFF_FILTER)
+  const [createdName, setCreatedName] = useState<string | null>(null)
   const [userSearch, setUserSearch] = useState('')
   // La recherche ne part qu'après une courte pause de frappe.
   const debouncedSearch = useDebouncedValue(userSearch.trim())
@@ -94,6 +97,12 @@ export const FacilitiesManagement: React.FC = () => {
         onChange={setActiveTab}
       />
 
+      {createdName && (
+        <Alert tone="success" onClose={() => setCreatedName(null)}>
+          Le compte de {createdName} est créé.
+        </Alert>
+      )}
+
       {activeTab === 'facilities' ? (
         <FacilitiesTable
           facilities={facilitiesQuery.data ?? []}
@@ -118,7 +127,14 @@ export const FacilitiesManagement: React.FC = () => {
       {FULL_FEATURES && isAdmin && <AuditLogPanel />}
 
       <FacilityFormModal isOpen={openModal === 'facilities'} onClose={() => setOpenModal(null)} />
-      <UserFormModal isOpen={openModal === 'users'} onClose={() => setOpenModal(null)} />
+      <UserFormDrawer
+        isOpen={openModal === 'users'}
+        onClose={() => setOpenModal(null)}
+        onCreated={(user) => {
+          setOpenModal(null)
+          setCreatedName(user.full_name || user.username)
+        }}
+      />
     </div>
   )
 }

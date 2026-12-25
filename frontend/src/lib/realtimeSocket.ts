@@ -103,6 +103,8 @@ export function openRealtimeSocket(options: RealtimeSocketOptions): RealtimeSock
     }
 
     ws.onmessage = (event) => {
+      // Message encore en route après la fermeture : il concerne la session précédente.
+      if (stopped) return
       let message: RealtimeMessage
       try {
         message = JSON.parse(String(event.data))

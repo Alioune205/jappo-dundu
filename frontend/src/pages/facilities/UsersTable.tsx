@@ -6,6 +6,9 @@ import { ROLES, labelOf } from '@/lib/constants'
 import { formatDateTime, formatNumber } from '@/lib/format'
 import type { AdminUser } from '@/types/api'
 
+/** Filtre de l'API : tous les comptes sauf les donneurs. */
+export const STAFF_FILTER = 'staff'
+
 interface UsersTableProps {
   users: AdminUser[]
   /** Nombre total de comptes correspondant aux filtres (le tableau n'en montre qu'une partie). */
@@ -37,12 +40,13 @@ export const UsersTable: React.FC<UsersTableProps> = ({
         onChange={(e) => onSearchChange(e.target.value)}
       />
       <Select label="Rôle" value={role} onChange={(e) => onRoleChange(e.target.value)}>
-        <option value="">Tous</option>
+        <option value={STAFF_FILTER}>Tout le personnel</option>
         {ROLES.map((r) => (
           <option key={r.value} value={r.value}>
-            {r.label}
+            {r.value === 'donor' ? 'Donneurs (application mobile)' : r.label}
           </option>
         ))}
+        <option value="">Tous les comptes, donneurs compris</option>
       </Select>
     </div>
 

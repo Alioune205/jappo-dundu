@@ -3,6 +3,9 @@ import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { renderWithProviders } from '@/test/render'
 import { Login } from './Login'
 
+// Comptes de démonstration affichés, comme avec npm run dev (.env.development).
+vi.hoisted(() => vi.stubEnv('VITE_SHOW_DEMO_ACCOUNTS', 'true'))
+
 const auth = vi.hoisted(() => ({ login: vi.fn() }))
 vi.mock('@/context/AuthContext', () => ({ useAuth: () => auth }))
 

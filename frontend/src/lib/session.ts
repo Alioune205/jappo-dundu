@@ -14,6 +14,8 @@
 const REFRESH_KEY = 'jappo-dundu.refresh'
 
 let accessToken: string | null = null
+/** Change à chaque fermeture de session : reconnaît une réponse arrivée trop tard. */
+let generation = 0
 
 function storage(): Storage | null {
   try {
@@ -27,6 +29,11 @@ function storage(): Storage | null {
 let memoryRefresh: string | null = null
 
 export const session = {
+  /** Numéro de la session en cours ; différent dès qu'elle a été fermée. */
+  getGeneration(): number {
+    return generation
+  },
+
   getAccess(): string | null {
     return accessToken
   },
@@ -42,6 +49,7 @@ export const session = {
   },
 
   clear(): void {
+    generation += 1
     accessToken = null
     memoryRefresh = null
     storage()?.removeItem(REFRESH_KEY)

@@ -28,7 +28,6 @@ export const QK = {
   predictionsSummary: ['predictions-summary'],
   mlPredictionsList: ['ml-predictions-list'],
   bloodStocks: ['blood-stocks'],
-  mlModelInfo: ['ml-model-info'],
   mlPredictJob: ['ml-predict-job'],
   // Structures et comptes
   adminFacilities: ['admin-facilities'],

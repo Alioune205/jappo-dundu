@@ -8,6 +8,7 @@ import { CapacityBar } from './CapacityBar'
 import { FreshnessBadge } from './FreshnessBadge'
 import { canCancel, canFulfill, remainingLabel, type ReservationViewer } from './reservationAccess'
 import type { BedActions } from './useBedActions'
+import type { BedRequest } from './ConfirmBedAction'
 import { FULL_FEATURES } from '@/lib/features'
 
 const VITAL = new Set(BED_CATEGORIES.filter((c) => c.vital).map((c) => c.value))
@@ -19,6 +20,8 @@ interface ServiceCardProps {
   viewer: ReservationViewer
   actions: BedActions
   now: number
+  /** Admission, sortie, arrivée, libération : demandées ici, confirmées dans une fenêtre. */
+  onAsk: (request: BedRequest) => void
   onReserve: (cap: BedCapacity) => void
   onEdit: (cap: BedCapacity) => void
 }
@@ -30,6 +33,7 @@ export const ServiceCard: React.FC<ServiceCardProps> = ({
   viewer,
   actions,
   now,
+  onAsk,
   onReserve,
   onEdit,
 }) => {
@@ -123,7 +127,7 @@ export const ServiceCard: React.FC<ServiceCardProps> = ({
                       size="sm"
                       disabled={actions.busy}
                       isLoading={actions.cancel.isPending && actions.cancel.variables === r.id}
-                      onClick={() => actions.cancel.mutate(r.id)}
+                      onClick={() => onAsk({ kind: 'cancel', capacityId: cap.id, reservation: r })}
                     >
                       Libérer le lit
                     </Button>
@@ -134,7 +138,7 @@ export const ServiceCard: React.FC<ServiceCardProps> = ({
                       size="sm"
                       disabled={actions.busy}
                       isLoading={actions.fulfill.isPending && actions.fulfill.variables === r.id}
-                      onClick={() => actions.fulfill.mutate(r.id)}
+                      onClick={() => onAsk({ kind: 'fulfill', capacityId: cap.id, reservation: r })}
                       title="Le patient est arrivé : son lit réservé devient occupé"
                     >
                       Patient arrivé
@@ -155,7 +159,7 @@ export const ServiceCard: React.FC<ServiceCardProps> = ({
           icon={<Plus className="h-3.5 w-3.5" />}
           disabled={full || (actions.busy && !pending(actions.admit))}
           isLoading={pending(actions.admit)}
-          onClick={() => actions.admit.mutate(cap.id)}
+          onClick={() => onAsk({ kind: 'admit', capacityId: cap.id })}
           title={full ? 'Aucun lit libre dans ce service' : 'Un patient sans réservation occupe un lit'}
         >
           Admettre un patient
@@ -167,7 +171,7 @@ export const ServiceCard: React.FC<ServiceCardProps> = ({
           icon={<Minus className="h-3.5 w-3.5" />}
           disabled={cap.occupied_beds === 0 || (actions.busy && !pending(actions.discharge))}
           isLoading={pending(actions.discharge)}
-          onClick={() => actions.discharge.mutate(cap.id)}
+          onClick={() => onAsk({ kind: 'discharge', capacityId: cap.id })}
           title="Un patient quitte le service : son lit se libère"
         >
           Sortie d’un patient

@@ -199,7 +199,6 @@ export interface DonorResponse {
 }
 
 export interface DonorMatch {
-  donor_id: number
   blood_group: BloodGroup
   blood_group_display: string
   is_exact_match: boolean
@@ -350,7 +349,7 @@ export interface BloodStockRecord {
 export interface PredictionSummaryRow {
   region: RegionCode
   region_display: string
-  total_predictions: number
+  total_reserves: number
   critical_count: number
   warning_count: number
   normal_count: number
