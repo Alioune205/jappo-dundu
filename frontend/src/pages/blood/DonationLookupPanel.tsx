@@ -1,5 +1,6 @@
 import React, { useState } from 'react'
 import { useMutation } from '@tanstack/react-query'
+import { ScanLine } from 'lucide-react'
 import { api } from '@/lib/api'
 import { useAuth } from '@/context/AuthContext'
 import { Alert } from '@/components/ui/Alert'
@@ -7,30 +8,32 @@ import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/Input'
 import { formatDate } from '@/lib/format'
 import type { DonorLookup } from '@/types/api'
+import { CardScanner } from './CardScanner'
 
 /** Code de carte donneur (« JD-7KQ4-M9PX ») : saisi, ou contenu du QR code tapé par une douchette. */
-const isCardCode = (value: string) => /JD-?[0-9A-Z]{4}-?[0-9A-Z]{4}/i.test(value.replace(/\s+/g, ''))
+const CARD_CODE = /JD-?[0-9A-Z]{4}-?[0-9A-Z]{4}/i
+const isCardCode = (value: string) => CARD_CODE.test(value.replace(/\s+/g, ''))
 
 /**
  * Enregistrement d'un don spontané : recherche du donneur par sa carte (QR code
- * de l'application, lu par une douchette ou saisi) ou par son téléphone, puis validation.
+ * de l'application, lu par la caméra du poste ou une douchette, ou saisi) ou par
+ * son téléphone, puis validation.
  */
 export const DonationLookupPanel: React.FC = () => {
   const { user } = useAuth()
   const [phone, setPhone] = useState('')
   const [donor, setDonor] = useState<DonorLookup | null>(null)
+  const [scanning, setScanning] = useState(false)
   const [lookupError, setLookupError] = useState<string | null>(null)
   const [message, setMessage] = useState<{ type: 'success' | 'danger'; text: string } | null>(null)
 
-  const handleLookup = async (e: React.FormEvent) => {
-    e.preventDefault()
-    if (!phone) return
+  const lookup = async (value: string) => {
     setLookupError(null)
     setMessage(null)
-    const byCard = isCardCode(phone)
+    const byCard = isCardCode(value)
     try {
       setDonor(
-        await api.get<DonorLookup>('/api/sang/donors/lookup/', byCard ? { card_code: phone } : { phone_number: phone })
+        await api.get<DonorLookup>('/api/sang/donors/lookup/', byCard ? { card_code: value } : { phone_number: value })
       )
     } catch {
       setLookupError(
@@ -38,6 +41,19 @@ export const DonationLookupPanel: React.FC = () => {
       )
       setDonor(null)
     }
+  }
+
+  const handleLookup = (e: React.FormEvent) => {
+    e.preventDefault()
+    if (phone) void lookup(phone)
+  }
+
+  /** Carte lue par la caméra : le champ reçoit le numéro seul, la recherche part aussitôt. */
+  const handleScan = (value: string) => {
+    const code = (value.replace(/\s+/g, '').match(CARD_CODE)?.[0] ?? value).toUpperCase()
+    setScanning(false)
+    setPhone(code)
+    void lookup(code)
   }
 
   const record = useMutation({
@@ -58,7 +74,12 @@ export const DonationLookupPanel: React.FC = () => {
 
   return (
     <section className="panel p-4">
-      <h3 className="text-sm font-semibold text-fg">Enregistrer un don</h3>
+      <div className="flex items-center justify-between gap-2">
+        <h3 className="text-sm font-semibold text-fg">Enregistrer un don</h3>
+        <Button variant="outline" size="sm" icon={<ScanLine className="h-3.5 w-3.5" />} onClick={() => setScanning(true)}>
+          Scanner
+        </Button>
+      </div>
       <p className="mt-0.5 text-xs text-muted">
         Scannez la carte du donneur (application mobile), ou saisissez son code ou son téléphone.
       </p>
@@ -113,6 +134,8 @@ export const DonationLookupPanel: React.FC = () => {
           </div>
         </div>
       )}
+
+      <CardScanner isOpen={scanning} onClose={() => setScanning(false)} accepts={isCardCode} onScan={handleScan} />
     </section>
   )
 }
