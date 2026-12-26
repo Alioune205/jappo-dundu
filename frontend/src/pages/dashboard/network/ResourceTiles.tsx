@@ -1,6 +1,7 @@
 import React from 'react'
 import { Link } from 'react-router'
 import { ArrowUpRight } from 'lucide-react'
+import { CountUp } from '@/components/dash/CountUp'
 import { SIGNAL_DOT, SIGNAL_SOFT, type Signal } from '@/components/dash/tones'
 import { formatNumber, formatPercent } from '@/lib/format'
 import type { BloodRequest } from '@/types/api'
@@ -105,7 +106,7 @@ export const ResourceTiles: React.FC<ResourceTilesProps> = ({ show, beds, blood,
           dark
           label="Demandes de sang"
           loading={blood.loading}
-          value={formatNumber(blood.requests.length)}
+          value={<CountUp value={blood.requests.length} />}
           unit="ouvertes"
           chip={vital > 0 ? { text: plural(vital, 'vitale', 'vitales'), signal: 'critical' } : { text: 'Aucune urgence vitale', signal: 'ok' }}
           hint={vital > 0 ? 'à traiter en priorité' : undefined}
@@ -119,7 +120,7 @@ export const ResourceTiles: React.FC<ResourceTilesProps> = ({ show, beds, blood,
           module="beds"
           label="Lits disponibles"
           loading={beds.loading}
-          value={beds.total > 0 ? formatNumber(beds.available) : '—'}
+          value={beds.total > 0 ? <CountUp value={beds.available} /> : '—'}
           unit={beds.total > 0 ? `sur ${formatNumber(beds.total)}` : undefined}
           chip={
             beds.total > 0
@@ -137,7 +138,7 @@ export const ResourceTiles: React.FC<ResourceTilesProps> = ({ show, beds, blood,
           module="risk"
           label="Risques de pénurie"
           loading={risk.loading}
-          value={riskTotal > 0 ? formatNumber(risk.critical) : '—'}
+          value={riskTotal > 0 ? <CountUp value={risk.critical} /> : '—'}
           unit={riskTotal > 0 ? 'critiques' : undefined}
           chip={
             riskTotal === 0

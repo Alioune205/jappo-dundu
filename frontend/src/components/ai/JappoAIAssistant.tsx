@@ -387,9 +387,7 @@ export const JappoAIAssistant: React.FC<JappoAIAssistantProps> = ({ isOpen, onCl
     >
       <header className="flex h-16 shrink-0 items-center justify-between gap-3 pl-5 pr-3">
         <div className="flex min-w-0 items-center gap-3">
-          <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-ink ${busy || speaking ? 'ai-thinking' : ''}`}>
-            <JappoEmblem className="h-5 w-5 text-on-ink" pulseClassName="text-critical-on-ink" />
-          </span>
+          <JappoEmblem className="h-10 w-10" lively={busy || speaking !== null} />
           <div className="min-w-0 leading-tight">
             <p className="text-[0.9375rem] font-semibold text-fg">Jappo IA</p>
             <p className="truncate text-xs text-muted" role="status">{status}</p>

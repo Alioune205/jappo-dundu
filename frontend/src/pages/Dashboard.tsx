@@ -9,6 +9,7 @@ import { canView } from '@/lib/access'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { EmptyNote, Panel } from '@/components/dash/Panel'
 import { ArcGauge } from '@/components/dash/ArcGauge'
+import { CountUp } from '@/components/dash/CountUp'
 import { UrgentCard, type UrgentItem } from '@/components/dash/UrgentCard'
 import { OCCUPANCY_CRITICAL, occupancySignal } from '@/components/dash/tones'
 import { useNow } from '@/lib/useNow'
@@ -294,7 +295,7 @@ const NetworkDashboard: React.FC = () => {
             ) : (
               <ArcGauge
                 size={240}
-                centerValue={formatPercent(globalOccupancy)}
+                centerValue={<CountUp value={globalOccupancy} format={formatPercent} />}
                 centerLabel="des lits occupés"
                 segments={[
                   {

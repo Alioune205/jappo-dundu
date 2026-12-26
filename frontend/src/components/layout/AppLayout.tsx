@@ -60,7 +60,7 @@ export const AppLayout: React.FC = () => {
       return () => window.clearInterval(timer)
     }
     if (entrance === 'play') {
-      const timer = window.setTimeout(() => setEntrance(null), 2600)
+      const timer = window.setTimeout(() => setEntrance(null), 3600)
       return () => window.clearTimeout(timer)
     }
   }, [entrance, queryClient])

@@ -9,7 +9,9 @@
  * 1. `cover`  : la connexion réussit, le panneau glisse et recouvre la photo ;
  * 2. `hold`   : dessous, le tableau de bord se monte et charge ses données ;
  * 3. `lift`   : tout est prêt, le voile se referme pendant que l'interface
- *               arrive en cascade (AppLayout, `data-entrance` dans index.css).
+ *               arrive en cascade (AppLayout, `data-entrance` dans index.css) ;
+ * 4. `off`    : le voile est parti, les chiffres, barres et jauges s'animent
+ *               (useRevealed). Avant, personne ne les verrait.
  *
  * L'arrivée ne se joue qu'une fois par connexion ; les changements de module
  * gardent l'entrée de page habituelle, plus discrète.
@@ -70,3 +72,6 @@ const subscribe = (listener: () => void) => {
 }
 
 export const useVeilPhase = () => useSyncExternalStore(subscribe, () => phase)
+
+/** Vrai quand plus rien ne cache l'écran : un chiffre peut se mettre à défiler. */
+export const useRevealed = () => useSyncExternalStore(subscribe, () => phase === 'off')

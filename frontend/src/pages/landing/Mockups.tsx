@@ -179,8 +179,8 @@ const DashboardMockup: React.FC = () => (
         ))}
         <div className="mt-auto rounded-[14px] bg-[#0f2547] p-3 text-white">
           <div className="flex items-center justify-between">
-            <span className="grid h-7 w-7 place-items-center rounded-full bg-white/10">
-              <JappoEmblem className="h-4 w-4" pulseClassName="text-[#ff7b80]" />
+            <span className="grid h-7 w-7 place-items-center rounded-full bg-white">
+              <JappoEmblem still className="h-5 w-5" />
             </span>
             <span className="rounded-md border border-white/20 px-1.5 py-0.5 text-[9px] text-white/70">Ctrl K</span>
           </div>
@@ -371,9 +371,7 @@ function useFitScale(designWidth: number) {
 const AssistantBubble: React.FC = () => (
   <div className="rounded-[1.25rem] bg-white p-4 text-[#0b1a30] shadow-[0_30px_60px_rgb(0_6_20/0.45)]">
     <div className="flex items-center gap-2.5">
-      <span className="grid h-8 w-8 place-items-center rounded-full bg-[#0f2547] text-white">
-        <JappoEmblem className="h-[18px] w-[18px]" pulseClassName="text-[#ff7b80]" />
-      </span>
+      <JappoEmblem still className="h-8 w-8" />
       <div className="leading-tight">
         <b className="block text-[13px] font-semibold">Jappo IA</b>
         <small className="text-[11px] text-[#5a6578]">Répond à partir de vos données</small>

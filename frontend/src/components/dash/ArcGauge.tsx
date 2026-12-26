@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react'
 import { formatNumber } from '@/lib/format'
+import { useRevealed } from '@/lib/entrance'
 import { useReducedMotion } from './useReducedMotion'
 
 export interface ArcSegment {
@@ -39,13 +40,15 @@ export const ArcGauge: React.FC<ArcGaugeProps> = ({
   className = '',
 }) => {
   const reduced = useReducedMotion()
+  const revealed = useRevealed()
   const [drawn, setDrawn] = useState(false)
 
   useEffect(() => {
-    if (reduced) return
-    const frame = requestAnimationFrame(() => setDrawn(true))
-    return () => cancelAnimationFrame(frame)
-  }, [reduced])
+    if (reduced || !revealed) return
+    // Après les chiffres du haut : l'œil suit une chose à la fois.
+    const timer = window.setTimeout(() => setDrawn(true), 420)
+    return () => window.clearTimeout(timer)
+  }, [reduced, revealed])
   const visible = reduced || drawn
 
   const r = (size - STROKE) / 2

@@ -75,4 +75,5 @@ class ConnexionsTests(SimpleTestCase):
     def test_serveur_injoignable(self):
         request = urllib.request.Request('https://127.0.0.1:1/', data=b'{}', method='POST')
         with self.assertRaises(urllib.error.URLError):
-            connexions.urlopen(request, timeout=2)
+            # Windows met deux secondes à refuser une connexion : 5 s, sinon le test expire avant.
+            connexions.urlopen(request, timeout=5)

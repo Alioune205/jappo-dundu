@@ -285,6 +285,8 @@
 
   --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-in-out-quart: cubic-bezier(0.76, 0, 0.24, 1);
+  /* Barres et jauges : plus douce qu'expo, dont l'essentiel est joué en 200 ms. */
+  --ease-data: cubic-bezier(0.33, 1, 0.68, 1);
 }
 
 @layer base {
@@ -679,8 +681,8 @@
 }
 .arc-seg {
   transition:
-    stroke-dasharray 900ms var(--ease-out-expo),
-    stroke-dashoffset 900ms var(--ease-out-expo),
+    stroke-dasharray 1300ms var(--ease-data),
+    stroke-dashoffset 1300ms var(--ease-data),
     stroke 300ms ease;
 }
 
@@ -808,13 +810,13 @@
 
   .capsule-grow {
     transform-origin: bottom;
-    animation: grow-y 820ms var(--ease-out-expo) both;
-    animation-delay: calc(120ms + var(--i, 0) * 55ms);
+    animation: grow-y 1100ms var(--ease-data) both;
+    animation-delay: calc(320ms + var(--i, 0) * 75ms);
   }
   .bar-grow {
     transform-origin: left;
-    animation: grow-x 820ms var(--ease-out-expo) both;
-    animation-delay: calc(120ms + var(--i, 0) * 55ms);
+    animation: grow-x 1100ms var(--ease-data) both;
+    animation-delay: calc(320ms + var(--i, 0) * 75ms);
   }
 
   /* Point d'alerte : une onde, une fois par cycle lent. */
@@ -838,7 +840,7 @@
  * la saisie est utilisable dès la première image) :
  *   1. le panneau glisse depuis la droite ;
  *   2. le réticule se trace depuis le centre ;
- *   3. l'emblème se dessine, puis le pouls bat une fois ;
+ *   3. la goutte de l'emblème se pose ;
  *   4. l'état de disponibilité, l'accueil et les suggestions arrivent en cascade.
  * Réouverture : glissement court, sans mise en scène.
  */
@@ -1012,27 +1014,19 @@
       scale: 1;
     }
   }
-  @keyframes ai-draw {
+  @keyframes ai-drop-in {
     from {
-      stroke-dashoffset: var(--len, 100);
-    }
-    to {
-      stroke-dashoffset: 0;
+      opacity: 0;
+      scale: 0.3;
     }
   }
-  @keyframes ai-beat {
+  @keyframes ai-breathe {
     0%,
     100% {
       scale: 1;
     }
-    18% {
-      scale: 1.08;
-    }
-    32% {
-      scale: 0.98;
-    }
-    46% {
-      scale: 1.03;
+    50% {
+      scale: 1.07;
     }
   }
   @keyframes ai-ring {
@@ -1043,14 +1037,6 @@
     to {
       opacity: 0;
       scale: 1.9;
-    }
-  }
-  @keyframes ai-travel {
-    from {
-      stroke-dashoffset: 0;
-    }
-    to {
-      stroke-dashoffset: -64;
     }
   }
 
@@ -1079,14 +1065,8 @@
   [data-entrance='intro'] .ai-medallion {
     animation: ai-medallion-in 620ms var(--ease-out-expo) 180ms both;
   }
-  [data-entrance='intro'] .ai-emblem-ring {
-    animation: ai-draw 760ms var(--ease-in-out-quart) 260ms both;
-  }
-  [data-entrance='intro'] .ai-emblem-pulse {
-    animation: ai-draw 620ms var(--ease-in-out-quart) 620ms both;
-  }
-  [data-entrance='intro'] .ai-emblem-core {
-    animation: ai-beat 900ms ease-in-out 1150ms both;
+  [data-entrance='intro'] .ai-emblem {
+    animation: ai-drop-in 760ms var(--ease-out-expo) 200ms backwards;
   }
   [data-entrance='intro'] .ai-halo {
     animation: ai-ring 1400ms var(--ease-out-expo) 1150ms both;
@@ -1099,10 +1079,9 @@
     animation: fade 200ms ease-out both;
   }
 
-  /* L'assistant consulte les données : le pouls de l'emblème défile. */
-  .ai-thinking .ai-emblem-pulse {
-    stroke-dasharray: 22 42;
-    animation: ai-travel 1.1s linear infinite;
+  /* L'assistant cherche ou parle : la goutte respire, ses vagues s'agitent. */
+  .ai-emblem[data-lively] {
+    animation: ai-breathe 1.5s ease-in-out infinite;
   }
 
   /* Réponses : le texte se pose, puis les lignes de données arrivent. */
@@ -1201,12 +1180,6 @@
   }
   [data-entrance='intro'] .ai-medallion-ink {
     animation: ai-medallion-in 620ms var(--ease-out-expo) 180ms both;
-  }
-  /* Au survol du lanceur Jappo IA, le pouls de l'emblème défile. */
-  .sidebar-slogan button:hover .ai-emblem-pulse,
-  .ink-card button:hover .ai-emblem-pulse {
-    stroke-dasharray: 22 42;
-    animation: ai-travel 2.6s linear infinite;
   }
 }
 
@@ -1725,7 +1698,18 @@
   }
   .app-shell[data-entrance] main .reveal {
     animation-duration: 900ms;
-    animation-delay: calc(120ms + var(--i, 0) * 70ms);
+    animation-delay: calc(380ms + var(--i, 0) * 70ms);
+  }
+  /* Les données attendent que le voile (850 ms) ait fini de se retirer. */
+  .app-shell[data-entrance] main .capsule-grow,
+  .app-shell[data-entrance] main .bar-grow {
+    animation-delay: calc(1150ms + var(--i, 0) * 75ms);
+  }
+  .app-shell[data-entrance] main .cell-in {
+    animation-delay: calc(1150ms + var(--k, 0) * 10ms);
+  }
+  .app-shell[data-entrance] main .cal-cell {
+    animation-delay: calc(1150ms + var(--k, 0) * 40ms);
   }
   /* Sous le voile : tout est prêt sur sa première image, rien ne se joue encore. */
   .app-shell[data-entrance='wait'],

@@ -9,6 +9,7 @@ import { PageHeader } from '@/components/ui/PageHeader'
 import { MetricTile } from '@/components/dash/MetricTile'
 import { EmptyNote, Legend, LegendItem, Panel } from '@/components/dash/Panel'
 import { ArcGauge } from '@/components/dash/ArcGauge'
+import { CountUp } from '@/components/dash/CountUp'
 import { CapsuleChart, type CapsuleDatum } from '@/components/dash/CapsuleChart'
 import { UrgentCard, type UrgentItem } from '@/components/dash/UrgentCard'
 import { OCCUPANCY_CRITICAL, SIGNAL_FILL, occupancySignal } from '@/components/dash/tones'
@@ -307,7 +308,7 @@ export const BedManagerDashboard: React.FC<{ facility: FacilitySummary }> = ({ f
           ) : (
             <ArcGauge
               size={240}
-              centerValue={formatPercent(myRate)}
+              centerValue={myRate === null ? '—' : <CountUp value={myRate} format={formatPercent} />}
               centerLabel="Occupation globale"
               segments={[
                 {
