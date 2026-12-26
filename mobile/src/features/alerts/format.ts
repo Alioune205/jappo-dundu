@@ -6,18 +6,12 @@
 import { Linking, Platform } from 'react-native'
 import type { TextTone } from '@/components/ui/Text'
 import { deadline } from '@/lib/dates'
-import type { FacilitySummary, NearbyRequest, ResponseStatus, Urgency } from '@/types/api'
+import type { FacilitySummary, NearbyRequest, Urgency } from '@/types/api'
 
 export const URGENCY: Record<Urgency, { label: string; tone: TextTone }> = {
   critical: { label: 'Critique', tone: 'brand' },
   urgent: { label: 'Urgente', tone: 'warning' },
   normal: { label: 'Normale', tone: 'muted' },
-}
-
-export const RESPONSE_LABEL: Partial<Record<ResponseStatus, string>> = {
-  accepted: 'On vous attend',
-  declined: 'Déclinée',
-  cancelled: 'Désistement',
 }
 
 const RANK: Record<string, number> = { accepted: 0, none: 1, cancelled: 2, declined: 3 }
@@ -34,22 +28,13 @@ export function sortRequests(requests: readonly NearbyRequest[]) {
     .map(({ request }) => request)
 }
 
-/** Intitulé de l'appel en tête de l'écran Alertes (maquette : « Appel urgent »). */
-export const APPEAL: Record<Urgency, string> = {
-  critical: 'Appel critique',
-  urgent: 'Appel urgent',
-  normal: 'Appel aux donneurs',
-}
-
 /**
- * Demande mise en avant en tête de l'écran : la première de la liste triée
- * (engagement en cours, sinon la plus proche sans réponse), jamais une demande
- * déclinée. Les autres suivent dans « Autres appels ».
+ * Pile de l'écran Alertes : la liste triée, sans les demandes que le donneur
+ * vient de passer ni celles déjà déclinées ; `reviewing` les fait revenir
+ * (« Revoir les appels »).
  */
-export function splitFeatured(sorted: readonly NearbyRequest[]) {
-  const first = sorted[0]
-  if (!first || first.my_response === 'declined') return { featured: null, others: [...sorted] }
-  return { featured: first, others: sorted.slice(1) }
+export function callQueue(sorted: readonly NearbyRequest[], passed: ReadonlySet<number>, reviewing: boolean) {
+  return sorted.filter((request) => !passed.has(request.id) && (reviewing || request.my_response !== 'declined'))
 }
 
 /** Échéance à la française : « avant 15 h », « avant demain 8 h 30 », « avant le 14 mars ». */

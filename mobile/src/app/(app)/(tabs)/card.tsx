@@ -1,5 +1,5 @@
 import React, { useState } from 'react'
-import { Platform, Pressable, ScrollView, Share, StyleSheet, useWindowDimensions, View } from 'react-native'
+import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native'
 import { useRouter } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import Animated, { FadeInDown } from 'react-native-reanimated'
@@ -11,7 +11,6 @@ import { DonorCard } from '@/features/card/DonorCard'
 import { donationStatus } from '@/features/card/status'
 import { eligibilityVoice } from '@/features/voice/messages'
 import { VoiceButton } from '@/features/voice/VoiceButton'
-import { FULL_FEATURES } from '@/lib/features'
 import { useDonor, useGamification, useHistory } from '@/lib/queries'
 import { editorial, fonts, motion, space, useTheme } from '@/theme'
 
@@ -23,23 +22,6 @@ const CARD_MAX = 420
 const BACK_SHARE = 0.42
 
 const enter = (step: number) => FadeInDown.duration(motion.slow).delay(step * motion.stagger).easing(motion.easeOut)
-
-/** Partage du téléphone ; sur le web, copie du message si le partage n'existe pas. Rend ce qui s'est passé. */
-async function invite(message: string): Promise<'shared' | 'copied' | 'failed'> {
-  try {
-    await Share.share({ message })
-    return 'shared'
-  } catch (error) {
-    if (error instanceof Error && error.name === 'AbortError') return 'shared'
-    if (Platform.OS !== 'web') return 'failed'
-    try {
-      await navigator.clipboard.writeText(message)
-      return 'copied'
-    } catch {
-      return 'failed'
-    }
-  }
-}
 
 /**
  * Ma carte : une carte bordeaux unie. On la touche (ou « Montrer mon code »),
@@ -61,7 +43,6 @@ export default function CardScreen() {
   const gamification = useGamification()
   const [helpOpen, setHelpOpen] = useState(false)
   const [turned, setTurned] = useState(false)
-  const [invited, setInvited] = useState<'copied' | 'failed' | null>(null)
   if (!donor) return null
 
   const code = donor.card_code
@@ -71,13 +52,6 @@ export default function CardScreen() {
   const backHeight = Math.min(width, window.height * BACK_SHARE)
   const flip = () => setTurned((value) => !value)
   const titleSize = Math.min(38, window.width * 0.098)
-  const share = async () => {
-    const referral = FULL_FEATURES ? ` Mon code de parrainage : ${code}` : ''
-    const result = await invite(
-      `Je donne mon sang avec Jappo Dundu : les hôpitaux proches nous préviennent quand ils ont besoin de notre groupe. Rejoins-moi !${referral}`
-    )
-    setInvited(result === 'shared' ? null : result)
-  }
 
   return (
     <View style={[styles.flex, { backgroundColor: paper }]}>
@@ -128,13 +102,7 @@ export default function CardScreen() {
         <Animated.View entering={enter(3)} style={styles.rows}>
           <Row icon="drop" label="Mes dons" value={history.data ? `${history.data.donations.length}` : '–'} ink={ink} onPress={() => router.navigate('/history')} />
           <Row icon="award" label="Mes badges" value={gamification.data ? `${gamification.data.earned_badges_count}` : '–'} ink={ink} onPress={() => router.navigate('/badges')} />
-          <Row
-            icon="user"
-            label={invited === 'copied' ? 'Message copié, collez-le où vous voulez' : invited === 'failed' ? 'Partage impossible sur cet appareil' : 'Inviter un proche'}
-            ink={ink}
-            onPress={share}
-            last
-          />
+          <Row icon="user" label="Inviter un proche" ink={ink} onPress={() => router.navigate('/invite')} last />
         </Animated.View>
       </ScrollView>
 

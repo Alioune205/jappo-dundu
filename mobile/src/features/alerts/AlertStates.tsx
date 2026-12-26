@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react'
-import { StyleSheet, View } from 'react-native'
+import { Pressable, StyleSheet, View } from 'react-native'
 import Animated, {
   cancelAnimation,
   FadeIn,
@@ -13,7 +13,7 @@ import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { Icon, type IconName } from '@/components/ui/Icon'
 import { Text } from '@/components/ui/Text'
-import { motion, radius, space, useTheme } from '@/theme'
+import { editorial, fonts, motion, radius, space, useTheme } from '@/theme'
 
 /** Écran sans contenu : un pictogramme, une phrase, au besoin une action. */
 export function EmptyState({
@@ -44,29 +44,46 @@ export function EmptyState({
   )
 }
 
-/** Bandeau d'information au-dessus de la liste (indisponibilité, délai entre deux dons). */
-export function Notice({
-  title,
-  body,
-  action,
-}: {
-  title: string
-  body: string
-  action?: { label: string; onPress: () => void; disabled?: boolean }
-}) {
-  const { colors } = useTheme()
+/** Rien à faire : un titre calme au milieu de l'écran, au besoin une action. */
+export function Quiet({ title, body, action }: { title: string; body: string; action?: { label: string; onPress: () => void } }) {
+  const { colors, scheme } = useTheme()
   return (
-    <Card style={[styles.notice, { backgroundColor: colors.raised }]}>
-      <View style={styles.noticeText}>
-        <Text variant="label">{title}</Text>
-        <Text variant="caption" tone="muted">
-          {body}
-        </Text>
-      </View>
+    <Animated.View entering={FadeIn.duration(motion.slow)} style={styles.quiet}>
+      <Text style={[styles.quietTitle, { color: editorial(scheme, colors).ink }]} accessibilityRole="header">
+        {title}
+      </Text>
+      <Text variant="body" tone="muted" style={[styles.center, styles.quietBody]}>
+        {body}
+      </Text>
       {action ? (
-        <Button label={action.label} variant="secondary" onPress={action.onPress} disabled={action.disabled} style={styles.noticeAction} />
+        <Pressable onPress={action.onPress} accessibilityRole="button" style={styles.quietAction}>
+          <Text variant="bodyStrong" tone="brand">
+            {action.label}
+          </Text>
+        </Pressable>
       ) : null}
-    </Card>
+    </Animated.View>
+  )
+}
+
+/** Carte fantôme pendant le premier chargement : la pile prend sa place sans saut. */
+export function SkeletonDeck() {
+  const { colors } = useTheme()
+  const reduceMotion = useReducedMotion()
+  const glow = useSharedValue(0)
+
+  useEffect(() => {
+    if (reduceMotion) return
+    glow.set(withRepeat(withTiming(1, { duration: 900 }), -1, true))
+    return () => cancelAnimation(glow)
+  }, [glow, reduceMotion])
+
+  const style = useAnimatedStyle(() => ({ opacity: 0.55 + glow.value * 0.35 }))
+  return (
+    <Animated.View style={[styles.flex, style]} accessibilityLabel="Chargement des appels">
+      <View style={[styles.ghost, { backgroundColor: colors.line }]} />
+      <View style={[styles.ghostButton, { backgroundColor: colors.line }]} />
+    </Animated.View>
   )
 }
 
@@ -116,9 +133,13 @@ const styles = StyleSheet.create({
   },
   emptyAction: { alignSelf: 'stretch', marginTop: space.lg },
   center: { textAlign: 'center' },
-  notice: { gap: space.md },
-  noticeText: { gap: 2 },
-  noticeAction: { height: 40 },
+  quiet: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: space.sm, paddingBottom: space.xxl },
+  quietTitle: { fontFamily: fonts.serif, fontSize: 36, lineHeight: 42, letterSpacing: -0.6, textAlign: 'center' },
+  quietBody: { maxWidth: 300 },
+  quietAction: { minHeight: 48, justifyContent: 'center', paddingHorizontal: space.lg },
+  flex: { flex: 1 },
+  ghost: { flex: 1, borderRadius: 32 },
+  ghostButton: { height: 62, borderRadius: 31, marginTop: 20 },
   skeletons: { gap: space.md },
   skeleton: { flexDirection: 'row', gap: space.md },
   skeletonText: { flex: 1, gap: space.sm, justifyContent: 'center' },

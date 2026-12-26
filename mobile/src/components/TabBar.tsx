@@ -17,9 +17,9 @@ const ICONS: Record<string, IconName> = {
 }
 /**
  * Écrans des onglets sans bouton dans la barre : le profil (avatar de
- * l'accueil), les badges et l'historique (ligne « Mes dons » de l'accueil).
+ * l'accueil), l'historique, les badges et l'invitation (lignes de Ma carte).
  */
-const HIDDEN = new Set(['profile', 'badges', 'history'])
+const HIDDEN = new Set(['profile', 'badges', 'history', 'invite'])
 
 /**
  * Barre d'onglets (maquette de l'accueil) : fond clair séparé par un filet,

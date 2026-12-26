@@ -1,4 +1,4 @@
-import { badgeView, orderedBadges, projectDonations } from '@/features/badges/badges'
+import { badgeView, nextRank, orderedBadges, projectDonations, reachable } from '@/features/badges/badges'
 import type { GamificationBadge, GamificationProfile } from '@/types/api'
 
 const badge = (over: Partial<GamificationBadge>): GamificationBadge => ({
@@ -78,5 +78,23 @@ describe('badgeView avec l’échéance CNTS', () => {
   it('indique le mois au plus tôt', () => {
     const view = badgeView(badge({}), 1, (n) => (n === 2 ? new Date(2027, 2, 30) : null))
     expect(view.status).toBe('Encore 2 dons · au plus tôt en mars 2027')
+    expect(view).toMatchObject({ remaining: 2, earliest: 'mars 2027' })
+  })
+})
+
+describe('rangs et badge O−', () => {
+  it('annonce le rang suivant, rien au dernier', () => {
+    expect(nextRank(3)).toBe('Héros de Dakar')
+    expect(nextRank(5)).toBeNull()
+  })
+
+  it('ne montre le badge O− qu’à ceux qui peuvent l’avoir', () => {
+    const views = [badgeView(badge({}), 1), badgeView(badge({ code: 'universal_savior', category: 'special', required_donations: 1 }), 1)]
+    const codes = (group: Parameters<typeof reachable>[1]) => reachable(views, group).map((v) => v.badge.code)
+    expect(codes('O+')).toEqual(['regular_donor'])
+    expect(codes('')).toEqual(['regular_donor'])
+    expect(codes('O-')).toEqual(['regular_donor', 'universal_savior'])
+    // Déjà obtenu (groupe corrigé ensuite par le centre) : il reste.
+    expect(reachable([badgeView(badge({ code: 'universal_savior', unlocked: true }), 1)], 'O+')).toHaveLength(1)
   })
 })

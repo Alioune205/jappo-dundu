@@ -74,6 +74,7 @@ function DonorTabs() {
         <Tabs.Screen name="profile" options={{ title: 'Profil' }} />
         <Tabs.Screen name="history" options={{ title: 'Historique' }} />
         <Tabs.Screen name="badges" options={{ title: 'Mes badges' }} />
+        <Tabs.Screen name="invite" options={{ title: 'Inviter un proche' }} />
       </Tabs>
     </>
   )

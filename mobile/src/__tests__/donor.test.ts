@@ -1,7 +1,7 @@
 import { ageOn, deadline, maskFrDate, parseFrDate, timeAgo, toFrInput } from '@/lib/dates'
 import { formatDistance, roundCoords } from '@/lib/location'
 import { EMPTY_DONOR, validateDonor } from '@/lib/validation'
-import { pendingCount, shortFacilityName, sortRequests, splitFeatured, spokenDeadline } from '@/features/alerts/format'
+import { callQueue, pendingCount, shortFacilityName, sortRequests, spokenDeadline } from '@/features/alerts/format'
 import { buildTimeline, firstDonationMonth } from '@/features/history/timeline'
 import type { FacilitySummary, MyDonation, MyResponse, NearbyRequest } from '@/types/api'
 
@@ -107,14 +107,13 @@ describe('liste des alertes', () => {
     expect(pendingCount(undefined)).toBe(0)
   })
 
-  it('met en tête la première demande, jamais une demande déclinée', () => {
-    const { featured, others } = splitFeatured(sortRequests([request(1, null), request(2, 'accepted'), request(3, 'declined')]))
-    expect(featured?.id).toBe(2)
-    expect(others.map((r) => r.id)).toEqual([1, 3])
-    const declined = splitFeatured([request(4, 'declined')])
-    expect(declined.featured).toBeNull()
-    expect(declined.others.map((r) => r.id)).toEqual([4])
-    expect(splitFeatured([]).featured).toBeNull()
+  it('empile les appels sans les demandes déclinées ni celles qu’on vient de passer', () => {
+    const sorted = sortRequests([request(1, null), request(2, 'accepted'), request(3, 'declined'), request(4, null)])
+    const ids = (...args: Parameters<typeof callQueue>) => callQueue(...args).map((r) => r.id)
+    expect(ids(sorted, new Set(), false)).toEqual([2, 1, 4])
+    expect(ids(sorted, new Set([1]), false)).toEqual([2, 4])
+    // « Revoir les appels » : les demandes déclinées reviennent, à la fin.
+    expect(ids(sorted, new Set(), true)).toEqual([2, 1, 4, 3])
   })
 
   it('dit l’échéance à la française et raccourcit le nom du centre', () => {

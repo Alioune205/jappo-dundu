@@ -7,10 +7,11 @@ interface QrCodeProps {
   size?: number
   color?: string
   background?: string
+  label?: string
 }
 
 /** QR code dessiné en SVG (une seule forme : rendu net à toutes les tailles). */
-export function QrCode({ value, size = 180, color = '#0D1117', background = '#FFFFFF' }: QrCodeProps) {
+export function QrCode({ value, size = 180, color = '#0D1117', background = '#FFFFFF', label = 'QR code du donneur' }: QrCodeProps) {
   const { path, count } = useMemo(() => {
     const qr = createQr(0, 'M')
     qr.addData(value)
@@ -28,7 +29,7 @@ export function QrCode({ value, size = 180, color = '#0D1117', background = '#FF
   // Zone de silence de 2 modules autour du code.
   const box = count + 4
   return (
-    <Svg width={size} height={size} viewBox={`-2 -2 ${box} ${box}`} accessibilityLabel="QR code du donneur">
+    <Svg width={size} height={size} viewBox={`-2 -2 ${box} ${box}`} accessibilityLabel={label}>
       <Rect x={-2} y={-2} width={box} height={box} fill={background} />
       <Path d={path} fill={color} />
     </Svg>

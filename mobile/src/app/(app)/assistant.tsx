@@ -647,7 +647,7 @@ function Remembered({ notes, onOpen }: { notes: readonly string[]; onOpen: () =>
       accessibilityLabel={`Retenu : ${notes.join(' ')} Voir ce que l’assistant retient`}
       style={({ pressed }) => [styles.remembered, pressed ? styles.pressed : null]}
     >
-      <Icon name="sparkle" size={16} color="muted" />
+      <Icon name="history" size={16} color="muted" />
       <Text variant="caption" tone="muted" style={styles.flex}>
         {`Retenu : ${notes.join(' ')}`}
       </Text>

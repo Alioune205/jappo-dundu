@@ -54,7 +54,7 @@ export default function AssistantMemoryScreen() {
       <ScrollView contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + space.xxl }]}>
         <Card style={styles.intro}>
           <View style={[styles.icon, { backgroundColor: colors.brandSoft }]}>
-            <Icon name="sparkle" size={20} color="brand" strokeWidth={2} />
+            <Icon name="history" size={20} color="brand" strokeWidth={2} />
           </View>
           <Text variant="body" tone="muted" style={styles.flex}>
             Quand vous lui parlez, l’assistant retient vos préférences pour mieux vous aider la prochaine fois : votre

@@ -1,18 +1,18 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { FlatList, Platform, RefreshControl, StyleSheet, Switch, View } from 'react-native'
+import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native'
 import { useLocalSearchParams, useNavigation, useRouter } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import * as Haptics from 'expo-haptics'
-import Animated, { FadeInDown, LinearTransition } from 'react-native-reanimated'
+import Animated, { FadeIn } from 'react-native-reanimated'
 import { useQueryClient } from '@tanstack/react-query'
 import { StatusDot } from '@/components/ui/StatusDot'
 import { Text } from '@/components/ui/Text'
-import { EmptyState, Notice, SkeletonList } from '@/features/alerts/AlertStates'
-import { FeaturedAlert } from '@/features/alerts/FeaturedAlert'
-import { pendingCount, sortRequests, splitFeatured } from '@/features/alerts/format'
-import { RequestCard } from '@/features/alerts/RequestCard'
+import { EmptyState, Quiet, SkeletonDeck } from '@/features/alerts/AlertStates'
+import { AvailabilitySwitch } from '@/features/alerts/AvailabilitySwitch'
+import { CallDeck } from '@/features/alerts/CallDeck'
+import { pendingCount, sortRequests } from '@/features/alerts/format'
 import { RequestSheet } from '@/features/alerts/RequestSheet'
-import { formatDate, timeAgo } from '@/lib/dates'
+import { timeAgo } from '@/lib/dates'
 import { distanceKm, openSettings, useDeviceLocation } from '@/lib/location'
 import { QK, useDonor, useNearby, useUpdateDonor } from '@/lib/queries'
 import { useAlertStream } from '@/lib/realtime'
@@ -22,17 +22,15 @@ import type { DonorProfile } from '@/types/api'
 
 /** Écart au-delà duquel la position enregistrée dans le profil est mise à jour (alertes push). */
 const PROFILE_MOVE_KM = 2
-/** Marge latérale, la même que l'accueil. */
-const PAD = 28
-/** Le navigateur colore le rond de l'interrupteur à part (propriété propre à react-native-web). */
-const WEB_THUMB = Platform.OS === 'web' ? ({ activeThumbColor: '#FFFFFF' } as object) : {}
+/** Marge latérale de la pile (l'en-tête garde celle de Ma carte, 24). */
+const PAD = 20
 
 /**
  * Alertes : demandes compatibles autour du donneur, en temps réel.
  *
- * Mise en page de la maquette : la demande la plus pressante en tête (photo,
- * « Besoin de sang », groupe et échéance, réponse en un geste), les autres
- * dessous ; l'interrupteur en haut à droite rend le donneur (in)disponible.
+ * Un appel par carte, en pile (CallDeck) : la demande la plus pressante
+ * dessus, réponse en un geste ; l'interrupteur en haut à droite rend le
+ * donneur (in)disponible.
  *
  * Données : position du téléphone (sinon celle du profil) → GET nearby ; le
  * flux /ws/alerts/ déclenche un rafraîchissement, un sondage d'une minute
@@ -79,7 +77,6 @@ function Alerts({ donor }: { donor: DonorProfile }) {
   const live = stream === 'live'
   const nearby = useNearby(location.coords, { enabled: canQuery, live })
   const requests = useMemo(() => sortRequests(nearby.data ?? []), [nearby.data])
-  const { featured, others } = useMemo(() => splitFeatured(requests), [requests])
 
   // Règles CNTS : pas de badge ni de vibration si le donneur ne peut pas donner
   // (délai médical non écoulé, indisponible ou déjà engagé ailleurs).
@@ -139,63 +136,14 @@ function Alerts({ donor }: { donor: DonorProfile }) {
         ? `Actualisé ${timeAgo(nearby.dataUpdatedAt, now)}`
         : 'Connexion…'
 
-  // Titre éditorial et interrupteur de disponibilité ; l'état de la connexion
-  // ne s'affiche que s'il n'est pas « en direct » (hors ligne, sondage).
-  const header = (
-    <View style={[styles.header, { paddingTop: insets.top + space.lg }]}>
-      <View style={styles.headerRow}>
-        <Text style={[styles.title, { color: ink }]} accessibilityRole="header">
-          Alertes
-        </Text>
-        <Switch
-          value={donor.is_available}
-          onValueChange={(value) => patchDonor({ is_available: value })}
-          disabled={updateDonor.isPending}
-          trackColor={{ false: colors.lineStrong, true: colors.brand }}
-          thumbColor="#FFFFFF"
-          ios_backgroundColor={colors.lineStrong}
-          {...WEB_THUMB}
-          accessibilityLabel={donor.is_available ? 'Disponible pour donner' : 'Indisponible pour donner'}
-        />
-      </View>
-      {live ? null : (
-        <View style={styles.meta}>
-          <StatusDot color={nearby.isError ? 'warning' : 'subtle'} />
-          <Text variant="caption" tone="muted">
-            {freshness}
-          </Text>
-        </View>
-      )}
-    </View>
-  )
+  // L'état de la connexion ne s'affiche que s'il n'est pas « en direct » (hors ligne, sondage).
+  const status = !donor.is_available ? 'Indisponible : aucune alerte ne vous est envoyée.' : live || !canQuery ? null : freshness
 
-  const notices = (
-    <>
-      {!donor.is_available && (
-        <Notice
-          title="Vous êtes indisponible"
-          body="Les hôpitaux ne vous sollicitent pas et vous ne recevez pas d’alerte push."
-          action={{ label: 'Me rendre disponible', onPress: () => patchDonor({ is_available: true }), disabled: updateDonor.isPending }}
-        />
-      )}
-      {donor.is_available && !donor.is_eligible && (
-        <Notice
-          title={donor.next_eligible_date ? `Prochain don possible le ${formatDate(donor.next_eligible_date)}` : 'Don impossible pour l’instant'}
-          body={
-            donor.next_eligible_date
-              ? 'Le délai entre deux dons protège votre santé. Les demandes restent visibles en attendant.'
-              : (donor.ineligibility_reasons[0] ?? '')
-          }
-        />
-      )}
-    </>
-  )
-
-  let empty: React.ReactElement
+  let content: React.ReactElement
   if (!canQuery) {
-    empty =
+    content =
       location.status === 'checking' ? (
-        <SkeletonList />
+        <SkeletonDeck />
       ) : (
         <EmptyState
           icon="pin"
@@ -209,9 +157,9 @@ function Alerts({ donor }: { donor: DonorProfile }) {
         />
       )
   } else if (nearby.isPending) {
-    empty = <SkeletonList />
+    content = <SkeletonDeck />
   } else if (nearby.isError) {
-    empty = (
+    content = (
       <EmptyState
         icon="pulse"
         title="Connexion impossible"
@@ -219,57 +167,20 @@ function Alerts({ donor }: { donor: DonorProfile }) {
         action={{ label: 'Réessayer', onPress: () => nearby.refetch(), loading: nearby.isFetching }}
       />
     )
+  } else if (requests.length === 0) {
+    content = <Quiet title="Aucun appel." body="Une alerte vous préviendra dès qu’un hôpital proche aura besoin de votre groupe." />
   } else {
-    empty = (
-      <EmptyState
-        icon="drop"
-        title="Aucune demande autour de vous"
-        body="Rien à faire pour l’instant. Une alerte vous préviendra dès qu’un hôpital proche aura besoin de votre groupe."
-      />
+    content = (
+      <Animated.View entering={FadeIn.duration(motion.base)} style={styles.fill}>
+        <CallDeck requests={requests} donor={donor} now={now} onOpen={openRequest} />
+      </Animated.View>
     )
   }
 
   return (
     <View style={[styles.screen, { backgroundColor: paper }]}>
-      <FlatList
-        data={others}
-        keyExtractor={(request) => String(request.id)}
-        ListHeaderComponent={
-          <>
-            {header}
-            <View style={styles.notices}>{notices}</View>
-            {featured ? (
-              <Animated.View entering={FadeInDown.duration(motion.slow).easing(motion.easeOut)}>
-                <FeaturedAlert
-                  key={featured.id}
-                  request={featured}
-                  donor={donor}
-                  now={now}
-                  pad={PAD}
-                  ink={ink}
-                  paper={paper}
-                  onOpen={openRequest}
-                />
-              </Animated.View>
-            ) : null}
-            {featured && others.length > 0 ? (
-              <Text variant="eyebrow" tone="subtle" style={styles.othersTitle}>
-                Autres appels
-              </Text>
-            ) : null}
-          </>
-        }
-        renderItem={({ item, index }) => (
-          <Animated.View
-            entering={FadeInDown.duration(motion.slow).delay(Math.min(index, 5) * motion.stagger).easing(motion.easeOut)}
-            layout={LinearTransition.duration(motion.base)}
-            style={styles.item}
-          >
-            <RequestCard request={item} now={now} onPress={openRequest} />
-          </Animated.View>
-        )}
-        ListEmptyComponent={requests.length === 0 ? <View style={styles.item}>{empty}</View> : undefined}
-        contentContainerStyle={styles.content}
+      <ScrollView
+        contentContainerStyle={[styles.content, { paddingTop: insets.top + 14 }]}
         refreshControl={
           <RefreshControl
             refreshing={nearby.isRefetching && !nearby.isPending}
@@ -283,7 +194,23 @@ function Alerts({ donor }: { donor: DonorProfile }) {
           />
         }
         showsVerticalScrollIndicator={false}
-      />
+      >
+        <View style={styles.header}>
+          <Text style={[styles.title, { color: ink }]} accessibilityRole="header">
+            Alertes
+          </Text>
+          <AvailabilitySwitch value={donor.is_available} disabled={updateDonor.isPending} onChange={(value) => patchDonor({ is_available: value })} />
+        </View>
+        {status ? (
+          <View style={styles.meta}>
+            <StatusDot color={donor.is_available && nearby.isError ? 'warning' : 'subtle'} />
+            <Text variant="caption" tone="muted" style={styles.metaText}>
+              {status}
+            </Text>
+          </View>
+        ) : null}
+        <View style={styles.body}>{content}</View>
+      </ScrollView>
       <RequestSheet visible={openId !== null} request={selected} loading={nearby.isFetching} donor={donor} onClose={closeSheet} />
     </View>
   )
@@ -291,13 +218,13 @@ function Alerts({ donor }: { donor: DonorProfile }) {
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  // Marge du bas : le dernier élément passe au-dessus du bouton « Jappo IA » de la barre.
-  content: { paddingBottom: space.xxxl },
-  header: { paddingHorizontal: PAD, paddingBottom: space.xl, gap: space.xs },
-  headerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.md },
-  title: { fontFamily: fonts.serif, fontSize: 40, lineHeight: 46, letterSpacing: -0.4, flexShrink: 1 },
-  meta: { flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: 20 },
-  notices: { paddingHorizontal: PAD, gap: space.md, marginBottom: space.md },
-  othersTitle: { paddingHorizontal: PAD, marginTop: space.xxl, marginBottom: space.md },
-  item: { paddingHorizontal: PAD, marginBottom: space.md },
+  fill: { flex: 1 },
+  // Marge du bas : les boutons passent au-dessus du bouton « Jappo IA » de la barre.
+  content: { flexGrow: 1, paddingHorizontal: PAD, paddingBottom: 52 },
+  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.md, paddingHorizontal: 4 },
+  title: { fontFamily: fonts.serif, fontSize: 34, lineHeight: 44, letterSpacing: -0.5, flexShrink: 1 },
+  meta: { flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: 20, paddingHorizontal: 4 },
+  metaText: { flexShrink: 1 },
+  // Place des deux cartes qui dépassent de la pile.
+  body: { flex: 1, marginTop: 34 },
 })
