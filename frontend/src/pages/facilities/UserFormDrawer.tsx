@@ -1,6 +1,6 @@
 import React, { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { BedDouble, Droplets, Eye, EyeOff, ShieldCheck, Smartphone, WandSparkles } from 'lucide-react'
+import { BedDouble, Droplets, Eye, EyeOff, KeyRound, ShieldCheck, Smartphone } from 'lucide-react'
 import { api, ApiError } from '@/lib/api'
 import { fetchAllPages } from '@/lib/pagination'
 import { Alert } from '@/components/ui/Alert'
@@ -264,7 +264,7 @@ const UserForm: React.FC<{ onCancel: () => void; onCreated: (user: AdminUser) =>
               }}
               className="absolute right-0 top-0 inline-flex cursor-pointer items-center gap-1.5 text-xs font-semibold text-info hover:underline"
             >
-              <WandSparkles className="h-3.5 w-3.5" aria-hidden="true" />
+              <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
               Générer
             </button>
           </div>
