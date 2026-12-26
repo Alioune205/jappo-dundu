@@ -14,5 +14,13 @@ export default function AppLayout() {
   if (!isAuthenticated) return <Redirect href="/login" />
   const incomplete = !user?.phone_number || !user?.region
   if (incomplete && segments[segments.length - 1] !== 'complete-profile') return <Redirect href="/complete-profile" />
-  return <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.canvas }, animation: 'fade' }} />
+  return (
+    <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.canvas }, animation: 'fade' }}>
+      {/* Jappo IA s'ouvre en cercle depuis son bouton, par-dessus l'écran d'où l'on vient. */}
+      <Stack.Screen
+        name="assistant"
+        options={{ presentation: 'transparentModal', animation: 'none', contentStyle: { backgroundColor: 'transparent' } }}
+      />
+    </Stack>
+  )
 }

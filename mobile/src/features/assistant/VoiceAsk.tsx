@@ -1,7 +1,8 @@
 /**
  * Barre de l'assistant, en bas de l'écran : un seul bloc arrondi, avec un
  * champ pour écrire la question et le micro (qui devient « Envoyer » dès que
- * le donneur écrit). Pendant l'écoute, l'onde de la voix remplace le champ.
+ * le donneur écrit). Le fond de la barre et la vague de la voix sont dessinés
+ * derrière elle (Glow) : pendant l'écoute, le champ s'efface pour la laisser voir.
  *
  * - Micro : maintenir le bouton enregistre, le relâcher envoie (comme un vocal
  *   WhatsApp). Un simple toucher marche aussi : l'écoute continue jusqu'au
@@ -22,7 +23,7 @@
  * Responsable du domaine : Pape Alioune Sene (application mobile)
  */
 import React, { useEffect, useRef, useState } from 'react'
-import { ActivityIndicator, Keyboard, Platform, Pressable, StyleSheet, TextInput, View } from 'react-native'
+import { ActivityIndicator, Keyboard, type LayoutChangeEvent, Platform, Pressable, StyleSheet, TextInput, View } from 'react-native'
 import {
   getRecordingPermissionsAsync,
   type RecordingOptions,
@@ -39,10 +40,11 @@ import { stopVoice } from '@/features/voice/player'
 import { VoiceButton } from '@/features/voice/VoiceButton'
 import { ApiError } from '@/lib/api'
 import { openSettings } from '@/lib/location'
-import { motion, space, type as typography, useTheme } from '@/theme'
+import { fonts, motion, space, useTheme } from '@/theme'
 import { consentVoice } from './answers'
 import type { Recording } from './conversation'
-import { Listening, useVoiceLevel, VoiceHalo } from './Listening'
+import { Day } from './night'
+import { useVoiceMeter } from './voiceMeter'
 import { askByVoice, type AskContext, giveVoiceConsent, hasVoiceConsent, type Language, type VoiceAnswer } from './voiceQuestion'
 
 /** Voix seule : mono, 64 kb/s (une question de 5 s pèse environ 40 Ko). */
@@ -79,7 +81,7 @@ export const PLACEHOLDER: Record<Language, string> = {
   fr: 'Écrivez votre question…',
 }
 
-type Phase = 'idle' | 'consent' | 'starting' | 'recording' | 'sending' | 'denied'
+export type Phase = 'idle' | 'consent' | 'starting' | 'recording' | 'sending' | 'denied'
 
 interface VoiceAskProps {
   /** Début d'une nouvelle question : l'écran coupe la lecture en cours. */
@@ -101,12 +103,16 @@ interface VoiceAskProps {
    * mêlées dans la conversation et l'historique envoyé à l'IA).
    */
   blocked?: boolean
-  /** Le micro prépare, écoute ou envoie : l'écran retient ses propres envois pendant ce temps. */
-  onBusyChange?: (busy: boolean) => void
+  /** Où en est le micro : l'écran retient ses propres envois et éclaire la vague. */
+  onPhaseChange?: (phase: Phase) => void
+  /** L'assistant parle ou cherche : le champ s'efface devant la vague. Le toucher fait taire la voix. */
+  covered?: boolean
+  /** Hauteur de la barre : elle grandit avec une question écrite sur plusieurs lignes. */
+  onBarHeight?: (height: number) => void
 }
 
 export function VoiceAsk(props: VoiceAskProps) {
-  const { micOn = true, language = 'wo' } = props
+  const { micOn = true, language = 'wo', covered = false, onBarHeight } = props
   const { colors } = useTheme()
   const recorder = useAudioRecorder(RECORDING)
   const [phase, setPhase] = useState<Phase>('idle')
@@ -290,51 +296,55 @@ export function VoiceAsk(props: VoiceAskProps) {
 
   const recording = phase === 'recording'
   const sending = phase === 'sending'
-  const level = useVoiceLevel(recorder, recording)
+  useVoiceMeter(recorder, recording)
   const busy = phase === 'starting' || recording || sending
   useEffect(() => {
-    handlers.current.onBusyChange?.(busy)
-  }, [busy])
+    handlers.current.onPhaseChange?.(phase)
+  }, [phase])
 
-  if (phase === 'consent') return <Consent onAccept={() => void accept()} onDecline={decline} />
+  if (phase === 'consent')
+    return (
+      <Day>
+        <Consent onAccept={() => void accept()} onDecline={decline} />
+      </Day>
+    )
 
   const typed = text.trim().length > 0
   // Au repos seulement : un appui en cours doit toujours pouvoir se terminer.
   const blocked = props.blocked === true && !busy
-  const status = busy ? TITLES[recording ? (tapMode ? 'recordingTap' : 'recording') : (phase as 'starting' | 'sending')] : null
+  // L'assistant parle et rien n'est commencé dans le champ : la vague prend toute la barre.
+  const faded = covered && !typed
 
   return (
     <View style={styles.dock}>
       {hint && !busy ? (
-        <Text variant="caption" tone="muted" style={styles.center} accessibilityLiveRegion="polite">
+        <Text variant="label" tone="muted" style={styles.center} accessibilityLiveRegion="polite">
           {hint}
         </Text>
       ) : null}
-      {recording && status ? (
-        <Text variant="caption" tone="muted" style={styles.center} accessibilityLiveRegion="polite">
-          {`${language === 'wo' ? status.wolof : status.french} · ${status.title}`}
-        </Text>
+      {phase === 'denied' ? (
+        <View style={styles.denied}>
+          <Text variant="body" tone="muted" style={styles.center}>
+            Le micro est bloqué. Autorisez-le dans les réglages du téléphone, écrivez votre question ou touchez-en une.
+          </Text>
+          <Button label="Ouvrir les réglages" variant="secondary" style={styles.settings} onPress={openSettings} />
+        </View>
       ) : null}
-      <View style={[styles.bar, { backgroundColor: colors.surface, borderColor: colors.lineStrong }]}>
-        {recording ? (
-          <View style={[styles.field, styles.status]}>
-            <Listening level={level} maxMs={MAX_MS} />
-          </View>
-        ) : status ? (
-          <View style={[styles.field, styles.status]} accessibilityLiveRegion="polite">
-            <Text variant="body" tone="muted" numberOfLines={1}>
-              {`${language === 'wo' ? status.wolof : status.french} · ${status.title}`}
-            </Text>
-          </View>
+      <View style={styles.bar} onLayout={(event: LayoutChangeEvent) => onBarHeight?.(event.nativeEvent.layout.height)}>
+        {busy ? (
+          <View style={styles.field}>{recording ? <Countdown /> : null}</View>
         ) : (
           <TextInput
             value={text}
             onChangeText={setText}
+            // Toucher la barre pendant que l'assistant parle : il se tait et laisse écrire.
+            onFocus={() => stopVoice()}
             placeholder={PLACEHOLDER[language]}
             placeholderTextColor={colors.subtle}
+            selectionColor={CARET}
             multiline
             // Le web ouvre deux lignes d'office ; le téléphone suit le texte tout seul.
-            {...(Platform.OS === 'web' ? { rows: Math.min(4, Math.ceil((text.length + 1) / 30)) } : null)}
+            {...(Platform.OS === 'web' ? { rows: Math.min(4, Math.ceil((text.length + 1) / 26)) } : null)}
             maxLength={MAX_TEXT}
             returnKeyType="send"
             // Entrée envoie (téléphone : submitBehavior ; web : blurOnSubmit).
@@ -342,39 +352,43 @@ export function VoiceAsk(props: VoiceAskProps) {
             blurOnSubmit
             onSubmitEditing={submit}
             accessibilityLabel="Écrire votre question"
-            style={[styles.field, styles.input, { color: colors.fg }]}
+            style={[styles.field, styles.input, { color: colors.fg }, faded ? styles.faded : null]}
           />
         )}
 
         {micOn && !typed ? (
-          <View>
-            {recording ? <VoiceHalo level={level} color={colors.brand} size={ROUND} /> : null}
-            <Pressable
-              onPressIn={pressIn}
-              onPressOut={pressOut}
-              // Sans onPress, le web ignore un toucher de moins de 50 ms (ni pressIn, ni pressOut).
-              onPress={ignorePress}
-              // Jamais désactivé pendant un appui : le relâchement doit toujours arriver.
-              disabled={sending}
-              accessibilityRole="button"
-              accessibilityLabel={recording ? 'Envoyer ma question' : 'Parler à l’assistant'}
-              accessibilityHint="Maintenez le bouton et posez votre question, en wolof ou en français."
-              accessibilityState={{ busy: sending, disabled: blocked }}
-              style={({ pressed }) => [
-                styles.round,
-                { backgroundColor: colors.brand, opacity: blocked ? 0.45 : 1, transform: [{ scale: pressed && !recording && !blocked ? 0.96 : 1 }] },
-              ]}
-            >
-              {sending ? (
-                <ActivityIndicator color={colors.onBrand} />
-              ) : (
-                // Toucher ou relâcher envoie : le bouton le montre, comme pour une question écrite.
-                <Animated.View key={recording ? 'send' : 'mic'} entering={ZoomIn.duration(motion.base)}>
-                  <Icon name={recording ? 'send' : 'mic'} size={recording ? 22 : 24} color="onBrand" strokeWidth={2.2} />
-                </Animated.View>
-              )}
-            </Pressable>
-          </View>
+          <Pressable
+            onPressIn={pressIn}
+            onPressOut={pressOut}
+            // Sans onPress, le web ignore un toucher de moins de 50 ms (ni pressIn, ni pressOut).
+            onPress={ignorePress}
+            // Jamais désactivé pendant un appui : le relâchement doit toujours arriver.
+            disabled={sending}
+            accessibilityRole="button"
+            accessibilityLabel={recording ? 'Envoyer ma question' : 'Parler à l’assistant'}
+            accessibilityHint={
+              recording
+                ? tapMode
+                  ? 'Touchez pour envoyer.'
+                  : 'Relâchez pour envoyer.'
+                : 'Maintenez le bouton et posez votre question, en wolof ou en français.'
+            }
+            accessibilityState={{ busy: sending, disabled: blocked }}
+            style={({ pressed }) => [
+              styles.round,
+              // Pendant l'écoute, le bouton s'inverse : toucher ou relâcher envoie, comme pour une question écrite.
+              { backgroundColor: recording ? '#FFFFFF' : colors.brand, opacity: blocked ? 0.55 : 1 },
+              pressed && !recording && !blocked ? styles.pressed : null,
+            ]}
+          >
+            {sending ? (
+              <ActivityIndicator color={colors.onBrand} />
+            ) : (
+              <Animated.View key={recording ? 'send' : 'mic'} entering={ZoomIn.duration(motion.base)}>
+                <Icon name={recording ? 'arrowUp' : 'mic'} size={27} color={recording ? 'brand' : 'onBrand'} strokeWidth={2.1} />
+              </Animated.View>
+            )}
+          </Pressable>
         ) : (
           <Pressable
             onPress={submit}
@@ -384,31 +398,29 @@ export function VoiceAsk(props: VoiceAskProps) {
             accessibilityState={{ disabled: !typed || busy || blocked }}
             style={({ pressed }) => [
               styles.round,
-              { backgroundColor: typed ? colors.brand : colors.raised, opacity: blocked ? 0.45 : pressed ? 0.85 : 1 },
+              { backgroundColor: typed ? colors.brand : colors.raised, opacity: blocked ? 0.55 : 1 },
+              pressed ? styles.pressed : null,
             ]}
           >
-            <Icon name="send" size={22} color={typed ? 'onBrand' : 'subtle'} strokeWidth={2} />
+            <Icon name="arrowUp" size={27} color={typed ? 'onBrand' : 'subtle'} strokeWidth={2.1} />
           </Pressable>
         )}
       </View>
-      {phase === 'denied' ? (
-        <View style={styles.denied}>
-          <Text variant="body" tone="muted" style={styles.center}>
-            Le micro est bloqué. Autorisez-le dans les réglages du téléphone, écrivez votre question ou touchez-en une.
-          </Text>
-          <Button label="Ouvrir les réglages" variant="secondary" onPress={openSettings} />
-        </View>
-      ) : null}
     </View>
   )
 }
 
-const TITLES: Record<'starting' | 'recording' | 'recordingTap' | 'sending', { title: string; wolof: string; french: string }> = {
-  starting: { title: 'un instant…', wolof: 'Xaaral tuuti', french: 'Merci' },
-  recording: { title: 'relâchez pour envoyer', wolof: 'Maa ngi lay déglu', french: 'Je vous écoute' },
-  recordingTap: { title: 'touchez pour envoyer', wolof: 'Maa ngi lay déglu', french: 'Je vous écoute' },
-  // L'attente elle-même se voit dans la conversation.
-  sending: { title: 'un instant…', wolof: 'Xaaral tuuti', french: 'Merci' },
+/** Sur la fin de l'écoute, le temps qui reste avant l'envoi automatique ; rien avant. */
+function Countdown() {
+  const [seconds, setSeconds] = useState(0)
+  useEffect(() => {
+    const since = Date.now()
+    const timer = setInterval(() => setSeconds(Math.floor((Date.now() - since) / 1000)), 250)
+    return () => clearInterval(timer)
+  }, [])
+  const left = Math.max(0, Math.round(MAX_MS / 1000) - seconds)
+  if (left > ENDING_S) return null
+  return <Text variant="heading" style={styles.countdown}>{`−${left} s`}</Text>
 }
 
 /** Accord du donneur avant sa première question (à la place de la barre, en bas de l'écran). */
@@ -446,23 +458,31 @@ function resetAudioMode() {
 }
 
 /** Micro et bouton d'envoi : grands, faciles à toucher. */
-const ROUND = 50
+const ROUND = 56
+const ENDING_S = 5
+const CARET = '#FF8A80'
+/** Le navigateur entoure le champ actif d'un trait : la barre suffit. */
+const NO_OUTLINE = Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : null
 
 const styles = StyleSheet.create({
-  dock: { gap: space.sm },
-  bar: { flexDirection: 'row', alignItems: 'flex-end', padding: 5, borderRadius: 30, borderWidth: 1 },
+  dock: { gap: space.md },
+  bar: { flexDirection: 'row', alignItems: 'flex-end', minHeight: 76, paddingVertical: 10, paddingLeft: 28, paddingRight: 10, gap: space.sm },
   flex: { flex: 1 },
   center: { textAlign: 'center' },
-  field: { flex: 1, minHeight: ROUND },
+  field: { flex: 1, minHeight: ROUND, justifyContent: 'center' },
   input: {
-    ...typography.body,
-    maxHeight: 132,
-    paddingHorizontal: space.lg + 2,
-    paddingTop: 13,
-    paddingBottom: 13,
+    fontFamily: fonts.regular,
+    fontSize: 18,
+    lineHeight: 26,
+    maxHeight: 134,
+    paddingHorizontal: 0,
+    paddingTop: 15,
+    paddingBottom: 15,
     textAlignVertical: 'center',
+    ...NO_OUTLINE,
   },
-  status: { justifyContent: 'center', paddingLeft: space.lg, paddingRight: space.md },
+  faded: { opacity: 0 },
+  countdown: { color: '#FFFFFF', fontVariant: ['tabular-nums'] },
   round: {
     width: ROUND,
     height: ROUND,
@@ -470,6 +490,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  pressed: { transform: [{ scale: 0.95 }] },
+  settings: { height: 50, borderRadius: 25 },
   denied: { gap: space.md },
   consent: { gap: space.md, padding: space.lg, borderRadius: 26, borderWidth: StyleSheet.hairlineWidth },
   accept: { height: 50, borderRadius: 25 },

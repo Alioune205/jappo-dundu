@@ -14,6 +14,9 @@ import { type AudioPlayer, type AudioSource, type AudioStatus, createAudioPlayer
 let player: AudioPlayer | null = null
 let queue: AudioSource[] = []
 let playingId: string | null = null
+/** Morceaux du message en cours, et durée (en secondes) de ceux déjà lus. */
+let pieces = 0
+let heard = 0
 const listeners = new Set<() => void>()
 
 function setPlaying(id: string | null) {
@@ -36,6 +39,7 @@ function onStatus(status: AudioStatus) {
   // au lieu de rester bloqué sur « en lecture ». Le champ `error` n'est pas typé par expo-audio.
   const failed = Boolean((status as AudioStatus & { error?: string }).error)
   if (!status.didJustFinish && !failed) return
+  heard += player?.duration || 0
   const next = queue.shift()
   if (next === undefined) setPlaying(null)
   else start(next)
@@ -50,6 +54,8 @@ export function playVoice(id: string, sources: readonly AudioSource[]) {
   }
   player.pause()
   queue = sources.slice(1)
+  pieces = sources.length
+  heard = 0
   setPlaying(id)
   start(sources[0])
 }
@@ -60,6 +66,15 @@ export function stopVoice(id?: string) {
   queue = []
   player?.pause()
   setPlaying(null)
+}
+
+/**
+ * Où en est la lecture, en secondes, pour éclairer les mots au rythme de la
+ * voix. `total` n'est connu que pour un message d'un seul morceau.
+ */
+export function voiceClock(): { elapsed: number; total: number | null } | null {
+  if (playingId === null || !player) return null
+  return { elapsed: heard + (player.currentTime || 0), total: pieces === 1 && player.duration > 0 ? player.duration : null }
 }
 
 function subscribe(listener: () => void) {

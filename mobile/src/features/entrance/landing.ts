@@ -20,7 +20,7 @@ const LOGIN_DROP = { height: 24.1, offsetX: -74.4, offsetY: 0.5 }
  * accueil ((tabs)/home.tsx), connexion (auth/account/AccountHero.tsx), onboarding (layout.ts).
  */
 export function landing(pathname: string, width: number, height: number, insets: { top: number; bottom: number }): Landing {
-  if (pathname === '/home') return { piece: 'logo', mark: { size: 30, centerX: 28 + 15, centerY: insets.top + 12 + 23 } }
+  if (pathname === '/home') return { piece: 'logo', mark: { size: 30, centerX: 24 + 15, centerY: insets.top + 14 + 21 } }
   if (pathname === '/login') {
     const { barCenter } = heroLayout(width, insets.top)
     return {

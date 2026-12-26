@@ -1,111 +1,62 @@
 import React from 'react'
-import { Pressable, StyleSheet, Text as RNText, View } from 'react-native'
+import { StyleSheet, Text as RNText, useWindowDimensions } from 'react-native'
 import Animated, { FadeInDown } from 'react-native-reanimated'
-import { Icon } from '@/components/ui/Icon'
 import { Text } from '@/components/ui/Text'
-import { VoiceButton } from '@/features/voice/VoiceButton'
-import { editorial, fonts, motion, space, useTheme } from '@/theme'
-import { ASSISTANT_LINES, FRENCH_LINES, type Question, QUESTIONS, welcomeVoice } from './answers'
+import { fonts, motion, space, useTheme } from '@/theme'
+import { ASSISTANT_LINES, FRENCH_LINES } from './answers'
 import type { Language } from './voiceQuestion'
 
-interface WelcomeProps {
-  language: Language
-  questions: readonly (typeof QUESTIONS)[number][]
-  micOn: boolean
-  offline: boolean
-  onAsk: (question: Question) => void
-  onMemory: () => void
-}
+/** `open` : la question d'accueil ; `starting` : le micro se prépare ; `listening` : il écoute. */
+export type Moment = 'open' | 'starting' | 'listening'
+
+const STARTING: Record<Language, string> = { wo: 'Xaaral tuuti…', fr: 'Un instant…' }
+const LISTENING: Record<Language, string> = { wo: 'Maa ngi lay déglu', fr: 'Je vous écoute' }
+/** Le micro est souvent prêt aussitôt : « un instant » ne paraît que s'il tarde. */
+const PATIENCE_MS = 250
 
 /**
- * Ouverture de l'assistant : une question, quatre réponses possibles, et le
- * silence. La voix n'explique le mode d'emploi que si le donneur la demande.
+ * Les grands titres de l'assistant : sa question à l'ouverture, puis « Je vous
+ * écoute » pendant que le donneur parle, jamais avant que le micro n'écoute
+ * vraiment. Rien d'autre à lire.
  */
-export function Welcome({ language, questions, micOn, offline, onAsk, onMemory }: WelcomeProps) {
-  const { colors, scheme } = useTheme()
-  const { ink } = editorial(scheme, colors)
+export function Welcome({ language, moment = 'open', offline = false }: { language: Language; moment?: Moment; offline?: boolean }) {
+  const { colors } = useTheme()
+  const { width } = useWindowDimensions()
   const french = language === 'fr'
-  const title = french ? FRENCH_LINES.greeting : ASSISTANT_LINES.greeting.wolof
-  // Les deux derniers mots (« xam ? », « savoir ? ») en italique rouge, comme les titres de l'accueil.
-  const cut = title.lastIndexOf(' ', title.lastIndexOf(' ') - 1) + 1
-  const enter = (index: number) => FadeInDown.duration(motion.slow).delay(index * motion.stagger).easing(motion.easeOut)
-
+  const title =
+    moment === 'listening'
+      ? LISTENING[language]
+      : moment === 'starting'
+        ? STARTING[language]
+        : french
+          ? FRENCH_LINES.greeting
+          : ASSISTANT_LINES.greeting.wolof
+  // Deux lignes, coupées avant la fin de la phrase ; deux mots tiennent sur une seule.
+  const words = title.split(' ')
+  const cut = words.length < 3 ? 0 : words.length - (moment === 'listening' ? 1 : french ? 2 : 3)
+  const lines = [words.slice(0, cut), words.slice(cut)].filter((line) => line.length > 0).map((line) => line.join(' '))
+  const fontSize = french ? Math.min(46, width * 0.118) : Math.min(52, width * 0.133)
   return (
-    <View>
-      <Animated.View entering={enter(0)}>
-        <View style={styles.top}>
-          <Text style={styles.eyebrow} tone="brand">
-            Jappo IA
-          </Text>
-          {french ? null : <VoiceButton id="assistant-accueil" sources={welcomeVoice(undefined, micOn)} size={36} />}
-        </View>
-        <RNText accessibilityRole="header" accessibilityLabel={title} style={[styles.title, { color: ink }]}>
-          {title.slice(0, cut)}
-          <RNText style={[styles.italic, { color: colors.brand }]}>{title.slice(cut).replace(' ?', '\u00a0?')}</RNText>
-        </RNText>
-        {offline ? (
-          <Text variant="body" tone="muted" style={styles.offline}>
-            Vous êtes hors ligne. Ces réponses restent disponibles.
-          </Text>
-        ) : null}
-      </Animated.View>
-
-      <View style={styles.rows}>
-        {questions.map((q, index) => (
-          <Animated.View key={q.id} entering={enter(index + 1)}>
-            <Pressable
-              onPress={() => onAsk(q.id)}
-              accessibilityRole="button"
-              accessibilityLabel={q.label}
-              style={({ pressed }) => [
-                styles.row,
-                index > 0 ? { borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.lineStrong } : null,
-                pressed && styles.pressed,
-              ]}
-            >
-              <Icon name={q.icon} size={24} color="brand" strokeWidth={1.8} />
-              <View style={styles.flex}>
-                <Text style={[styles.rowTitle, { color: ink }]}>{french ? q.label : q.wolof}</Text>
-                {french ? null : (
-                  <Text variant="caption" tone="muted">
-                    {q.label}
-                  </Text>
-                )}
-              </View>
-              <Icon name="chevron" size={18} color="subtle" />
-            </Pressable>
-          </Animated.View>
-        ))}
-      </View>
-
-      <Animated.View entering={enter(questions.length + 1)}>
-        <Pressable
-          onPress={onMemory}
-          accessibilityRole="button"
-          accessibilityLabel="Ce que l’assistant retient"
-          hitSlop={8}
-          style={({ pressed }) => [styles.memory, pressed && styles.pressed]}
-        >
-          <Text variant="caption" tone="muted" style={styles.link}>
-            Ce que l’assistant retient de vous
-          </Text>
-        </Pressable>
-      </Animated.View>
-    </View>
+    <Animated.View entering={FadeInDown.duration(motion.slow).delay(moment === 'starting' ? PATIENCE_MS : 0).easing(motion.easeOut)} style={styles.block}>
+      <RNText
+        accessibilityRole="header"
+        accessibilityLabel={title}
+        accessibilityLiveRegion={moment === 'open' ? 'none' : 'polite'}
+        style={[styles.title, { color: colors.fg, fontSize, lineHeight: Math.round(fontSize * 1.08) }]}
+      >
+        {lines.join('\n').replace(' ?', '\u00a0?')}
+      </RNText>
+      {offline ? (
+        <Text variant="body" tone="muted" style={styles.offline}>
+          Vous êtes hors ligne. Les questions ci-dessous répondent quand même.
+        </Text>
+      ) : null}
+    </Animated.View>
   )
 }
 
 const styles = StyleSheet.create({
-  flex: { flex: 1 },
-  pressed: { opacity: 0.55 },
-  top: { minHeight: 36, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  eyebrow: { fontFamily: fonts.semibold, fontSize: 12, lineHeight: 16, letterSpacing: 1.6, textTransform: 'uppercase' },
-  title: { fontFamily: fonts.serif, fontSize: 38, lineHeight: 44, letterSpacing: -0.5, marginTop: space.md },
-  italic: { fontFamily: fonts.serifItalic },
-  offline: { marginTop: space.md },
-  rows: { marginTop: space.xl },
-  row: { minHeight: 72, flexDirection: 'row', alignItems: 'center', gap: space.lg, paddingVertical: space.md },
-  rowTitle: { fontFamily: fonts.semibold, fontSize: 17, lineHeight: 24 },
-  memory: { alignSelf: 'flex-start', marginTop: space.lg },
-  link: { textDecorationLine: 'underline' },
+  block: { alignItems: 'center' },
+  title: { fontFamily: fonts.serif, letterSpacing: -1, textAlign: 'center' },
+  offline: { marginTop: space.lg, textAlign: 'center' },
 })

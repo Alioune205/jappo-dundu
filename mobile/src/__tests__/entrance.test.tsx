@@ -76,7 +76,7 @@ describe('animation d’entrée : atterrissage', () => {
   const at = (pathname: string) => landing(pathname, 390, 844, insets)
 
   it('le logo ou la goutte rejoint la marque de l’écran ouvert', () => {
-    expect(at('/home')).toMatchObject({ piece: 'logo', mark: { size: 30, centerX: 43, centerY: 59 } })
+    expect(at('/home')).toMatchObject({ piece: 'logo', mark: { size: 30, centerX: 39, centerY: 59 } })
     expect(at('/onboarding')).toMatchObject({ piece: 'drop', mark: { centerX: onboardingLayout(390, 844, insets).mark.centerX } })
     // Connexion : la marque est centrée, sur la ligne des boutons ronds.
     expect(at('/login')).toMatchObject({ piece: 'drop', melts: true, mark: { centerY: 50.5 } })

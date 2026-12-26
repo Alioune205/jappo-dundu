@@ -1,5 +1,6 @@
 import React from 'react'
 import AsyncStorage from '@react-native-async-storage/async-storage'
+import { setAudioModeAsync } from 'expo-audio'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react-native'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
@@ -172,6 +173,38 @@ describe('écran de l’assistant', () => {
     expect(screen.queryByText(VOICE_MESSAGES.offline)).toBeNull()
     // Une seule bulle pour la question.
     expect(screen.getAllByText('Combien de temps dure un don ?')).toHaveLength(1)
+  })
+
+  it('écoute : « je vous écoute » n’apparaît que quand le micro écoute ; le retour abandonne la question', async () => {
+    let ready!: () => void
+    ;(setAudioModeAsync as jest.Mock).mockReturnValueOnce(new Promise<void>((resolve) => (ready = resolve)))
+    await open()
+    await fireEvent(screen.getByLabelText('Parler à l’assistant'), 'pressIn')
+    await flush()
+    // Le micro se prépare : pas encore d'écoute.
+    expect(screen.queryByRole('header', { name: 'Maa ngi lay déglu' })).toBeNull()
+    expect(screen.getByRole('header', { name: 'Xaaral tuuti…' })).toBeTruthy()
+
+    await act(async () => ready())
+    await flush()
+    expect(screen.getByRole('header', { name: 'Maa ngi lay déglu' })).toBeTruthy()
+
+    await fireEvent.press(screen.getByLabelText('Retour'))
+    await flush()
+    expect(screen.getByRole('header', { name: ASSISTANT_LINES.greeting.wolof })).toBeTruthy()
+    expect(askByVoice).not.toHaveBeenCalled()
+  })
+
+  it('après une réponse, le retour ramène à la question d’accueil', async () => {
+    await open()
+    await fireEvent.press(screen.getByLabelText('Où donner ?'))
+    await flush()
+    // Le centre le plus proche, et une seule action : y aller.
+    expect(screen.getByLabelText('Itinéraire')).toBeTruthy()
+    await fireEvent.press(screen.getByLabelText('Retour'))
+    await flush()
+    expect(screen.getByRole('header', { name: ASSISTANT_LINES.greeting.wolof })).toBeTruthy()
+    expect(screen.queryByLabelText('Itinéraire')).toBeNull()
   })
 
   it('pas compris en wolof : propose le français ; l’échange garde sa langue', async () => {

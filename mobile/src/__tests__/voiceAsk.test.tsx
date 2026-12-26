@@ -2,7 +2,7 @@ import React from 'react'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react-native'
 import { getRecordingPermissionsAsync, requestRecordingPermissionsAsync, useAudioRecorder } from 'expo-audio'
 import { MAX_MS, PLACEHOLDER, VOICE_MESSAGES, VoiceAsk } from '@/features/assistant/VoiceAsk'
-import { voiceLevel } from '@/features/assistant/Listening'
+import { voiceLevel } from '@/features/assistant/voiceMeter'
 import { askByVoice, giveVoiceConsent, hasVoiceConsent } from '@/features/assistant/voiceQuestion'
 import { ApiError } from '@/lib/api'
 
@@ -57,7 +57,7 @@ async function setup(extra: Partial<React.ComponentProps<typeof VoiceAsk>> = {})
     onAnswer: jest.fn(),
     onFailure: jest.fn(),
     onText: jest.fn(),
-    onBusyChange: jest.fn(),
+    onPhaseChange: jest.fn(),
     context: jest.fn(() => CONTEXT),
     ...extra,
   }
@@ -107,7 +107,7 @@ describe('micro de l’assistant', () => {
     await pressIn()
     expect(props.onStart).toHaveBeenCalled()
     expect(recorder().record).toHaveBeenCalled()
-    expect(screen.getByText(/relâchez pour envoyer/)).toBeTruthy()
+    expect(mic().props.accessibilityHint).toBe('Relâchez pour envoyer.')
 
     await wait(2000)
     await pressOut()
@@ -120,8 +120,8 @@ describe('micro de l’assistant', () => {
     expect(order(props.onSending)).toBeLessThan(order(props.onAnswer))
     expect(props.onAnswer).toHaveBeenCalledWith(ANSWER, RECORDING)
     // L'écran sait quand le micro travaille (il retient ses propres envois).
-    expect(props.onBusyChange).toHaveBeenCalledWith(true)
-    expect(props.onBusyChange).toHaveBeenLastCalledWith(false)
+    expect(props.onPhaseChange).toHaveBeenCalledWith('recording')
+    expect(props.onPhaseChange).toHaveBeenLastCalledWith('idle')
     // De retour au repos : le champ pour écrire revient.
     expect(input()).toBeTruthy()
   })
@@ -131,7 +131,7 @@ describe('micro de l’assistant', () => {
     await pressIn()
     await wait(100)
     await pressOut()
-    expect(screen.getByText(/touchez pour envoyer/)).toBeTruthy()
+    expect(mic().props.accessibilityHint).toBe('Touchez pour envoyer.')
     expect(recorder().stop).not.toHaveBeenCalled()
 
     await wait(3000)
@@ -140,13 +140,13 @@ describe('micro de l’assistant', () => {
     expect(props.onAnswer).toHaveBeenCalled()
   })
 
-  it('pendant l’écoute : le temps passe, puis dit ce qui reste avant l’envoi automatique', async () => {
+  it('pendant l’écoute : dit, sur la fin, ce qui reste avant l’envoi automatique', async () => {
     await setup()
     await pressIn()
     const hidden = { includeHiddenElements: true }
-    expect(screen.getByText('0:00', hidden)).toBeTruthy()
     await wait(4000)
-    expect(screen.getByText('0:04', hidden)).toBeTruthy()
+    // La vague occupe toute la barre : le temps ne s'affiche que sur la fin.
+    expect(screen.queryByText(/ s$/, hidden)).toBeNull()
     await wait(8000)
     expect(screen.getByText('−3 s', hidden)).toBeTruthy()
     await wait(3000)

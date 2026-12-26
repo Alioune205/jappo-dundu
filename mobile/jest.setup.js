@@ -58,3 +58,5 @@ jest.mock('expo-audio', () => ({
     }
   }),
 }))
+// Dessin de la vague de Jappo IA : pas de carte graphique sous Jest.
+jest.mock('expo-gl', () => ({ GLView: () => null }))

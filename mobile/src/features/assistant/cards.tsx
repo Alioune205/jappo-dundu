@@ -10,11 +10,11 @@ import { Pressable, StyleSheet, View } from 'react-native'
 import { Button } from '@/components/ui/Button'
 import { Icon, type IconName } from '@/components/ui/Icon'
 import { Text } from '@/components/ui/Text'
-import { URGENCY, callFacility, openDirections, units } from '@/features/alerts/format'
+import { facilityDistrict, openDirections, shortFacilityName, units } from '@/features/alerts/format'
 import { LIVES_PER_DONATION } from '@/features/donor/content'
 import { formatDate } from '@/lib/dates'
 import { formatDistance, openSettings, type LocationStatus } from '@/lib/location'
-import { editorial, fonts, radius, space, useTheme } from '@/theme'
+import { editorial, fonts, palettes, radius, space, useTheme } from '@/theme'
 import type { DonorProfile, NearbyFacility, NearbyRequest } from '@/types/api'
 
 const PREPARE: { icon: IconName; text: string }[] = [
@@ -55,9 +55,7 @@ export function WhereAnswer(props: {
   failed: boolean
   onRetry: () => void
   center: NearbyFacility | null
-  onAll: () => void
 }) {
-  const ink = useInk()
   const { center } = props
   if (!props.hasOrigin) return <LocationPrompt status={props.status} onLocate={props.onLocate} what="le centre le plus proche" />
   if (props.loading) return <Muted>Recherche du centre le plus proche…</Muted>
@@ -70,21 +68,13 @@ export function WhereAnswer(props: {
     )
   if (!center) return <Muted>Aucun centre dans un rayon de 150 km.</Muted>
   return (
-    <>
-      <View style={styles.place}>
-        <Text style={[styles.name, { color: ink }]}>{center.name}</Text>
-        <Text variant="caption" tone="muted">
-          {[center.facility_type_display, center.city, center.distance_km != null ? formatDistance(center.distance_km) : null]
-            .filter(Boolean)
-            .join(' · ')}
-        </Text>
-      </View>
-      <Button label="Itinéraire" style={styles.action} onPress={() => openDirections(center)} />
-      <View style={styles.links}>
-        {center.phone_number ? <LinkButton label="Appeler" onPress={() => callFacility(center.phone_number!)} /> : null}
-        <LinkButton label="Voir tous les centres" onPress={props.onAll} />
-      </View>
-    </>
+    <Place
+      name={shortFacilityName(center)}
+      detail={[facilityDistrict(center), center.distance_km != null ? formatDistance(center.distance_km) : null]}
+      action="Y aller"
+      label="Itinéraire"
+      onPress={() => openDirections(center)}
+    />
   )
 }
 
@@ -135,37 +125,50 @@ export function AlertsAnswer(props: {
   request: NearbyRequest | null
   onOpen: (id: number) => void
 }) {
-  const ink = useInk()
   const { request } = props
   if (!props.hasOrigin) return <LocationPrompt status={props.status} onLocate={props.onLocate} what="les alertes près de vous" />
   if (props.loading) return <Muted>Recherche des alertes…</Muted>
   if (!request) return <Muted>Aucune alerte près de vous pour le moment.</Muted>
   return (
-    <>
-      <View style={styles.place}>
-        <Text variant="eyebrow" tone={URGENCY[request.urgency].tone}>
-          {URGENCY[request.urgency].label}
-        </Text>
-        <Text style={[styles.name, { color: ink }]}>{request.facility.name}</Text>
-        <Text variant="caption" tone="muted">
-          {[`Groupe ${request.blood_group_display}`, units(request.units_remaining), request.distance_km != null ? formatDistance(request.distance_km) : null]
-            .filter(Boolean)
-            .join(' · ')}
-        </Text>
-      </View>
-      <Button label="Voir l’alerte" style={styles.action} onPress={() => props.onOpen(request.id)} />
-    </>
+    <Place
+      name={shortFacilityName(request.facility)}
+      detail={[
+        `Groupe ${request.blood_group_display}`,
+        units(request.units_remaining),
+        request.distance_km != null ? formatDistance(request.distance_km) : null,
+      ]}
+      action="Voir"
+      label="Voir l’alerte"
+      onPress={() => props.onOpen(request.id)}
+    />
   )
 }
 
-/** Action secondaire : un simple lien, pour laisser la place à la principale. */
-function LinkButton({ label, onPress }: { label: string; onPress: () => void }) {
+/** Un lieu et une seule action, sur la même ligne : un toucher et on y va. */
+function Place(props: { name: string; detail: (string | null | undefined)[]; action: string; label: string; onPress: () => void }) {
+  const ink = useInk()
   return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label} hitSlop={10} style={({ pressed }) => (pressed ? styles.pressed : null)}>
-      <Text variant="label" tone="muted" style={styles.link}>
-        {label}
-      </Text>
-    </Pressable>
+    <View style={styles.place}>
+      <View style={styles.flex}>
+        <Text variant="bodyStrong" style={[styles.name, { color: ink }]}>
+          {props.name}
+        </Text>
+        <Text variant="body" tone="muted" style={styles.detail}>
+          {props.detail.filter(Boolean).join(' · ')}
+        </Text>
+      </View>
+      <Pressable
+        onPress={props.onPress}
+        accessibilityRole="button"
+        accessibilityLabel={props.label}
+        hitSlop={6}
+        style={({ pressed }) => [styles.go, pressed ? styles.pressed : null]}
+      >
+        <Text variant="bodyStrong" tone="onBrand">
+          {props.action}
+        </Text>
+      </Pressable>
+    </View>
   )
 }
 
@@ -180,11 +183,11 @@ function Muted({ children }: { children: string }) {
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   pressed: { opacity: 0.6 },
-  place: { gap: space.xs },
-  name: { fontFamily: fonts.serif, fontSize: 24, lineHeight: 30 },
+  place: { flexDirection: 'row', alignItems: 'center', gap: space.md },
+  name: { fontFamily: fonts.semibold, fontSize: 17, lineHeight: 23 },
+  detail: { fontSize: 15, lineHeight: 21 },
+  go: { height: 48, borderRadius: 24, paddingHorizontal: space.xl, alignItems: 'center', justifyContent: 'center', backgroundColor: palettes.light.brand },
   action: { height: 50, borderRadius: radius.pill },
-  links: { flexDirection: 'row', justifyContent: 'center', gap: space.xl },
-  link: { textDecorationLine: 'underline' },
   icon: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center' },
   status: { flexDirection: 'row', alignItems: 'center', gap: space.md },
   list: { gap: space.md },

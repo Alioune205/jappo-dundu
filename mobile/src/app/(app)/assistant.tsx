@@ -1,9 +1,11 @@
 import React, { type ReactNode, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
-import { KeyboardAvoidingView, Pressable, ScrollView, type ScrollViewInstance, StyleSheet, View } from 'react-native'
+import { KeyboardAvoidingView, Pressable, ScrollView, type ScrollViewInstance, StyleSheet, useWindowDimensions, View } from 'react-native'
+import type { AudioSource } from 'expo-audio'
 import { useQueryClient } from '@tanstack/react-query'
 import { useRouter } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated'
+import { StatusBar } from 'expo-status-bar'
+import Animated, { FadeInDown } from 'react-native-reanimated'
 import { Button } from '@/components/ui/Button'
 import { Icon } from '@/components/ui/Icon'
 import { Text } from '@/components/ui/Text'
@@ -15,10 +17,10 @@ import {
   mostUrgent,
   notUnderstoodVoice,
   orderedQuestions,
-  QUESTIONS,
   type Question,
   recordedLine,
   unavailableVoice,
+  welcomeVoice,
 } from '@/features/assistant/answers'
 import { AlertsAnswer, EligibilityAnswer, PrepareAnswer, WhereAnswer } from '@/features/assistant/cards'
 import {
@@ -40,9 +42,13 @@ import {
   TYPED_CAPTION,
   voiceAsked,
 } from '@/features/assistant/conversation'
+import { type BarFrame, Glow, type GlowMode } from '@/features/assistant/Glow'
+import { type Idea, Ideas } from '@/features/assistant/Ideas'
+import { Day, Night } from '@/features/assistant/night'
+import { Opening } from '@/features/assistant/Opening'
 import { ListenButton, Said } from '@/features/assistant/Said'
 import { Thinking } from '@/features/assistant/Thinking'
-import { VOICE_MESSAGES, VoiceAsk } from '@/features/assistant/VoiceAsk'
+import { type Phase, VOICE_MESSAGES, VoiceAsk } from '@/features/assistant/VoiceAsk'
 import { VoiceNote } from '@/features/assistant/VoiceNote'
 import {
   askByText,
@@ -51,15 +57,14 @@ import {
   getAssistantLanguage,
   type Language,
   setAssistantLanguage,
-  type Suggestion,
   type VoiceAnswer,
 } from '@/features/assistant/voiceQuestion'
-import { Welcome } from '@/features/assistant/Welcome'
-import { playVoice, stopVoice } from '@/features/voice/player'
+import { type Moment, Welcome } from '@/features/assistant/Welcome'
+import { playVoice, stopVoice, useVoicePlaying } from '@/features/voice/player'
 import { ApiError } from '@/lib/api'
 import { useDeviceLocation } from '@/lib/location'
 import { QK, useDonor, useNearby, useNearbyCenters, useSharedOrigin, useVoiceAssistant } from '@/lib/queries'
-import { editorial, motion, radius, space, useTheme } from '@/theme'
+import { editorial, motion, palettes, radius, space } from '@/theme'
 import type { DonorProfile } from '@/types/api'
 
 /** Note vocale de chaque réponse de la conversation. */
@@ -67,11 +72,16 @@ const voiceId = (turn: Pick<Turn, 'id'>) => `assistant-reponse-${turn.id}`
 /** Note vocale de la question parlée du donneur. */
 const questionId = (turn: Pick<Turn, 'id'>) => `assistant-question-${turn.id}`
 
-/** La carte puis les questions suivantes laissent la phrase commencer. */
+/** La carte laisse la phrase commencer. */
 const AFTER_WORDS_MS = 350
-
-/** Bulle du donneur : le papier crème, un ton plus soutenu. */
-const USER_LIGHT = '#F0E9DD'
+/** Lecture de la question d'accueil (mode d'emploi en wolof). */
+const WELCOME_ID = 'assistant-accueil'
+/** Dernière des questions à toucher : l'écran où le donneur voit et efface ses préférences. */
+const MEMORY = 'memoire'
+/** Marge de la barre, à gauche et à droite. */
+const SIDE = 20
+/** Hauteur de la barre avant sa première mesure. */
+const BAR = 76
 
 const LANGUAGES: { id: Language; label: string }[] = [
   { id: 'wo', label: 'Wolof' },
@@ -79,12 +89,16 @@ const LANGUAGES: { id: Language; label: string }[] = [
 ]
 
 /**
- * Assistant « Jappo IA ». Il s'ouvre en silence sur une seule question et
- * quatre réponses possibles ; le donneur parle (micro), écrit ou touche une
- * question. La réponse est posée sur la page, sans décor.
+ * Assistant « Jappo IA ». Il s'ouvre en silence sur une seule question : le
+ * donneur parle (micro), écrit, ou touche une des questions au-dessus de la
+ * barre. Un échange à la fois occupe l'écran, en grands mots ; les précédents
+ * se retrouvent en remontant. Le retour ramène à la question d'accueil, puis à
+ * l'écran d'où l'on vient.
  *
+ * - Lumière : la vague de la barre suit la voix du donneur, respire pendant la
+ *   recherche et bat pendant la réponse (Glow).
  * - Voix : la réponse n'est lue d'elle-même que si le donneur a parlé ou
- *   touché une question en wolof ; sinon « Écouter » la lit.
+ *   touché une question en wolof ; le haut-parleur, en haut, la relit.
  * - Langue : wolof par défaut, ou français (choix gardé sur le téléphone). En
  *   français, la voix est transcrite en français et l'assistant répond en
  *   français, écrit et dit par la voix du serveur ; aucun enregistrement wolof
@@ -108,18 +122,28 @@ const LANGUAGES: { id: Language; label: string }[] = [
  */
 export default function AssistantScreen() {
   const { data: donor } = useDonor()
-  return donor ? <Assistant donor={donor} /> : null
+  return donor ? (
+    <Night>
+      <Assistant donor={donor} />
+    </Night>
+  ) : null
 }
 
 function Assistant({ donor }: { donor: DonorProfile }) {
   const router = useRouter()
   const insets = useSafeAreaInsets()
-  const { colors, scheme } = useTheme()
-  const { paper } = editorial(scheme, colors)
+  const { width, height } = useWindowDimensions()
   const [turns, setTurns] = useState<Turn[]>([])
   const [chosen, setChosen] = useState<Language | null>(null)
-  /** Le micro prépare, écoute ou envoie : aucune autre question ne part pendant ce temps. */
-  const [micBusy, setMicBusy] = useState(false)
+  /** Où en est le micro. Tant qu'il prépare, écoute ou envoie, aucune autre question ne part. */
+  const [phase, setPhase] = useState<Phase>('idle')
+  const micBusy = phase === 'starting' || phase === 'recording' || phase === 'sending'
+  const listening = phase === 'starting' || phase === 'recording'
+  /** Change à chaque nouvelle conversation : la barre repart de zéro (écoute en cours abandonnée). */
+  const [round, setRound] = useState(0)
+  const [barHeight, setBarHeight] = useState(BAR)
+  /** Place de la conversation : le dernier échange l'occupe toute. */
+  const [page, setPage] = useState(0)
   const nextId = useRef(1)
   // Change à chaque nouvelle conversation : une réponse arrivée après coup est ignorée.
   const generation = useRef(0)
@@ -184,24 +208,31 @@ function Assistant({ donor }: { donor: DonorProfile }) {
     speak()
   }, [answerKey])
 
-  // Nouvel échange (ou réponse arrivée) : la conversation descend jusqu'au début de cet
-  // échange, pour lire la question et le début de la réponse sans remonter.
+  // Nouvel échange (ou réponse arrivée) : la page se cale sur le début du dernier échange, et y reste
+  // si sa hauteur change (la barre se replie, une carte arrive), tant que le donneur ne la fait pas défiler.
   const scroll = useRef<ScrollViewInstance>(null)
-  const reveal = useRef<number | null>(null)
+  const pinned = useRef(false)
+  const lastTop = useRef(0)
+  const align = () => {
+    if (pinned.current) scroll.current?.scrollTo({ y: lastTop.current, animated: true })
+  }
   const onTurnLayout = (id: number, y: number) => {
-    if (reveal.current !== id) return
-    reveal.current = null
-    scroll.current?.scrollTo({ y: Math.max(y - space.md, 0), animated: true })
+    if (id !== last?.id) return
+    lastTop.current = y
+    align()
+  }
+  const unpin = () => {
+    pinned.current = false
   }
 
   const newId = () => nextId.current++
   const add = (turn: Turn) => {
-    reveal.current = turn.id
+    pinned.current = true
     setTurns((list) => [...list, turn])
   }
   /** Remplace l'échange `id` : réponse arrivée, ou question en panne qui repart. */
   const replace = (id: number, turn: Turn) => {
-    reveal.current = id
+    pinned.current = true
     setTurns((list) => list.map((item) => (item.id === id ? turn : item)))
   }
   /** Lit la réponse qui vient d'arriver, si le donneur a parlé ou touché une question (les réponses enregistrées sont lues par l'effet ci-dessus). */
@@ -305,6 +336,9 @@ function Assistant({ donor }: { donor: DonorProfile }) {
   }
   const restart = () => {
     generation.current += 1
+    voicePending.current = null
+    setRound((value) => value + 1)
+    setPhase('idle')
     // La réponse en route sera ignorée : la nouvelle conversation peut poser sa question.
     asking.current = null
     stopVoice()
@@ -316,13 +350,15 @@ function Assistant({ donor }: { donor: DonorProfile }) {
     setChosen(next)
     void setAssistantLanguage(next)
   }
-  const goBack = () => (router.canGoBack() ? router.back() : router.replace('/home'))
+  const leave = () => (router.canGoBack() ? router.back() : router.replace('/home'))
+  /** Le retour abandonne d'abord la conversation (ou l'écoute), puis quitte l'assistant. */
+  const goBack = () => (turns.length > 0 || listening ? restart() : leave())
   const openMemory = () => router.navigate('/assistant-memoire')
 
   const enter = FadeInDown.duration(motion.base).easing(motion.easeOut)
 
   /** `center` : l'établissement nommé par l'IA (parmi les centres chargés), sinon le plus proche. */
-  const card = (question: Question, center: number | null = null) =>
+  const card = (question: Question, center: number | null = null): ReactNode =>
     question === 'where' ? (
       <WhereAnswer
         hasOrigin={origin !== null}
@@ -332,8 +368,10 @@ function Assistant({ donor }: { donor: DonorProfile }) {
         failed={centers.isError}
         onRetry={() => void centers.refetch()}
         center={(center !== null && centers.data?.find((item) => item.id === center)) || nearest}
-        onAll={() => router.navigate('/centers')}
       />
+    ) : question === 'eligibility' && donor.is_eligible && nearest ? (
+      // Le donneur peut donner : la carte dit déjà où aller.
+      card('where', center)
     ) : question === 'eligibility' ? (
       <EligibilityAnswer donor={donor} onWhere={() => ask('where')} />
     ) : question === 'prepare' ? (
@@ -349,6 +387,15 @@ function Assistant({ donor }: { donor: DonorProfile }) {
       />
     )
 
+  /** Ce que la voix peut lire d'un échange ; en français, aucun enregistrement wolof. */
+  const voiceOf = (turn: Turn): readonly AudioSource[] => {
+    if (turn.status === 'done') return turn.reply ? replyVoice(turn.reply) : turn.card ? answerFor(turn.card, known).sources : []
+    if (turn.language === 'fr') return []
+    return turn.status === 'missed' ? notUnderstoodVoice() : turn.status === 'error' ? unavailableVoice() : []
+  }
+  const lastVoice = last ? voiceOf(last) : []
+  const speaking = useVoicePlaying(last ? voiceId(last) : WELCOME_ID)
+
   // Chaque échange s'affiche dans la langue choisie au moment de sa question.
   const answerOf = (turn: Turn) => {
     const inFrench = turn.language === 'fr'
@@ -361,7 +408,6 @@ function Assistant({ donor }: { donor: DonorProfile }) {
         <>
           <Said
             id={voiceId(turn)}
-            sources={notUnderstoodVoice()}
             text={ASSISTANT_LINES.notUnderstood.wolof}
             translation={turn.note ? ASSISTANT_LINES.notUnderstood.french : NOTHING_HEARD}
             explained
@@ -378,11 +424,7 @@ function Assistant({ donor }: { donor: DonorProfile }) {
         ) : null
       return (
         <>
-          {inFrench ? (
-            <Said text={turn.note} />
-          ) : (
-            <Said id={voiceId(turn)} sources={unavailableVoice()} text={ASSISTANT_LINES.unavailable.wolof} translation={turn.note} explained />
-          )}
+          {inFrench ? <Said text={turn.note} /> : <Said id={voiceId(turn)} text={ASSISTANT_LINES.unavailable.wolof} translation={turn.note} explained />}
           {again}
         </>
       )
@@ -391,109 +433,134 @@ function Assistant({ donor }: { donor: DonorProfile }) {
       const { text, translation } = spoken(turn.reply)
       return (
         <>
-          <Said id={voiceId(turn)} sources={replyVoice(turn.reply)} text={text} translation={inFrench ? undefined : translation} translationLabel={turn.reply.langue === 'fr' ? 'En wolof' : undefined} />
+          <Said id={voiceId(turn)} text={text} translation={inFrench ? undefined : translation} translationLabel={turn.reply.langue === 'fr' ? 'En wolof' : undefined} />
           {turn.card ? <Panel>{card(turn.card, turn.center)}</Panel> : null}
           {turn.remembered.length > 0 ? <Remembered notes={turn.remembered} onOpen={openMemory} /> : null}
         </>
       )
     }
     if (!turn.card) return null
-    const { sources } = answerFor(turn.card, known)
     const line = recordedLine(turn.card, known)
-    // Aucune alerte : la phrase dit tout, une carte la répéterait.
-    const plain = turn.card === 'alerts' && line !== null && known.hasOrigin
+    // La phrase dit déjà tout (se préparer, aucune alerte) : une carte la répéterait.
+    const plain = line !== null && (turn.card === 'prepare' || (turn.card === 'alerts' && known.hasOrigin))
     return (
       <>
-        {line ? (
-          <Said id={voiceId(turn)} sources={sources} text={line.wolof} translation={line.french} explained={plain} />
-        ) : sources.length > 0 ? (
-          <View style={styles.start}>
-            <ListenButton id={voiceId(turn)} sources={sources} />
-          </View>
-        ) : null}
+        {line ? <Said id={voiceId(turn)} text={line.wolof} translation={line.french} explained={plain && turn.card === 'alerts'} /> : null}
         {plain ? null : <Panel>{card(turn.card)}</Panel>}
       </>
     )
   }
 
+  // Questions à toucher : celles de l'accueil, puis celles que l'IA propose après sa réponse. Les
+  // questions de l'IA reprennent souvent celles de l'accueil : jamais les deux à la fois.
+  const basic = (list: typeof questions): Idea[] =>
+    list.map((q) => ({ key: q.id, text: conversation === 'fr' ? q.label : q.wolof, label: q.label, question: q.id }))
+  const ideas: Idea[] = !last
+    ? [
+        ...basic(orderedQuestions(questions, donor, urgent)),
+        { key: MEMORY, text: 'Ce que l’assistant retient' },
+      ]
+    : last.suggestions.length > 0
+      ? last.suggestions.map((item) => {
+          const [text, hint] = conversation === 'wo' ? [item.wo, item.fr] : [item.fr, item.wo]
+          return { key: `${item.fr}|${item.wo}`, text, hint }
+        })
+      : basic(questions.filter((q) => q.id !== last.card))
+  const pick = (idea: Idea) => {
+    if (idea.question) ask(idea.question)
+    else if (idea.key === MEMORY) openMemory()
+    else void askText(idea.text, false)
+  }
+
+  const mode: GlowMode = phase === 'recording' ? 'listen' : phase === 'starting' || waiting || phase === 'sending' ? 'think' : speaking ? 'speak' : 'rest'
+  const moment: Moment = phase === 'recording' ? 'listening' : phase === 'starting' ? 'starting' : 'open'
+  const bottom = Math.max(insets.bottom + space.sm, 28)
+  const bar: BarFrame | null = phase === 'consent' ? null : { x: SIDE, bottom, width: width - 2 * SIDE, height: barHeight }
+
   return (
-    <KeyboardAvoidingView style={[styles.screen, { backgroundColor: paper }]} behavior="padding">
-      <View style={[styles.header, { paddingTop: insets.top + space.sm }]}>
-        <Pressable onPress={goBack} accessibilityRole="button" accessibilityLabel="Retour" hitSlop={8} style={styles.round}>
-          <Icon name="back" size={24} />
-        </Pressable>
-        <LanguageSwitch language={language} onChange={choose} />
-        {turns.length > 0 ? (
-          <Pressable
-            onPress={restart}
-            accessibilityRole="button"
-            accessibilityLabel="Nouvelle conversation"
-            hitSlop={8}
-            style={({ pressed }) => [styles.round, pressed ? styles.pressed : null]}
-          >
-            <Icon name="edit" size={20} />
-          </Pressable>
-        ) : (
-          <View style={styles.round} />
-        )}
-      </View>
+    <Opening width={width} height={height}>
+      <StatusBar style="light" />
+      <KeyboardAvoidingView style={styles.flex} behavior="padding">
+        <View style={styles.flex}>
+          <Glow mode={mode} bar={bar} width={width} />
 
-      <ScrollView
-        ref={scroll}
-        style={styles.flex}
-        contentContainerStyle={styles.content}
-        keyboardShouldPersistTaps="handled"
-        showsVerticalScrollIndicator={false}
-      >
-        {turns.length === 0 ? (
-          <Welcome
-            key={language}
-            language={language}
-            questions={orderedQuestions(questions, donor, urgent)}
-            micOn={micOn}
-            offline={status.isError}
-            onAsk={ask}
-            onMemory={openMemory}
-          />
-        ) : null}
+          <View style={[styles.header, { paddingTop: insets.top + space.lg }]}>
+            <Pressable
+              onPress={goBack}
+              accessibilityRole="button"
+              accessibilityLabel="Retour"
+              hitSlop={8}
+              style={({ pressed }) => [styles.round, pressed ? styles.pressed : null]}
+            >
+              <Icon name="back" size={22} strokeWidth={2} />
+            </Pressable>
+            <LanguageSwitch language={language} onChange={choose} />
+            {listening ? (
+              <View style={styles.space} />
+            ) : lastVoice.length > 0 && last ? (
+              <ListenButton key={last.id} id={voiceId(last)} sources={lastVoice} label="Écouter la réponse" />
+            ) : !last && !french ? (
+              <ListenButton id={WELCOME_ID} sources={welcomeVoice(undefined, micOn)} label="Écouter en wolof" />
+            ) : (
+              <View style={styles.space} />
+            )}
+          </View>
 
-        {turns.map((turn) => (
-          <Animated.View key={turn.id} entering={enter} style={styles.thread} onLayout={(event) => onTurnLayout(turn.id, event.nativeEvent.layout.y)}>
-            {turn.asked ? <UserBubble id={questionId(turn)} asked={turn.asked} language={turn.language} /> : null}
-            <View style={styles.answer}>{answerOf(turn)}</View>
-          </Animated.View>
-        ))}
+          <View style={styles.flex} onLayout={(event) => setPage(event.nativeEvent.layout.height)}>
+            {turns.length > 0 ? (
+              <ScrollView
+                ref={scroll}
+                // Pendant l'écoute, seul le grand titre reste à l'écran ; la conversation revient ensuite.
+                style={[styles.flex, listening ? styles.away : null]}
+                onContentSizeChange={align}
+                onScrollBeginDrag={unpin}
+                onTouchMove={unpin}
+                keyboardShouldPersistTaps="handled"
+                showsVerticalScrollIndicator={false}
+              >
+                {turns.map((turn) => (
+                  <Animated.View
+                    key={turn.id}
+                    entering={enter}
+                    style={[styles.thread, turn.id === last?.id ? { minHeight: page } : null]}
+                    onLayout={(event) => onTurnLayout(turn.id, event.nativeEvent.layout.y)}
+                  >
+                    {turn.asked ? <UserBubble id={questionId(turn)} asked={turn.asked} language={turn.language} /> : null}
+                    <View style={styles.answer}>{answerOf(turn)}</View>
+                  </Animated.View>
+                ))}
+              </ScrollView>
+            ) : null}
+            {listening || turns.length === 0 ? (
+              <View style={styles.title} pointerEvents="none">
+                <Welcome key={`${language}-${moment}`} language={language} moment={moment} offline={!listening && status.isError} />
+              </View>
+            ) : null}
+          </View>
 
-        {last && last.status !== 'pending' ? (
-          <FollowUps
-            key={last.id}
-            suggestions={last.suggestions}
-            // Les questions de l'IA reprennent souvent celles de l'accueil : jamais les deux à la fois.
-            questions={last.suggestions.length > 0 ? [] : questions.filter((q) => q.id !== last.card)}
-            language={conversation}
-            // Le micro écoute ou envoie : la suggestion attendra (une question à la fois).
-            busy={micBusy}
-            onSuggest={(text) => void askText(text, false)}
-            onAsk={ask}
-          />
-        ) : null}
-      </ScrollView>
+          {/* La carte de l'accord a besoin de la place. */}
+          {phase === 'consent' ? null : <Ideas key={last?.id ?? 'accueil'} ideas={ideas} hidden={mode !== 'rest'} onPick={pick} />}
 
-      <View style={[styles.dock, { paddingBottom: insets.bottom + space.md }]}>
-        <VoiceAsk
-          onStart={() => stopVoice()}
-          onSending={onVoiceSending}
-          onAnswer={onVoiceAnswer}
-          onFailure={onVoiceFailure}
-          onText={(text) => void askText(text, true)}
-          context={() => context(language)}
-          micOn={micOn}
-          language={language}
-          blocked={waiting}
-          onBusyChange={setMicBusy}
-        />
-      </View>
-    </KeyboardAvoidingView>
+          <View style={[styles.dock, { paddingBottom: bottom }]}>
+            <VoiceAsk
+              key={round}
+              onStart={() => stopVoice()}
+              onSending={onVoiceSending}
+              onAnswer={onVoiceAnswer}
+              onFailure={onVoiceFailure}
+              onText={(text) => void askText(text, true)}
+              context={() => context(language)}
+              micOn={micOn}
+              language={language}
+              blocked={waiting}
+              covered={mode === 'speak' || mode === 'think'}
+              onPhaseChange={setPhase}
+              onBarHeight={setBarHeight}
+            />
+          </View>
+        </View>
+      </KeyboardAvoidingView>
+    </Opening>
   )
 }
 
@@ -509,7 +576,7 @@ function FrenchHint({ onPress }: { onPress: () => void }) {
       hitSlop={8}
       style={({ pressed }) => [styles.start, pressed ? styles.pressed : null]}
     >
-      <Text variant="label" tone="brand">
+      <Text variant="bodyStrong" style={styles.link}>
         Vous parlez français ? Touchez ici.
       </Text>
     </Pressable>
@@ -518,13 +585,8 @@ function FrenchHint({ onPress }: { onPress: () => void }) {
 
 /** Choix de la langue, au centre de l'en-tête. */
 function LanguageSwitch({ language, onChange }: { language: Language; onChange: (language: Language) => void }) {
-  const { colors, scheme } = useTheme()
   return (
-    <View
-      style={[styles.switch, { backgroundColor: scheme === 'light' ? USER_LIGHT : colors.raised }]}
-      accessibilityRole="radiogroup"
-      accessibilityLabel="Langue de l’assistant"
-    >
+    <View style={styles.switch} accessibilityRole="radiogroup" accessibilityLabel="Langue de l’assistant">
       {LANGUAGES.map((item) => {
         const selected = item.id === language
         return (
@@ -534,9 +596,9 @@ function LanguageSwitch({ language, onChange }: { language: Language; onChange: 
             accessibilityRole="radio"
             accessibilityState={{ checked: selected }}
             hitSlop={{ top: 8, bottom: 8 }}
-            style={[styles.switchItem, selected ? { backgroundColor: scheme === 'light' ? colors.surface : colors.lineStrong } : null]}
+            style={[styles.switchItem, selected ? styles.switchOn : null]}
           >
-            <Text variant="label" tone={selected ? 'fg' : 'muted'}>
+            <Text variant="bodyStrong" style={[styles.switchText, selected ? { color: INK } : null]}>
               {item.label}
             </Text>
           </Pressable>
@@ -548,28 +610,22 @@ function LanguageSwitch({ language, onChange }: { language: Language; onChange: 
 
 /** Carte sous la réponse : elle arrive juste après les premiers mots. */
 function Panel({ children }: { children: ReactNode }) {
-  const { colors } = useTheme()
   return (
-    <Animated.View
-      entering={FadeInDown.duration(motion.slow).delay(AFTER_WORDS_MS).easing(motion.easeOut)}
-      style={[styles.panel, { backgroundColor: colors.surface, borderColor: colors.line }]}
-    >
-      {children}
+    <Animated.View entering={FadeInDown.duration(motion.slow).delay(AFTER_WORDS_MS).easing(motion.easeOut)} style={styles.panel}>
+      <Day>{children}</Day>
     </Animated.View>
   )
 }
 
-/** Ce que le donneur a demandé : une bulle claire à droite. */
+/** Ce que le donneur a demandé : une bulle voilée, à droite. */
 function UserBubble({ id, asked, language }: { id: string; asked: Asked; language: Language }) {
-  const { colors, scheme } = useTheme()
-  const { ink } = editorial(scheme, colors)
   // Question parlée : ce qui a été entendu ; question touchée : dans la langue de l'échange.
   const tapped = !asked.voice && asked.caption !== TYPED_CAPTION && asked.caption !== SUGGESTED_CAPTION
   const text = asked.voice ? asked.question : tapped && language === 'wo' ? asked.caption : asked.text
   return (
-    <View style={[styles.userBubble, { backgroundColor: scheme === 'light' ? USER_LIGHT : colors.raised }]} accessibilityLiveRegion="polite">
+    <View style={styles.userBubble} accessibilityLiveRegion="polite">
       {text ? (
-        <Text variant="body" style={{ color: ink }}>
+        <Text variant="body" style={styles.userText}>
           {text}
         </Text>
       ) : asked.audio ? (
@@ -582,65 +638,6 @@ function UserBubble({ id, asked, language }: { id: string; asked: Asked; languag
   )
 }
 
-/**
- * Après une réponse, à toucher : les questions proposées par l'IA
- * (dans la langue de la conversation, traduction lue par le lecteur d'écran)
- * puis les autres questions de base.
- */
-function FollowUps({
-  suggestions,
-  questions,
-  language,
-  busy,
-  onSuggest,
-  onAsk,
-}: {
-  suggestions: readonly Suggestion[]
-  questions: readonly (typeof QUESTIONS)[number][]
-  language: Language
-  /** Une question part déjà : les suggestions (envoyées au serveur) attendent. */
-  busy: boolean
-  onSuggest: (text: string) => void
-  onAsk: (q: Question) => void
-}) {
-  const { colors, scheme } = useTheme()
-  const { ink } = editorial(scheme, colors)
-  if (suggestions.length === 0 && questions.length === 0) return null
-  const chip = ({ pressed }: { pressed: boolean }) => [styles.chip, { borderColor: colors.lineStrong }, pressed ? styles.pressed : null]
-  return (
-    <Animated.View entering={FadeIn.duration(motion.slow).delay(2 * AFTER_WORDS_MS)} style={styles.chips}>
-        {suggestions.map((suggestion) => {
-          const text = language === 'wo' ? suggestion.wo : suggestion.fr
-          const other = language === 'wo' ? suggestion.fr : suggestion.wo
-          return (
-            <Pressable
-              key={`${suggestion.fr}|${suggestion.wo}`}
-              onPress={() => onSuggest(text)}
-              disabled={busy}
-              accessibilityRole="button"
-              accessibilityLabel={text}
-              accessibilityHint={other}
-              accessibilityState={{ disabled: busy }}
-              style={(state) => [chip(state), busy ? styles.dimmed : null]}
-            >
-              <Text variant="label" style={[styles.shrink, { color: ink }]}>
-                {text}
-              </Text>
-            </Pressable>
-          )
-        })}
-        {questions.map((q) => (
-          <Pressable key={q.id} onPress={() => onAsk(q.id)} accessibilityRole="button" accessibilityLabel={q.label} style={chip}>
-            <Icon name={q.icon} size={16} color="brand" strokeWidth={2} />
-            <Text variant="label" style={[styles.shrink, { color: ink }]}>
-              {language === 'fr' ? q.label : q.wolof}
-            </Text>
-          </Pressable>
-        ))}
-    </Animated.View>
-  )
-}
-
 /** Préférence que l'assistant vient de retenir ; mène à l'écran où on l'efface. */
 function Remembered({ notes, onOpen }: { notes: readonly string[]; onOpen: () => void }) {
   return (
@@ -650,7 +647,7 @@ function Remembered({ notes, onOpen }: { notes: readonly string[]; onOpen: () =>
       accessibilityLabel={`Retenu : ${notes.join(' ')} Voir ce que l’assistant retient`}
       style={({ pressed }) => [styles.remembered, pressed ? styles.pressed : null]}
     >
-      <Icon name="sparkle" size={16} color="brand" />
+      <Icon name="sparkle" size={16} color="muted" />
       <Text variant="caption" tone="muted" style={styles.flex}>
         {`Retenu : ${notes.join(' ')}`}
       </Text>
@@ -659,36 +656,39 @@ function Remembered({ notes, onOpen }: { notes: readonly string[]; onOpen: () =>
   )
 }
 
+const INK = editorial('light', palettes.light).ink
+const VEIL = 'rgba(255, 255, 255, 0.12)'
+const EDGE = 'rgba(255, 255, 255, 0.10)'
+
 const styles = StyleSheet.create({
-  screen: { flex: 1 },
   flex: { flex: 1 },
-  shrink: { flexShrink: 1 },
   start: { alignSelf: 'flex-start' },
+  link: { textDecorationLine: 'underline' },
   pressed: { opacity: 0.6 },
-  dimmed: { opacity: 0.45 },
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: space.lg, paddingBottom: space.sm },
-  round: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
-  switch: { flexDirection: 'row', padding: 3, borderRadius: radius.pill },
-  switchItem: { minHeight: 32, paddingHorizontal: space.lg, alignItems: 'center', justifyContent: 'center', borderRadius: radius.pill },
-  content: { flexGrow: 1, paddingHorizontal: space.xl, paddingTop: space.xl, paddingBottom: space.xl, gap: space.xl },
-  thread: { gap: space.xl },
-  userBubble: { alignSelf: 'flex-end', maxWidth: '85%', paddingVertical: space.md, paddingHorizontal: space.lg, borderRadius: 22, borderBottomRightRadius: 6 },
-  userNote: { width: 230 },
-  answer: { gap: space.lg },
-  panel: { gap: space.lg, padding: space.lg, borderRadius: 22, borderWidth: StyleSheet.hairlineWidth },
-  retry: { height: 48, borderRadius: radius.pill },
-  remembered: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
-  chip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.sm,
-    maxWidth: '100%',
-    minHeight: 44,
-    paddingVertical: space.sm,
-    paddingHorizontal: space.lg,
+  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: SIDE, paddingBottom: space.md },
+  round: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: EDGE, backgroundColor: VEIL },
+  space: { width: 44 },
+  switch: { flexDirection: 'row', height: 46, padding: 4, borderRadius: 23, borderWidth: 1, borderColor: EDGE, backgroundColor: VEIL },
+  switchItem: { paddingHorizontal: 18, justifyContent: 'center', borderRadius: 18 },
+  switchOn: { backgroundColor: '#FFFFFF' },
+  switchText: { fontSize: 15, lineHeight: 20 },
+  title: { ...StyleSheet.absoluteFill, justifyContent: 'center', paddingHorizontal: space.xl, paddingBottom: space.xxl },
+  away: { opacity: 0, pointerEvents: 'none' },
+  thread: { justifyContent: 'center', gap: space.xl + 2, paddingHorizontal: space.xl, paddingVertical: space.lg },
+  userBubble: {
+    alignSelf: 'flex-end',
+    maxWidth: '88%',
+    paddingVertical: space.md,
+    paddingHorizontal: 18,
     borderRadius: 22,
-    borderWidth: 1,
+    borderBottomRightRadius: 6,
+    backgroundColor: 'rgba(255, 255, 255, 0.15)',
   },
-  dock: { paddingTop: space.sm, paddingHorizontal: space.lg },
+  userText: { fontSize: 17, lineHeight: 24 },
+  userNote: { width: 230 },
+  answer: { gap: space.xl },
+  panel: { gap: space.lg, paddingVertical: 14, paddingLeft: SIDE, paddingRight: 14, borderRadius: 26, backgroundColor: '#FFFFFF' },
+  retry: { height: 50, borderRadius: radius.pill },
+  remembered: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  dock: { paddingTop: space.md, paddingHorizontal: SIDE },
 })
