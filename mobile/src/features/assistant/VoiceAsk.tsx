@@ -426,11 +426,11 @@ function Consent({ onAccept, onDecline }: { onAccept: () => void; onDecline: () 
         <VoiceButton id={CONSENT_ID} sources={consentVoice()} />
       </View>
       <Text variant="caption" tone="muted">
-        Pour comprendre une question parlée, votre voix est envoyée à ElevenLabs, qui la transforme en texte. Pour y
-        répondre, votre question (dite ou écrite) part chez un service d’IA (Google Gemini, ou Grok en secours) avec
-        votre prénom, votre aptitude au don et les centres proches. Jappo Dundu ne garde pas votre enregistrement ; la
-        conversation reste sur votre téléphone. L’assistant peut retenir vos préférences (centre, jours libres), jamais
-        votre santé : vous les voyez et les effacez dans « Ce que l’assistant retient ».
+        Vous pouvez poser votre question à voix haute ou l’écrire. Votre voix est envoyée pour être transformée en texte.
+        Pour vous répondre, l’assistant tient compte de votre prénom, de votre aptitude au don et des centres proches.
+        Jappo Dundu ne garde pas votre enregistrement ; la conversation reste sur votre téléphone. L’assistant peut
+        retenir vos préférences (centre, jours libres), jamais votre santé : vous les voyez et les effacez dans « Ce que
+        l’assistant retient ».
       </Text>
       <Button label="J’accepte" style={styles.accept} onPress={onAccept} />
       <Button label="Non merci" variant="ghost" onPress={onDecline} />

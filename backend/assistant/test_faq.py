@@ -92,6 +92,21 @@ HEARD = {
     'Assalamu alaykum. Nanga def?': 'salut',
 }
 
+# Questions écrites (pas encore entendues par Scribe) : allaitement, jeûne, peur, âge, travail après le don.
+WRITTEN = {
+    'Damay nàmpal, ndax mën naa joxe ?': 'allaitement',
+    'Damay woor, ndax mën naa joxe deret ?': 'jeune',
+    'Ci weeru koor, ndax mën naa joxe ?': 'jeune',
+    'Dama ragal pikiir bi, lan laa wara def ?': 'peur_aiguille',
+    'Dama ragal puso bi': 'peur_aiguille',
+    'Fukk ak juróom ñaari at laa am, ndax mën naa joxe ?': 'conditions',
+    'Am naa 17 at, ndax mën naa joxe deret ?': 'conditions',
+    'Su ma joxee deret ba pare, ndax mën naa liggéey ?': 'apres_don',
+}
+
+# Réponses fréquentes dont le MP3 n'est pas encore enregistré : la voix générée les dit en attendant.
+A_ENREGISTRER = set()
+
 # Pas de réponse fréquente : les quatre questions de base, les questions sur
 # les données du donneur, le français, et les cas où le doute est permis.
 NOT_FREQUENT = (
@@ -112,6 +127,10 @@ NOT_FREQUENT = (
     # Salut ou merci suivi d'une vraie question : c'est la question qui compte.
     'Salaam aleekum, fan laa mën a joxe deret ci Pikine ?',
     'Jërëjëf, kañ laa mën a joxaat ?',
+    # Dépend de son groupe : l'IA répond avec « son_sang_peut_aller_a ».
+    'Ñan lañu mën a jox sama deret ?',
+    # « Benn at » est une durée, pas un âge.
+    'Am naa benn at ginnaaw sama maye bu jëkk, ndax mën naa joxaat ?',
 )
 
 
@@ -120,6 +139,12 @@ class FrequentMatchTests(SimpleTestCase):
         for heard, expected in HEARD.items():
             with self.subTest(heard=heard):
                 found = match_frequent(heard)
+                self.assertEqual(found.id if found else None, expected)
+
+    def test_questions_ecrites(self):
+        for written, expected in WRITTEN.items():
+            with self.subTest(written=written):
+                found = match_frequent(written)
                 self.assertEqual(found.id if found else None, expected)
 
     def test_questions_qui_partent_vers_l_ia(self):
@@ -146,7 +171,12 @@ class FrequentMatchTests(SimpleTestCase):
             self.skipTest("Application mobile absente (backend seul).")
         for entry in (*FREQUENT, OFF_TOPIC):
             with self.subTest(clip=entry.clip):
-                self.assertTrue((folder / f'{entry.clip}.mp3').is_file())
+                recorded = (folder / f'{entry.clip}.mp3').is_file()
+                if entry.id in A_ENREGISTRER:
+                    # Enregistré : le retirer de A_ENREGISTRER, pour que ce test le surveille.
+                    self.assertFalse(recorded, f"{entry.clip}.mp3 existe : retirer '{entry.id}' de A_ENREGISTRER.")
+                else:
+                    self.assertTrue(recorded)
 
     def test_hors_sujet_jamais_par_mots_cles(self):
         self.assertEqual(OFF_TOPIC.cues, ())
