@@ -36,4 +36,6 @@ export const QK = {
   facilitiesMap: ['facilities-map'],
   facilitiesHospitals: ['facilities-hospitals'],
   facilitiesBloodSites: ['facilities-blood-sites'],
+  // Équipe
+  teamDashboard: ['team-dashboard'],
 } as const satisfies Record<string, readonly [string]>

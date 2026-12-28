@@ -56,12 +56,14 @@ export const Login: React.FC = () => {
     setErrorMsg(null)
     setShowForgot(false)
     try {
-      await login(username, password, needOtp ? otp : undefined)
+      const account = await login(username, password, needOtp ? otp : undefined)
       // Session ouverte : le bordeaux recouvre l'écran pendant que le tableau de
       // bord se charge ; AppLayout dissipe le voile une fois les données prêtes.
       setLeaving(true)
-      await Promise.all([import('@/pages/Dashboard').catch(() => undefined), coverScreen()])
-      navigate('/', { replace: true })
+      // L'équipe arrive sur son propre tableau de bord.
+      const page = account?.is_team ? import('@/pages/Team') : import('@/pages/Dashboard')
+      await Promise.all([page.catch(() => undefined), coverScreen()])
+      navigate(account?.is_team ? '/equipe' : '/', { replace: true })
     } catch (err: unknown) {
       const code = (err as { data?: { code?: string } })?.data?.code
       if (code === 'otp_required') {

@@ -99,6 +99,8 @@ export interface Account {
   region_display: string | null
   role: Role | null
   roles: Role[]
+  /** Équipe Jappo Dundu (super administrateur) : tableau de bord /equipe. */
+  is_team?: boolean
   facility: FacilitySummary | null
   date_joined: string
   last_login: string | null
@@ -478,4 +480,38 @@ export interface SupplyOrder {
   dispatched_at: string | null
   delivered_at: string | null
   closed_at: string | null
+}
+
+// ---------------------------------------------------------------- Équipe
+
+export type TeamPeriod = '7' | '30' | 'all'
+
+export interface TeamSeries {
+  unit: 'day' | 'month'
+  /** `date` et une valeur par groupe : donors / staff, ou blood / beds. */
+  points: ({ date: string } & Record<string, string | number>)[]
+}
+
+/** GET /api/team/dashboard/ : totaux d'utilisation, sans donnée personnelle. */
+export interface TeamDashboard {
+  period: TeamPeriod
+  generated_at: string
+  measured_since: string
+  online: number
+  hours: { hour: number; donors: number; staff: number }[]
+  users: { total: number; new: number | null; series: TeamSeries }
+  active: { total: number; series: TeamSeries }
+  sessions: { total: number; series: TeamSeries }
+  actions: { total: number; series: TeamSeries }
+  activity: Record<'responses' | 'requests' | 'orders' | 'donations' | 'reservations' | 'signups', number>
+  requests: { fulfilled: number; open: number; cancelled: number }
+  facilities: {
+    id: number
+    name: string
+    latitude: number
+    longitude: number
+    sessions: number
+    last_seen: string | null
+  }[]
+  accounts: { role: Role | 'other'; total: number; active: number }[]
 }

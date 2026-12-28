@@ -212,6 +212,8 @@ class AccountSerializer(serializers.ModelSerializer):
     region_display = serializers.CharField(source='profile.get_region_display', read_only=True)
     role = RoleField(read_only=True)
     roles = serializers.SerializerMethodField()
+    # Équipe Jappo Dundu (super administrateur) : ouvre le tableau de bord de l'équipe sur le web.
+    is_team = serializers.BooleanField(source='is_superuser', read_only=True)
     facility = HealthFacilitySummarySerializer(source='profile.facility', read_only=True)
     # Exigé pour remplacer un téléphone ou un e-mail déjà renseigné : ce sont
     # l'identifiant de connexion et les canaux de réinitialisation du mot de
@@ -237,6 +239,7 @@ class AccountSerializer(serializers.ModelSerializer):
             'region_display',
             'role',
             'roles',
+            'is_team',
             'facility',
             'date_joined',
             'last_login',

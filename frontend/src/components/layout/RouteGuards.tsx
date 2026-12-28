@@ -30,6 +30,12 @@ export const SuspenseWrapper: React.FC<{ children: React.ReactNode; bare?: boole
   <Suspense fallback={bare ? <div className="h-full bg-canvas" /> : <PageLoader />}>{children}</Suspense>
 )
 
+/** Équipe Jappo Dundu (super administrateur) ; le serveur refuse de toute façon les autres comptes. */
+export const RequireTeam: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { user } = useAuth()
+  return user?.is_team ? children : <Navigate to="/" replace />
+}
+
 export const RequireAuth: React.FC = () => {
   const { isAuthenticated, isLoading } = useAuth()
 

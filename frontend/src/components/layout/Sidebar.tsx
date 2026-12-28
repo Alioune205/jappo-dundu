@@ -1,6 +1,6 @@
 import React from 'react'
 import { NavLink } from 'react-router'
-import { LayoutDashboard, Droplets, BedDouble, BrainCircuit, Building2, LogOut } from 'lucide-react'
+import { LayoutDashboard, Droplets, BedDouble, BrainCircuit, Building2, ChartSpline, LogOut } from 'lucide-react'
 import { useAuth } from '@/context/AuthContext'
 import { useRealtime } from '@/context/RealtimeContext'
 import { BrandMark, BrandName } from './BrandMark'
@@ -27,7 +27,7 @@ interface NavGroup {
  * Jappo IA s'ouvre par la pastille flottante (AssistantLauncher).
  */
 export const Sidebar: React.FC = () => {
-  const { isAdmin, roles, logout } = useAuth()
+  const { user, isAdmin, roles, logout } = useAuth()
   const { unreadCount } = useRealtime()
 
   const groups: NavGroup[] = [
@@ -42,7 +42,11 @@ export const Sidebar: React.FC = () => {
     },
     {
       title: 'Général',
-      items: [{ to: '/facilities', label: 'Structures', icon: Building2 }],
+      items: [
+        { to: '/facilities', label: 'Structures', icon: Building2 },
+        // Équipe Jappo Dundu seulement (super administrateur).
+        ...(user?.is_team ? [{ to: '/equipe', label: "Tableau de l'équipe", icon: ChartSpline }] : []),
+      ],
     },
   ]
 

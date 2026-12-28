@@ -11,7 +11,8 @@ interface AuthContextType {
   isAuthenticated: boolean
   isLoading: boolean
   error: string | null
-  login: (username: string, password: string, otp?: string) => Promise<void>
+  /** Renvoie le compte connecté (null si son profil n'a pas pu être lu). */
+  login: (username: string, password: string, otp?: string) => Promise<Account | null>
   logout: () => Promise<void>
   refreshProfile: () => Promise<unknown>
   hasRole: (...roles: Role[]) => boolean
@@ -65,7 +66,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         }
         setUser(account)
         setError(null)
-        return true
+        return account
       } catch (err) {
         if (session.getGeneration() !== generation) return false
         const status = err instanceof ApiError ? err.status : 0
@@ -118,7 +119,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         endSession()
         throw new Error(MOBILE_ONLY_MESSAGE)
       }
-      await fetchProfile()
+      return (await fetchProfile()) || null
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : 'Identifiants invalides'
       setError(message)

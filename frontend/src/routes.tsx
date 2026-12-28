@@ -1,5 +1,5 @@
 import { AppLayout } from '@/components/layout/AppLayout'
-import { RequireAuth, SuspenseWrapper } from '@/components/layout/RouteGuards'
+import { RequireAuth, RequireTeam, SuspenseWrapper } from '@/components/layout/RouteGuards'
 import { RouteError } from '@/components/ErrorBoundary'
 import {
   Dashboard,
@@ -13,6 +13,7 @@ import {
   Landing,
   WeeklyReport,
   JoinNetwork,
+  Team,
 } from '@/pages/lazy'
 
 export const routes = [
@@ -50,6 +51,17 @@ export const routes = [
     element: <RequireAuth />,
     errorElement: <RouteError />,
     children: [
+      {
+        // Tableau de bord de l'équipe : plein écran, hors de la mise en page du site.
+        path: 'equipe',
+        element: (
+          <RequireTeam>
+            <SuspenseWrapper bare>
+              <Team />
+            </SuspenseWrapper>
+          </RequireTeam>
+        ),
+      },
       {
         element: <AppLayout />,
         children: [

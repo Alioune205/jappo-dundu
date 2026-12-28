@@ -70,6 +70,12 @@ La sécurité de Jappo Dundu repose sur un modèle hybride rigoureux :
 * `GET/POST/PATCH /api/users/` (pas de suppression : `PATCH {"is_active": false}` désactive le compte et ferme ses sessions)
 * `GET /api/ml/predictions/outlook/` (prévisions des 7 prochains jours)
 
+#### Équipe Jappo Dundu (super administrateur)
+* **Qui** : l'équipe qui a construit la plateforme, au-dessus du ministère. Compte Django avec `is_superuser=True`, créé uniquement sur le serveur : `docker exec -it jappo_web python manage.py createsuperuser`.
+* **Interface** : `/equipe`, ouverte directement après la connexion. Un autre compte est renvoyé à l'accueil, et l'API répond 403.
+* **Contenu** : heure de pointe, utilisateurs, actifs, sessions, actions, établissements connectés, demandes de sang. Uniquement des totaux, aucun nom ; les comptes de l'équipe ne sont pas comptés.
+* **Endpoint** : `GET /api/team/dashboard/?period=7|30|all`
+
 ---
 
 ### 2. Gestionnaire des Lits (`bed_manager`)

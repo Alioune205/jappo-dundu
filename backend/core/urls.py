@@ -50,4 +50,7 @@ urlpatterns = [
 
     # === Assistant IA de supervision ===
     path('api/assistant/', include('assistant.urls')),
+
+    # === Tableau de bord de l'équipe (super administrateur) ===
+    path('api/team/', include('team.urls')),
 ]

@@ -81,6 +81,9 @@ INSTALLED_APPS = [
 
     # Assistant IA de supervision (Gemini, Grok en secours)
     'assistant',
+
+    # Tableau de bord de l'équipe : utilisation de la plateforme
+    'team',
 ]
 
 MIDDLEWARE = [
@@ -97,6 +100,8 @@ MIDDLEWARE = [
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
+    # Comptes en ligne (tableau de bord de l'équipe)
+    'team.middleware.PresenceMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
 ]
@@ -387,6 +392,7 @@ SPECTACULAR_SETTINGS = {
         {'name': 'sih', 'description': "Interopérabilité avec les logiciels hospitaliers (clé API)."},
         {'name': 'supervision', 'description': "Indicateurs de pilotage du réseau et leurs objectifs."},
         {'name': 'security', 'description': "Journal d'audit et accès d'urgence (« bris de glace »)."},
+        {'name': 'team', 'description': "Tableau de bord de l'équipe : utilisation de la plateforme."},
         {'name': 'status', 'description': "État des dépendances du service (administrateurs)."},
     ],
 }
