@@ -378,6 +378,8 @@ class ListingTests(MLAPITestCase):
         )
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.data['record']['units_available'], 20)
+        # L'historique simulé contient déjà, certains jours, des mouvements à la date du jour.
+        before = response.data['record']
 
         # 2. Utilisation pour transfusion (use)
         response_use = self.client.post(
@@ -392,7 +394,7 @@ class ListingTests(MLAPITestCase):
         )
         self.assertEqual(response_use.status_code, 200)
         self.assertEqual(response_use.data['record']['units_available'], 15)
-        self.assertEqual(response_use.data['record']['units_used'], 5)
+        self.assertEqual(response_use.data['record']['units_used'], before['units_used'] + 5)
 
         # 3. Réception de don (add_donated)
         response_add = self.client.post(

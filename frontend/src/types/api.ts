@@ -486,25 +486,47 @@ export interface SupplyOrder {
 
 export type TeamPeriod = '7' | '30' | 'all'
 
-export interface TeamSeries {
+/** Une mesure, sa courbe et la période d'avant. */
+export interface TeamMetric {
+  total: number
+  /** Écart avec la période d'avant ; null si elle n'a pas été mesurée en entier. */
+  change: number | null
   unit: 'day' | 'month'
-  /** `date` et une valeur par groupe : donors / staff, ou blood / beds. */
-  points: ({ date: string } & Record<string, string | number>)[]
+  /** `parts` : donneurs et personnel, ou sang et lits. */
+  points: { date: string; value: number; parts?: [number, number] }[]
+  /** Valeurs de la période d'avant, point par point. */
+  previous: number[] | null
+}
+
+export type TeamActivityKey = 'responses' | 'requests' | 'orders' | 'donations' | 'reservations' | 'signups'
+
+export interface TeamOpenRequest {
+  id: number
+  facility: number
+  facility_name: string
+  blood_group: string
+  urgency: 'critical' | 'urgent' | 'normal'
+  since: string
+  needed: number
+  collected: number
 }
 
 /** GET /api/team/dashboard/ : totaux d'utilisation, sans donnée personnelle. */
 export interface TeamDashboard {
   period: TeamPeriod
-  generated_at: string
-  measured_since: string
+  /** Établissement affiché ; null pour tout le réseau. */
+  facility: number | null
+  today: string
   online: number
-  hours: { hour: number; donors: number; staff: number }[]
-  users: { total: number; new: number | null; series: TeamSeries }
-  active: { total: number; series: TeamSeries }
-  sessions: { total: number; series: TeamSeries }
-  actions: { total: number; series: TeamSeries }
-  activity: Record<'responses' | 'requests' | 'orders' | 'donations' | 'reservations' | 'signups', number>
+  hours: { hour: number; value: number; parts: [number, number] }[]
+  users: TeamMetric
+  active: TeamMetric
+  sessions: TeamMetric
+  actions: TeamMetric
+  activity: Record<TeamActivityKey, TeamMetric>
   requests: { fulfilled: number; open: number; cancelled: number }
+  /** Toutes les demandes encore ouvertes, quelle que soit la période. */
+  open_requests: TeamOpenRequest[]
   facilities: {
     id: number
     name: string
@@ -512,6 +534,7 @@ export interface TeamDashboard {
     longitude: number
     sessions: number
     last_seen: string | null
+    accounts: number
   }[]
   accounts: { role: Role | 'other'; total: number; active: number }[]
 }

@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useSta
 import { useReducedMotion } from '@/components/dash/useReducedMotion'
 import { formatNumber } from '@/lib/format'
 import { axisStep, placeBubble, sample, smoothPath, type Point } from './curve'
-import { highlight, plural, type Curve } from './figures'
+import { capital, highlight, plural, type Curve } from './figures'
 
 const MORPH_MS = 750
 const easeOut = (t: number) => 1 - (1 - t) ** 4
@@ -12,8 +12,6 @@ interface Size {
   height: number
   /** Unité de la page (`--r`), en pixels. */
   unit: number
-  /** Abscisse du dernier point : juste avant la main de la donneuse. */
-  end: number
 }
 
 interface UsageChartProps {
@@ -21,15 +19,17 @@ interface UsageChartProps {
   id: string
   curve: Curve
   name: string
-  /** Portrait posé sur la courbe : aucun point ne doit passer dessous. */
-  portrait: React.RefObject<HTMLElement | null>
+  /** Nom de la période d'avant : « 30 jours d'avant ». */
+  before: string
+  /** Détaille chaque point par groupe (donneurs, personnel). */
+  split: boolean
 }
 
 /**
  * Grande courbe d'utilisation. React pose les axes et la bulle ; le tracé est
  * animé image par image, directement dans le SVG, pour rester fluide.
  */
-export const UsageChart: React.FC<UsageChartProps> = ({ id, curve, name, portrait }) => {
+export const UsageChart: React.FC<UsageChartProps> = ({ id, curve, name, before, split }) => {
   const reduced = useReducedMotion()
   const zone = useRef<HTMLDivElement>(null)
   const line = useRef<SVGPathElement>(null)
@@ -49,28 +49,22 @@ export const UsageChart: React.FC<UsageChartProps> = ({ id, curve, name, portrai
       const box = element.getBoundingClientRect()
       const page = element.closest('.tm')
       const unit = parseFloat(page ? getComputedStyle(page).fontSize : '') / 0.84 || 16
-      const person = portrait.current?.getBoundingClientRect()
-      const beside = person && person.top < box.bottom - 2 * unit && person.left > box.left + 12 * unit
-      setSize({
-        width: box.width,
-        height: box.height,
-        unit,
-        end: beside ? person.left - box.left - 0.25 * unit : box.width - 1.6 * unit,
-      })
+      setSize({ width: box.width, height: box.height, unit })
     }
     measure()
     const observer = new ResizeObserver(measure)
     observer.observe(element)
     return () => observer.disconnect()
-  }, [portrait])
+  }, [])
 
   const plot = useMemo(() => {
     if (!size || !size.width || !size.height) return null
-    const { unit, end, width, height } = size
+    const { unit, width, height } = size
+    const end = width - 0.9 * unit
     const start = 4.2 * unit
     const base = height - 2.2 * unit
     const top = 1.1 * unit
-    const step = axisStep(Math.max(...curve.points.map((p) => p.total)))
+    const step = axisStep(Math.max(...curve.points.map((p) => p.total), ...(curve.previous ?? [])))
     const y = (value: number) => base - ((base - top) * value) / (2 * step)
     const last = curve.points.length - 1
     const x = (i: number) => start + ((end - start) * i) / Math.max(1, last)
@@ -84,6 +78,7 @@ export const UsageChart: React.FC<UsageChartProps> = ({ id, curve, name, portrai
       width,
       x,
       ys: curve.points.map((p) => y(p.total)),
+      before: curve.previous && smoothPath(curve.previous.map((value, i) => ({ x: x(i), y: y(value) }))),
       grid: [0, 1, 2].map((k) => ({ value: k * step, y: y(k * step) })),
       ticks: curve.points.flatMap((p, i) => ((last - i) % every === 0 ? [{ text: p.tick, x: x(i), edge: i === last ? 'end' : i ? 'middle' : 'start' }] : [])),
     }
@@ -189,8 +184,8 @@ export const UsageChart: React.FC<UsageChartProps> = ({ id, curve, name, portrai
       <svg aria-hidden="true">
         <defs>
           <linearGradient id="tm-fill" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0" stopColor="#fbeedd" stopOpacity=".42" />
-            <stop offset="1" stopColor="#fbeedd" stopOpacity="0" />
+            <stop offset="0" stopColor="var(--tm-curve)" stopOpacity=".3" />
+            <stop offset="1" stopColor="var(--tm-curve)" stopOpacity="0" />
           </linearGradient>
         </defs>
         {plot && (
@@ -211,19 +206,25 @@ export const UsageChart: React.FC<UsageChartProps> = ({ id, curve, name, portrai
           </g>
         )}
         <path ref={area} fill="url(#tm-fill)" />
+        {plot?.before && <path key={id} className="tm-before" d={plot.before} />}
         <path ref={line} className="tm-curve" />
         <line ref={drop} className="tm-drop" />
-        <circle ref={dot} fill="#fff" />
+        <circle ref={dot} className="tm-dot" />
       </svg>
       {point && (
         <div ref={bubble} className="tm-bubble" aria-hidden="true">
           <strong>{plural(point.total, curve.unit)}</strong>
           <span>{point.label}</span>
-          {point.total > 0 && (
+          {curve.previous ? (
             <span>
-              {curve.groups[0].charAt(0).toUpperCase() + curve.groups[0].slice(1)} {formatNumber(point.parts[0])}, {curve.groups[1]}{' '}
-              {formatNumber(point.parts[1])}
+              {before.replace('d’avant', 'avant')} : {formatNumber(curve.previous[index])}
             </span>
+          ) : (
+            split && point.parts && point.total > 0 && (
+              <span>
+                {capital(curve.groups[0])} {formatNumber(point.parts[0])}, {curve.groups[1]} {formatNumber(point.parts[1])}
+              </span>
+            )
           )}
         </div>
       )}

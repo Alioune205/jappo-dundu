@@ -73,8 +73,10 @@ La sécurité de Jappo Dundu repose sur un modèle hybride rigoureux :
 #### Équipe Jappo Dundu (super administrateur)
 * **Qui** : l'équipe qui a construit la plateforme, au-dessus du ministère. Compte Django avec `is_superuser=True`, créé uniquement sur le serveur : `docker exec -it jappo_web python manage.py createsuperuser`.
 * **Interface** : `/equipe`, ouverte directement après la connexion. Un autre compte est renvoyé à l'accueil, et l'API répond 403.
-* **Contenu** : heure de pointe, utilisateurs, actifs, sessions, actions, établissements connectés, demandes de sang. Uniquement des totaux, aucun nom ; les comptes de l'équipe ne sont pas comptés.
-* **Endpoint** : `GET /api/team/dashboard/?period=7|30|all`
+* **Contenu** : heure de pointe, utilisateurs, actifs, sessions, actions, comptes, et ce qui reste à traiter (demandes de sang ouvertes, établissements jamais connectés). Uniquement des totaux, aucun nom ; les comptes de l'équipe ne sont pas comptés.
+* **Comparaison** : chaque chiffre est comparé à la période d'avant, sauf si elle n'a pas été mesurée en entier.
+* **Détail** : toucher un établissement ouvre ses propres chiffres ; toucher une activité montre sa courbe.
+* **Endpoint** : `GET /api/team/dashboard/?period=7|30|all&facility=<id>` (`facility` facultatif)
 
 ---
 

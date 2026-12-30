@@ -3,12 +3,13 @@
  *
  * Réservé aux super administrateurs : l'administrateur général (ministère)
  * supervise le réseau, cette page montre l'usage de la plateforme elle-même.
- * Uniquement des totaux, aucun nom. Données relues chaque minute.
+ * Uniquement des totaux, aucun nom. Données relues chaque minute. Toucher un
+ * établissement ouvre ses propres chiffres ; toucher une activité, sa courbe.
  */
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { Contrast, LogOut } from 'lucide-react'
+import { Contrast, LogOut, X } from 'lucide-react'
 import { CountUp } from '@/components/dash/CountUp'
 import { useAuth } from '@/context/AuthContext'
 import { api } from '@/lib/api'
@@ -16,10 +17,11 @@ import { HOLD_MAX_MS, liftVeil } from '@/lib/entrance'
 import { formatNumber } from '@/lib/format'
 import { QK } from '@/lib/queryKeys'
 import { useIdleLogout } from '@/lib/useIdleLogout'
-import type { TeamDashboard, TeamPeriod } from '@/types/api'
+import type { TeamActivityKey, TeamDashboard, TeamPeriod } from '@/types/api'
 import { FacilitiesCard } from './team/FacilitiesCard'
+import { TodoCard } from './team/TodoCard'
 import { UsageChart } from './team/UsageChart'
-import { ACCOUNT_LABELS, PERIODS, activityRows, plural, toFigures } from './team/figures'
+import { ACCOUNT_LABELS, BEFORE, PERIODS, activityRows, plural, shortDate, shortFacilityName, signed, toFigures, type Figure } from './team/figures'
 import './team/team.css'
 
 const REFRESH_MS = 60_000
@@ -77,12 +79,15 @@ export const Team: React.FC = () => {
   const idleWarning = useIdleLogout(logout)
   const [theme, toggleTheme] = useTeamTheme()
   const [period, setPeriod] = useState<TeamPeriod>('30')
-  const [figureId, setFigureId] = useState('peak')
-  const portrait = useRef<HTMLDivElement>(null)
+  const [facility, setFacility] = useState<number | null>(null)
+  const [activity, setActivity] = useState<TeamActivityKey | null>(null)
+  const [figureId, setFigureId] = useState<Figure['id']>('peak')
+  /** Survol de « jamais connectés » : leurs points ressortent sur le plan. */
+  const [silent, setSilent] = useState(false)
 
   const { data, isError, error, refetch } = useQuery({
-    queryKey: [...QK.teamDashboard, period],
-    queryFn: () => api.get<TeamDashboard>('/api/team/dashboard/', { period }),
+    queryKey: [...QK.teamDashboard, period, facility],
+    queryFn: () => api.get<TeamDashboard>('/api/team/dashboard/', { period, facility }),
     placeholderData: keepPreviousData,
     refetchInterval: REFRESH_MS,
   })
@@ -95,15 +100,20 @@ export const Team: React.FC = () => {
     return () => window.clearTimeout(timer)
   }, [ready])
 
-  const figures = useMemo(() => (data ? toFigures(data) : []), [data])
+  const figures = useMemo(() => (data ? toFigures(data, activity) : []), [data, activity])
   const figure = figures.find(({ id }) => id === figureId) ?? figures[0]
   const [periodsRef, periodMarkerRef] = useMarker<HTMLDivElement>(period, true)
   const [figuresRef, figureMarkerRef] = useMarker<HTMLDivElement>(figureId, !!data)
 
-  const online = data?.online ?? 0
-  const requests = data ? [data.requests.fulfilled, data.requests.open, data.requests.cancelled] : [0, 0, 0]
-  const allRequests = requests.reduce((sum, value) => sum + value, 0)
-  const periodLabel = data?.period === 'all' ? 'depuis le début' : `${data?.period} jours`
+  const place = data?.facilities.find(({ id }) => id === facility)
+  const choose = (id: Figure['id']) => {
+    setFigureId(id)
+    if (id !== 'actions' || figureId === 'actions') setActivity(null)
+  }
+  const follow = (key: TeamActivityKey) => {
+    setActivity(activity === key ? null : key)
+    setFigureId('actions')
+  }
 
   return (
     <div className="tm" data-theme={theme}>
@@ -113,21 +123,27 @@ export const Team: React.FC = () => {
         </p>
       )}
       <main className="tm-page">
+        <img key={theme} className="tm-duo" src={`/images/team/doctors-${theme}.webp`} alt="" />
         <header className="tm-head">
           <Link to="/" title="Ouvrir le site">
             <img src={theme === 'dark' ? '/logo-mark-dark.png' : '/logo-mark.png'} alt="Ouvrir le site Jappo Dundu" />
           </Link>
-          <h1>Tableau de bord</h1>
-          <p className="tm-state" role="status" data-down={isError || undefined}>
-            {ready && (
-              <>
-                <i aria-hidden="true" />
-                {isError
-                  ? 'Serveur injoignable'
-                  : `Serveur en marche, ${online ? `${formatNumber(online)} en ligne` : 'personne en ligne'}`}
-              </>
-            )}
-          </p>
+          <h1 key={facility}>{place ? shortFacilityName(place.name) : 'Tableau de bord'}</h1>
+          {facility !== null && (
+            <button type="button" className="tm-all" onClick={() => setFacility(null)}>
+              <X aria-hidden="true" /> Tout voir
+            </button>
+          )}
+          {(facility === null || isError) && (
+            <p className="tm-state" role="status" data-down={isError || undefined}>
+              {ready && (
+                <>
+                  <i aria-hidden="true" />
+                  {isError ? 'Serveur injoignable' : data?.online ? `${formatNumber(data.online)} en ligne` : 'personne en ligne'}
+                </>
+              )}
+            </p>
+          )}
           <div className="tm-choice" role="group" aria-label="Période" ref={periodsRef}>
             <i ref={periodMarkerRef} aria-hidden="true" />
             {PERIODS.map(({ value, label }) => (
@@ -136,12 +152,14 @@ export const Team: React.FC = () => {
               </button>
             ))}
           </div>
-          <button type="button" className="tm-round" onClick={toggleTheme} title="Clair ou sombre" aria-label="Changer entre clair et sombre">
-            <Contrast aria-hidden="true" />
-          </button>
-          <button type="button" className="tm-round" onClick={logout} title="Se déconnecter" aria-label="Se déconnecter">
-            <LogOut aria-hidden="true" />
-          </button>
+          <div className="tm-tools">
+            <button type="button" className="tm-round" onClick={toggleTheme} aria-label="Changer entre clair et sombre" title="Clair ou sombre">
+              <Contrast aria-hidden="true" />
+            </button>
+            <button type="button" className="tm-round" onClick={logout} aria-label="Se déconnecter" title="Se déconnecter">
+              <LogOut aria-hidden="true" />
+            </button>
+          </div>
         </header>
 
         {!data && isError && (
@@ -157,79 +175,59 @@ export const Team: React.FC = () => {
           <>
             <section className="tm-hero" aria-label="Utilisation">
               <div className="tm-figures" role="group" aria-label="Chiffre affiché" ref={figuresRef}>
-                {figures.map(({ id, name, value, suffix, extra }) => (
-                  <button key={id} type="button" aria-pressed={id === figure.id} onClick={() => setFigureId(id)}>
+                {figures.map(({ id, name, value, suffix, change }) => (
+                  <button key={id} type="button" aria-pressed={id === figure.id} onClick={() => choose(id)}>
                     <span className="tm-n">{value === null ? '—' : <CountUp value={value} format={withSuffix(suffix)} />}</span>
-                    {name} {extra && <em>{extra}</em>}
+                    <span>
+                      {name} {!!change && <em title={`${signed(change)} par rapport aux ${BEFORE[data.period]}`}>{signed(change)}</em>}
+                    </span>
                   </button>
                 ))}
                 <i ref={figureMarkerRef} aria-hidden="true" />
               </div>
-              <UsageChart id={`${figure.id}-${data.period}`} curve={figure.curve} name={figure.name} portrait={portrait} />
-              <div className="tm-frame">
-                <div className="tm-donor" ref={portrait}>
-                  <img src="/images/team/donor-phone.webp" alt="" />
-                  <div className="tm-phone" aria-hidden="true">
-                    <svg viewBox="0 0 24 24">
-                      <path d="M12 2.2c3.6 4.3 6.6 8 6.6 12a6.6 6.6 0 0 1-13.2 0c0-4 3-7.7 6.6-12z" />
-                    </svg>
-                    <span className="tm-n">
-                      {figure.value === null ? '—' : <CountUp value={figure.value} format={withSuffix(figure.suffix)} />}
-                    </span>
-                    <span>{figure.caption}</span>
-                  </div>
-                </div>
-              </div>
+              <UsageChart id={`${figure.id}-${activity}-${data.period}-${data.facility}`} curve={figure.curve} name={figure.name} before={BEFORE[data.period]} split={data.facility === null} />
+              {figure.curve.previous && (
+                <p className="tm-legend" key={figure.name}>
+                  <i aria-hidden="true" /> {BEFORE[data.period]}
+                </p>
+              )}
             </section>
 
             <div className="tm-row">
-              <FacilitiesCard facilities={data.facilities} />
-
-              <section className="tm-card tm-blood" aria-labelledby="tm-blood">
-                <h2 id="tm-blood">Demandes de sang</h2>
-                <img src="/images/team/blood-bag.webp" alt="" />
-                <span className="tm-n">
-                  {allRequests ? <CountUp value={Math.round((requests[0] / allRequests) * 100)} format={withSuffix('\u00a0%')} /> : '—'}
-                </span>
-                <div className="tm-parts" aria-hidden="true">
-                  {requests.map((value, i) => value > 0 && <i key={i} style={{ flexGrow: value, background: `var(--tm-${i + 1})` }} />)}
-                </div>
-                <ul>
-                  {['Satisfaites', 'Ouvertes', 'Annulées'].map((label, i) => (
-                    <li key={label}>
-                      <i aria-hidden="true" style={{ background: `var(--tm-${i + 1})` }} />
-                      {label}
-                      <b>{formatNumber(requests[i])}</b>
-                    </li>
-                  ))}
-                </ul>
-              </section>
-
+              <TodoCard key={facility} data={data} onSilent={setSilent} />
+              <FacilitiesCard data={data} silent={silent} onSelect={setFacility} />
               <section className="tm-card tm-activity" aria-labelledby="tm-activity">
-                <h2 id="tm-activity">
-                  Activité <small>{periodLabel}</small>
-                </h2>
+                <h2 id="tm-activity">Activité</h2>
                 <ul>
                   {activityRows(data.activity).map(({ key, label, value, share }) => (
-                    <li key={key}>
-                      {label}
-                      <i aria-hidden="true" style={{ width: `${share * 100}%`, opacity: value ? 1 : 0.25 }} />
-                      <b>{formatNumber(value)}</b>
+                    <li key={key} data-on={key === activity || undefined}>
+                      <button type="button" aria-pressed={key === activity} onClick={() => follow(key)}>
+                        <span>{label}</span>
+                        <b>{formatNumber(value)}</b>
+                        <i aria-hidden="true" style={{ width: `${share * 100}%` }} />
+                      </button>
                     </li>
                   ))}
                 </ul>
               </section>
-
               <section className="tm-card tm-roles" aria-labelledby="tm-roles">
                 <h2 id="tm-roles">Comptes</h2>
                 <ul>
                   {data.accounts.map(({ role, total, active }) => (
                     <li key={role}>
                       <span className="tm-n">{formatNumber(total)}</span>
-                      {ACCOUNT_LABELS[role]}
-                      <small>{plural(active, 'actif')}</small>
+                      <span>
+                        {data.facility === null ? ACCOUNT_LABELS[role] : ACCOUNT_LABELS[role].replace('Équipes', 'Équipe')}
+                        <small>{active ? plural(active, 'actif') : 'aucun actif'}</small>
+                      </span>
                     </li>
                   ))}
+                  {place && (
+                    <li className="tm-seen">
+                      <span className="tm-n">{place.last_seen ? shortDate(place.last_seen) : 'Jamais'}</span>
+                      <small>{place.last_seen ? 'dernière connexion' : 'connecté à ce jour'}</small>
+                    </li>
+                  )}
                 </ul>
               </section>
             </div>

@@ -1,37 +1,37 @@
 import React, { useState } from 'react'
-import type { TeamDashboard } from '@/types/api'
 import { AVENUES, COAST, HIGHWAYS, project } from './dakarOutline'
+import type { TeamDashboard } from '@/types/api'
 import { plural, shortDate, shortFacilityName } from './figures'
 
-/** Établissements : la liste et le plan de Dakar se répondent au survol. */
-export const FacilitiesCard: React.FC<{ facilities: TeamDashboard['facilities'] }> = ({ facilities }) => {
-  const [active, setActive] = useState<number | null>(null)
-  const rows = facilities
+interface Props {
+  data: TeamDashboard
+  /** Met en avant ceux qui ne se sont jamais connectés. */
+  silent: boolean
+  onSelect: (id: number | null) => void
+}
+
+/** Établissements : toucher un nom ou un point ouvre ses propres chiffres. */
+export const FacilitiesCard: React.FC<Props> = ({ data, silent, onSelect }) => {
+  const [hover, setHover] = useState<number | null>(null)
+  const rows = data.facilities
     .map((facility) => ({ ...facility, short: shortFacilityName(facility.name) }))
     .sort((a, b) => b.sessions - a.sessions || (b.last_seen ?? '').localeCompare(a.last_seen ?? '') || a.short.localeCompare(b.short))
-  // Points dessinés du moins au plus important : un établissement connecté n'est jamais caché par un voisin.
-  const dots = [...rows].sort((a, b) => Number(a.id === active) - Number(b.id === active) || Number(!!a.last_seen) - Number(!!b.last_seen))
+  const active = hover ?? data.facility
+  const marked = (row: (typeof rows)[number]) => row.id === active || (silent && !row.last_seen)
+  const dots = [...rows].sort((a, b) => Number(marked(a)) - Number(marked(b)) || Number(!!a.last_seen) - Number(!!b.last_seen))
+  const toggle = (id: number) => onSelect(id === data.facility ? null : id)
 
   return (
-    <section className="tm-card tm-places" aria-labelledby="tm-places" onPointerLeave={() => setActive(null)}>
+    <section className="tm-card tm-places" aria-labelledby="tm-places" onPointerLeave={() => setHover(null)} data-chosen={data.facility !== null || undefined}>
       <div>
-        <h2 id="tm-places">
-          Établissements{' '}
-          <small>
-            {rows.filter((row) => row.last_seen).length} sur {rows.length} connectés
-          </small>
-        </h2>
+        <h2 id="tm-places">Établissements</h2>
         <ul>
           {rows.map((row) => (
-            <li
-              key={row.id}
-              title={row.name}
-              data-on={row.id === active || undefined}
-              data-never={!row.last_seen || undefined}
-              onPointerEnter={() => setActive(row.id)}
-            >
-              <b>{row.short}</b>
-              <span>{row.last_seen ? `${plural(row.sessions, 'session')}, ${shortDate(row.last_seen)}` : 'jamais connecté'}</span>
+            <li key={row.id} data-on={marked(row) || undefined} data-never={!row.last_seen || undefined}>
+              <button type="button" title={row.last_seen ? `${row.name}, vu le ${shortDate(row.last_seen)}` : row.name} aria-pressed={row.id === data.facility} onPointerEnter={() => setHover(row.id)} onClick={() => toggle(row.id)}>
+                <b>{row.short}</b>
+                <span>{row.last_seen ? plural(row.sessions, 'session') : 'aucune'}</span>
+              </button>
             </li>
           ))}
         </ul>
@@ -44,14 +44,7 @@ export const FacilitiesCard: React.FC<{ facilities: TeamDashboard['facilities'] 
           {dots.map((row) => {
             const { x, y } = project(row.latitude, row.longitude)
             return (
-              <circle
-                key={row.id}
-                cx={x}
-                cy={y}
-                r={row.id === active ? 4 : 2.1}
-                data-seen={!!row.last_seen || undefined}
-                onPointerEnter={() => setActive(row.id)}
-              >
+              <circle key={row.id} cx={x} cy={y} r={marked(row) ? 4 : 2.2} data-seen={!!row.last_seen || undefined} data-on={marked(row) || undefined} onPointerEnter={() => setHover(row.id)} onClick={() => toggle(row.id)}>
                 <title>{row.name}</title>
               </circle>
             )
